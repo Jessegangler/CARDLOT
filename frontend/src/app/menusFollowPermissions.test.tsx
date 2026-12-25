@@ -5,7 +5,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import permissionList from "../../../backend/cardlot/permissions.py?raw";
 import permissionTable from "../../../backend/tests/test_permissions.py?raw";
-import { setAuthToken } from "../lib/apiClient";
 import { mayOpen } from "../lib/access";
 import { setPermissions } from "../lib/whoIsIn";
 import { App } from "./App";
@@ -49,7 +48,6 @@ describe.each(ROLES)("the menus of the %s", (role) => {
   let refused: string[];
 
   beforeEach(async () => {
-    setAuthToken(null);
     window.location.hash = "";
     has = permissionsOf(role);
     refused = [];
@@ -58,7 +56,7 @@ describe.each(ROLES)("the menus of the %s", (role) => {
       "fetch",
       vi.fn(async (input: string, init: RequestInit = {}) => {
         const path = input.split("?")[0];
-        if (path === "/api/auth/auto-sign-in") return reply({ token: "TEST-TOKEN", user: user() });
+        if (path === "/api/auth/auto-sign-in") return reply({ user: user() });
         if (path === "/api/auth/me") return reply(user());
         if (path === "/api/business") return reply({}, 404); // the app waits for it before it opens
         const method = init.method ?? "GET";

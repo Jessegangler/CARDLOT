@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "./App";
-import { setAuthToken } from "../lib/apiClient";
 
 const TEST_USER = { id: 1, username: "test-approver", display_name: "", role: "approver" };
 
@@ -16,7 +15,7 @@ function fakeServer(input: RequestInfo | URL, init?: RequestInit): Promise<Respo
     const { password } = JSON.parse(String(init?.body));
     return Promise.resolve(
       password === "test-password"
-        ? jsonResponse({ token: "TEST-TOKEN", user: TEST_USER })
+        ? jsonResponse({ user: TEST_USER })
         : jsonResponse({ detail: "Wrong username or password." }, 401),
     );
   }
@@ -26,7 +25,7 @@ function fakeServer(input: RequestInfo | URL, init?: RequestInit): Promise<Respo
 
 function serverWithSignInOff(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   return String(input) === "/api/auth/auto-sign-in"
-    ? Promise.resolve(jsonResponse({ token: "TEST-TOKEN", user: TEST_USER }))
+    ? Promise.resolve(jsonResponse({ user: TEST_USER }))
     : fakeServer(input, init);
 }
 
@@ -39,7 +38,6 @@ async function signIn(password = "test-password") {
 
 describe("App", () => {
   beforeEach(() => {
-    setAuthToken(null);
     vi.stubGlobal("fetch", vi.fn(fakeServer));
   });
   afterEach(() => {
@@ -122,20 +120,31 @@ describe("App", () => {
     expect(screen.queryByRole("menuitem", { name: "Log out" })).not.toBeInTheDocument();
   });
 
-  it("logs out from the account menu when sign-in is on", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
-        String(input) === "/api/auth/me"
-          ? Promise.resolve(jsonResponse({ ...TEST_USER, sign_in_on: true }))
-          : fakeServer(input, init),
-      ),
-    );
+  it("logs out from the account menu when sign-in is on, but not while the server can't be reached", async () => {
+    let session = false;
+    let unreachable = true;
+    const server = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input);
+      if (path === "/api/auth/me") {
+        return Promise.resolve(session ? jsonResponse({ ...TEST_USER, sign_in_on: true }) : jsonResponse({}, 401));
+      }
+      if (path === "/api/auth/sign-in") session = true;
+      if (path === "/api/auth/sign-out") {
+        if (unreachable) return Promise.reject(new TypeError("Failed to fetch"));
+        session = false;
+      }
+      return fakeServer(input, init);
+    });
+    vi.stubGlobal("fetch", server);
     await signIn();
     fireEvent.click(await screen.findByRole("button", { name: "Account menu for Test-approver" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Log out" }));
+    const logOut = await screen.findByRole("menuitem", { name: "Log out" });
+    fireEvent.click(logOut);
+    expect(await screen.findByText(/You are still signed in/)).toBeInTheDocument();
+    unreachable = false;
+    fireEvent.click(logOut);
     expect(await screen.findByLabelText(/username/i)).toBeInTheDocument();
-    expect(vi.mocked(fetch).mock.calls.some(([path]) => String(path) === "/api/auth/sign-out")).toBe(true);
+    expect(session).toBe(false);
   });
 
   it("shows the server's reason when the password is wrong", async () => {
@@ -179,7 +188,7 @@ describe("App", () => {
       "fetch",
       vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
         const path = String(input);
-        if (path === "/api/auth/sign-in") return Promise.resolve(jsonResponse({ token: "TEST-TOKEN", user: jesse }));
+        if (path === "/api/auth/sign-in") return Promise.resolve(jsonResponse({ user: jesse }));
         if (path === "/api/users/me" && init?.method === "PATCH") {
           const { display_name } = JSON.parse(String(init.body));
           if (!display_name) return Promise.resolve(jsonResponse({ detail: "Please enter a name." }, 400));

@@ -169,14 +169,16 @@ export const NO_SPORTS: Missing = {
     "it in. Set it on Card details in the inventory database.",
 };
 
+/** For a business that uses eBay. */
+export const NO_MARKET_VALUE: Missing = {
+  short: "Market value requires the eBay hookup",
+  how:
+    "What a card is worth today comes from recent eBay sales. Until eBay is connected, this page compares your cost " +
+    "with your own asking prices.",
+};
+
 /** What the inventory sheet has no column for, and where it has to come from. */
 export const NOT_IN_THE_SHEET: Missing[] = [
-  {
-    short: "Market value requires the eBay hookup",
-    how:
-      "What a card is worth today comes from recent eBay sales. Until eBay is connected, this page compares your cost " +
-      "with your own asking prices.",
-  },
   {
     short: "Top players and sets require a player and set for each card",
     how:

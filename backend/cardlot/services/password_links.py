@@ -69,7 +69,7 @@ def new_link(session: Session, user: User, address: str) -> str:
     return address.rstrip("/") + PAGE + token
 
 
-def use(session: Session, token: str, new_password: str, leaked: auth.LeakedCheck) -> None:
+def use(session: Session, token: str, new_password: str, leaked: auth.LeakedCheck) -> User:
     """Sets the password, ends every session of this person and every other link, and lifts the wait after wrong
     passwords. A password that is refused leaves the link working."""
     link = session.scalar(select(PasswordLink).where(PasswordLink.token_hash == _hash(token)))
@@ -83,6 +83,7 @@ def use(session: Session, token: str, new_password: str, leaked: auth.LeakedChec
     session.execute(delete(PasswordLink).where(PasswordLink.user_id == user.id))
     session.execute(delete(SignInTry).where(SignInTry.username == user.username.lower(), SignInTry.worked.is_(False)))
     auth.set_password(session, user, new_password)
+    return user
 
 
 def _hash(token: str) -> str:

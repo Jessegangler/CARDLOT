@@ -1,6 +1,7 @@
 // View model for calendar: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
+import { uses } from "../../lib/features";
 import { can } from "../../lib/whoIsIn";
 import {
   dateOfKey,
@@ -47,6 +48,8 @@ export const calendarMethods = {
       renew: ["Renewal", "#f5b301", "#1b1f2a"],
       meet: ["Meeting", "#1f9d55", "#fff"],
     };
+    /** What new events and the filters offer (#492). Events that are there already keep showing. */
+    const isUsed = (type) => (type === "show" ? uses("in_person") : type !== "stream" || uses("whatnot"));
     const MN = [
       "January",
       "February",
@@ -372,17 +375,19 @@ export const calendarMethods = {
           : c.view === "week"
             ? "THIS WEEK"
             : "THIS MONTH";
-    const filters = Object.keys(typ).map((t) => {
-      const on = !s.hidden[t];
-      return {
-        label: typ[t][0],
-        on: on ? "true" : "false",
-        bg: typ[t][1],
-        chipBg: on ? typ[t][1] : "#fff",
-        chipFg: on ? typ[t][2] : "#5b6478",
-        toggle: () => this.setState({ hidden: Object.assign({}, s.hidden, { [t]: on }) }),
-      };
-    });
+    const filters = Object.keys(typ)
+      .filter(isUsed)
+      .map((t) => {
+        const on = !s.hidden[t];
+        return {
+          label: typ[t][0],
+          on: on ? "true" : "false",
+          bg: typ[t][1],
+          chipBg: on ? typ[t][1] : "#fff",
+          chipFg: on ? typ[t][2] : "#5b6478",
+          toggle: () => this.setState({ hidden: Object.assign({}, s.hidden, { [t]: on }) }),
+        };
+      });
     const selEvents = evOn(c.y, c.m, c.d);
     const upcoming = [];
     for (let i = 0; i < 14 && upcoming.length < 7; i++) {
@@ -451,18 +456,20 @@ export const calendarMethods = {
         (c.view === "week" ? selDate.getDay() : (first + c.d - 1) % 7) <= 2 ? "right" : "left"
       }`,
       formDateLong: DOW[selDate.getDay()] + ", " + MN[c.m] + " " + c.d,
-      typeChips: Object.keys(typ).map((k) => ({
-        label: typ[k][0],
-        on: f.type === k ? "true" : "false",
-        style:
-          "border: 2px solid " +
-          typ[k][1] +
-          "; background: " +
-          (f.type === k ? typ[k][1] : "#fff") +
-          "; color: " +
-          (f.type === k ? typ[k][2] : "#1b1f2a"),
-        pick: () => setF({ type: k }),
-      })),
+      typeChips: Object.keys(typ)
+        .filter((k) => isUsed(k) || f.type === k)
+        .map((k) => ({
+          label: typ[k][0],
+          on: f.type === k ? "true" : "false",
+          style:
+            "border: 2px solid " +
+            typ[k][1] +
+            "; background: " +
+            (f.type === k ? typ[k][1] : "#fff") +
+            "; color: " +
+            (f.type === k ? typ[k][2] : "#1b1f2a"),
+          pick: () => setF({ type: k }),
+        })),
       repChips: [
         ["none", "Never"],
         ["weekly", "Weekly"],
