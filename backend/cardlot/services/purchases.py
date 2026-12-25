@@ -163,6 +163,8 @@ def record_trade(
     if any(credit <= 0 for credit in credits):
         raise BookkeepingError("Say what each of our cards counted for.")
     _check_trade_cash(sum(credits), cash_paid_cents, cash_received_cents, cash_method)
+    if cash_received_cents and not acct.can_be_paid_into(session, cash_method):
+        raise BookkeepingError(f"Their cash can't come in on {acct.payment_name(session, cash_method)}.")
     new_total = sum(card.price_cents for card in cards_in)
     if new_total != (worth := sum(credits) + cash_paid_cents - cash_received_cents):
         raise BookkeepingError(
@@ -249,7 +251,7 @@ def send_to_grader(
     if not card_ids:
         raise BookkeepingError("Pick at least one card to send for grading.")
     cards = [load_own_card(session, card_id) for card_id in card_ids]
-    card_leaving(session, cards, Channel.NONE)
+    card_leaving(session, cards, Channel.NONE, whole_groups=True)
     shares = split_even(shipping_and_insurance_cents, len(cards))
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     lines = []

@@ -87,7 +87,7 @@ export function BankRulesScreen({ isApprover }: ScreenProps) {
         empty={rules.data?.length === 0}
         emptyText="No rules yet. Reconcile saves one when you fill in Remember on a statement line."
       >
-        <table className="bkTable">
+        <table className="bkTable bkStack">
           <thead>
             <tr>
               <th>When the line contains</th>
@@ -104,8 +104,8 @@ export function BankRulesScreen({ isApprover }: ScreenProps) {
                 </tr>
               ) : (
                 <tr key={rule.id}>
-                  <td>{rule.pattern}</td>
-                  <td>{accountLabel({ code: rule.account_code, name: rule.account_name })}</td>
+                  <td className="bkStackName">{rule.pattern}</td>
+                  <td data-label="Suggest">{accountLabel({ code: rule.account_code, name: rule.account_name })}</td>
                   <td>{rule.description}</td>
                   {isApprover ? (
                     <td className="num">

@@ -56,29 +56,16 @@ export function BookkeepingView({ v }: ViewProps) {
           ‹ CARDLOT
         </button>
         <TopMenu organisation={organisation} current={tab} go={go} onSignOut={v.signInOn ? v.goLogin : undefined} />
-        <span style={{ flex: "1" }}></span>
-        <button className="xBack" onClick={v.openPartnerMoney}>
+        <span className="xGap"></span>
+        <button className="xBack xPartner" onClick={v.openPartnerMoney}>
           Partner money
         </button>
-        <span style={{ fontSize: "12px", color: "#c9d4e2" }}>
+        <span className="xWho">
           {v.meName}
           {isApprover ? " · you approve and lock" : " · you can look, upload and start drafts. The approver approves."}
         </span>
       </nav>
-      <main
-        style={{
-          flex: "1",
-          minWidth: "0",
-          padding: "18px 24px 30px",
-          boxSizing: "border-box",
-          display: "flex",
-          flexDirection: "column",
-          gap: "14px",
-          maxWidth: "1240px",
-          width: "100%",
-          margin: "0 auto",
-        }}
-      >
+      <main className="bkMain">
         <div>
           <div className="acctCrumb">
             {menuOf(tab)?.label ?? organisation} › {heading.title} <span className="fc">{heading.flow}</span>

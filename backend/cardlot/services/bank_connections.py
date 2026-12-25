@@ -32,6 +32,7 @@ from ..plaid import (
 )
 from ..sign_in_keys import KeyFileProblem, keys_of
 from . import business, feeds, notifications, token_cipher
+from .known_names import DELETED_NAME
 
 TOKEN_KEY_PURPOSE = b"cardlot bank access token|"
 DESCRIPTION_MAX_LENGTH = 255
@@ -377,7 +378,8 @@ def _update(session: Session, line: FeedLine, transaction: dict[str, Any]) -> No
         return
     line.line_date = date.fromisoformat(transaction["date"])
     line.amount_cents = _amount_cents(transaction)
-    line.description = _description(transaction)
+    if DELETED_NAME not in line.description:  # or the bank would bring a deleted person back
+        line.description = _description(transaction)
 
 
 def _remove(session: Session, transaction_id: str) -> None:
