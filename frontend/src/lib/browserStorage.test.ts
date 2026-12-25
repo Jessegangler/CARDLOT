@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 const ALLOWED: Record<string, string> = {
   "src/lib/apiClient.ts": "the sign-in token for this tab only; a backup must never hold it",
   "src/app/appLogic.js": "each person's colour theme on this screen: a look, not business data",
+  "src/features/development/startOver.ts":
+    "keeps nothing: it only forgets what the others keep, when the practice copy is cleared (#475)",
   "src/features/performance/recap/watched.ts": "which recaps a person has already watched on this screen",
   "src/features/performance/periodGoals.ts":
     "only reads an older browser copy of the goals once, to bring it to the server (#262)",

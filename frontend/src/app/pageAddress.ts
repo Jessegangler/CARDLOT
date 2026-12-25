@@ -34,7 +34,8 @@ const PAGES: Record<string, string[]> = {
   ops: ["miles", "docs", "history", "track"],
   sabo: ["home", "sell", "deals", "buy", "ops", "wn", "watches"],
   notifs: ["inbox", "history"],
-  settings: ["notifications", "account", "users", "business", "backups", "connections"],
+  // "beta-testing" goes with the DEVELOPMENT TOOLS (#475).
+  settings: ["notifications", "account", "users", "business", "backups", "connections", "beta-testing"],
 };
 
 /** Every screen with pages of its own. */

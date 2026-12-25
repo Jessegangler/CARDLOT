@@ -55,7 +55,7 @@ is signed in as the approver, and the audit log records each use. Other computer
 **Before going live, turn it on:** set `CARDLOT_SIGN_IN=on` (Windows: `set CARDLOT_SIGN_IN=on`) before starting the
 API, every time, and restart it. Everyone then needs a login from step 2.
 
-**The tools for clearing data are only in the practice copy**, under **Settings › Development**. The server refuses
+**The tools for clearing data are only in the practice copy**, under **Settings › Beta testing**. The server refuses
 them in the real CARDLOT, so there is nothing to remove before going live (`backend/cardlot/development/README.md`).
 
 **Updating CARDLOT on a Windows PC (#257):** click **Update CARDLOT**, on the "newer version" note, in **Settings ›
@@ -120,7 +120,7 @@ Double-click `scripts\start-practice-copy.bat`. It opens a second CARDLOT at <ht
 - Its web address is its own, so the mileage legs, open shows and goals that the browser keeps are its own too.
 - The bank, eBay, Whatnot and YouTube connections are off in it, even when their keys are set.
 
-To stop it, close its two black windows. To start over, delete `CARDLOT-practice-data`.
+To stop it, close its two black windows. To start over, or to load a made-up business, use **Settings › Beta testing**.
 
 ## 5. Every week
 

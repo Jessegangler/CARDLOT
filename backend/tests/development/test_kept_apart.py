@@ -46,4 +46,4 @@ def test_the_marked_lines_are_few():
         and "development" not in path.parts
         and MARK in path.read_text(encoding="utf-8")
     ]
-    assert sorted(path.name for path in marked) == ["SettingsView.tsx", "api.py"]
+    assert sorted(path.name for path in marked) == ["SettingsView.tsx", "api.py", "pageAddress.ts"]
