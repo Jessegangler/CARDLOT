@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import secrets
 import urllib.parse
 from dataclasses import dataclass
+from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,13 +24,13 @@ from ..ebay import (
     EbayError,
 )
 from ..errors import BookkeepingError
-from ..models import EbayConnection, User, utcnow
+from ..models import EbayConnection, EbaySignIn, User, as_utc, utcnow
 from ..permissions import Permission, require
 from ..sign_in_keys import KeyFileProblem, keys_of
 from . import token_cipher
 
 TOKEN_KEY_PURPOSE = b"cardlot ebay refresh token|"
-STATE_KEY_PURPOSE = b"cardlot ebay sign-in|"
+SIGN_IN_COUNTS_FOR = timedelta(hours=1)
 LOCATION_KEY = "cardlot"
 US_ZIP_DIGITS = 5
 KEY_FILE_PROBLEM = "KEY_FILE_PROBLEM"
@@ -84,7 +86,12 @@ REFUSED_SCOPES = (
 
 
 def sign_in_url(
-    ebay: EbayClient, user: User, basic: bool = False, without_cancelling: bool = False, without_claims: bool = False
+    session: Session,
+    ebay: EbayClient,
+    user: User,
+    basic: bool = False,
+    without_cancelling: bool = False,
+    without_claims: bool = False,
 ) -> str:
     """Asks for every permission at once (SIGN_IN_SCOPES), so Jesse signs in only once. ``basic`` asks only for what
     listing needs, for when eBay refused the full sign-in because CARDLOT's keys lack one of the others.
@@ -94,12 +101,13 @@ def sign_in_url(
     full = SIGN_IN_WITHOUT_CLAIMS if without_claims else SIGN_IN_SCOPES
     if without_cancelling:
         full = SIGN_IN_WITHOUT_CANCELLING
-    return ebay.sign_in_url(_state(ebay, user), BASIC_SIGN_IN_SCOPES if basic else full)
+    return ebay.sign_in_url(_new_code(session, user), BASIC_SIGN_IN_SCOPES if basic else full)
 
 
 def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str) -> EbayConnection:
-    """``address`` is what the browser shows after signing in. eBay only sends people back to an https page, which
-    an app running on this computer does not have, so Jesse pastes that address in instead."""
+    """``address`` is where eBay sent the browser after signing in. Online that is a page of CARDLOT, which passes it on
+    by itself. eBay only takes an https page, which an app on this computer does not have, so there a person pastes
+    the address in."""
     require(user, "connect eBay", Permission.CONNECT)
     answer = urllib.parse.parse_qs(urllib.parse.urlsplit(address.strip()).query)
     code, state = answer.get("code", [""])[0], answer.get("state", [""])[0]
@@ -107,9 +115,7 @@ def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str)
         raise BookkeepingError(REFUSED_SCOPES)
     if not code:
         raise BookkeepingError("That address has no eBay sign-in in it. Copy the whole address after you click Agree.")
-    # Without this check a stranger's link could connect CARDLOT to the stranger's eBay account.
-    if not hmac.compare_digest(state.encode(), _state(ebay, user).encode()):
-        raise BookkeepingError("That address is from another sign-in. Click Connect eBay and try again.")
+    _use_code(session, user, state)
     refresh = ebay.exchange_code(code)
     ebay_user_id = ebay.signed_in_user(ebay.seller_token(refresh, (SCOPE_IDENTITY,)))
     encrypted = token_cipher.lock_sign_in(keys_of(session), TOKEN_KEY_PURPOSE, refresh)
@@ -122,6 +128,13 @@ def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str)
     session.flush()
     audit.log(session, user, "ebay.connect", "ebay", connected.id, ebay.environment)
     return connected
+
+
+def forget_sign_in(session: Session) -> None:
+    """The business leaves CARDLOT."""
+    for connected in session.scalars(select(EbayConnection)):
+        session.delete(connected)
+        audit.log(session, None, "ebay.disconnect", "ebay", connected.id)
 
 
 def refresh_token(session: Session, ebay: EbayClient) -> str:
@@ -187,5 +200,27 @@ def save_listing_settings(
     return connected
 
 
-def _state(ebay: EbayClient, user: User) -> str:
-    return hmac.new(ebay.client_secret.encode(), STATE_KEY_PURPOSE + str(user.id).encode(), hashlib.sha256).hexdigest()
+def _new_code(session: Session, user: User) -> str:
+    code = secrets.token_urlsafe(32)
+    session.merge(EbaySignIn(user_id=user.id, code_hash=_hash(code), made_at=utcnow()))
+    return code
+
+
+def _use_code(session: Session, user: User, code: str) -> None:
+    """Without this a stranger's link could connect CARDLOT to the stranger's eBay account, and someone who works at two
+    businesses could connect the wrong one. Commits, so a code never works twice, whatever goes wrong after."""
+    waiting = session.get(EbaySignIn, user.id)
+    if waiting is None or not hmac.compare_digest(waiting.code_hash, _hash(code)):
+        raise BookkeepingError(
+            "That address is from another sign-in, or from another of your businesses. Click Connect eBay and try "
+            "again."
+        )
+    in_time = utcnow() - as_utc(waiting.made_at) <= SIGN_IN_COUNTS_FOR
+    session.delete(waiting)
+    session.commit()
+    if not in_time:
+        raise BookkeepingError("That took too long. Click Connect eBay and try again.")
+
+
+def _hash(code: str) -> str:
+    return hashlib.sha256(code.encode()).hexdigest()

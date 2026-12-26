@@ -11,6 +11,7 @@ import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { when } from "./backupTimes";
 import { HandOver } from "./HandOver";
 import { Invitations } from "./Invitations";
+import { LastDay } from "./LastDay";
 import { RoleOptions } from "./RoleOptions";
 import { SwitchOff } from "./SwitchOff";
 import {
@@ -96,6 +97,15 @@ export function UsersTab({ me, say }: { me: number; say: (text: string) => void 
                     Signs in as {login.username}
                     {person ? ` · ${about(person)}` : null}
                   </div>
+                  {person && !person.switched_off && login.id !== me && login.role !== "approver" ? (
+                    <LastDay
+                      person={person}
+                      done={(said) => {
+                        say(said);
+                        people.reload();
+                      }}
+                    />
+                  ) : null}
                 </div>
               </div>
               <div className="set-row-buttons">

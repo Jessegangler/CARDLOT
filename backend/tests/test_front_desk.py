@@ -8,6 +8,7 @@ import sqlite3
 import time
 from argparse import Namespace
 from contextlib import closing
+from datetime import date
 from types import SimpleNamespace
 
 import httpx
@@ -93,6 +94,7 @@ class RealBusinesses(PretendServer):
                 return answer
 
     def ask(self, number, what, details):
+        self._maybe_fail(what)
         answer = TestClient(self.apps[number]).post(f"/front-desk/{what}", json=details, headers={FROM_DESK: "yes"})
         if answer.is_success:
             return answer.json()
@@ -443,6 +445,28 @@ def test_a_restore_lets_nobody_back_in_who_was_switched_off_since(two, tmp_path)
     assert sam.get("/api/auth/me").json()["username"] == "sam"
     alex = two.sign_in(ALEX)
     assert alex.said["pick_business"] and alex.post("/api/businesses/enter", json={"number": 1}).status_code == 404
+
+
+def test_a_last_day_counts_at_the_desk_and_after_a_restore(two, tmp_path):
+    sam = two.sign_in(SAM)
+    accept = {"token": two.invite(sam, ALEX, "accountant"), "username": "alex", "password": PASSWORD}
+    assert two.browser().post("/api/auth/accept-invitation", json=accept).status_code == 200
+    plan = BackupPlan(f"sqlite:///{tmp_path / 'data' / '1' / 'cardlot.db'}", None, tmp_path / "backups")
+    backup = back_up(plan).path
+    alex = two.sign_in(ALEX)
+    assert alex.get("/api/auth/me").status_code == 200
+    with session_scope(two.server.apps[1].state.session_factory) as session:
+        session.scalars(select(User).where(User.username == "alex")).one().last_day = date(2020, 4, 30)
+
+    def is_out():
+        entered = alex.post("/api/businesses/enter", json={"number": 1})
+        assert entered.status_code == 404 and "2020-04-30" in entered.json()["detail"]
+        assert alex.get("/api/auth/me").status_code == 401
+
+    is_out()
+    two.server.apps[1].state.session_factory.kw["bind"].dispose()
+    restore(plan, backup)
+    is_out()
 
 
 def test_after_a_restore_who_gets_in_never_comes_from_the_backup(session):

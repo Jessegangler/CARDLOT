@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
-from .ebay_limits import LISTING_SEARCH, SLOW_DOWN, CallLimits
+from .ebay_limits import LISTING_SEARCH, SLOW_DOWN, SWITCHED_OFF, CallLimits
 from .errors import BookkeepingError
 
 MARKETPLACE = "EBAY_US"
@@ -111,6 +111,7 @@ CONNECTION_FAILED = "CONNECTION_FAILED"
 HTTP_TOO_MANY_REQUESTS = 429
 NOT_APPROVED = "invalid_scope"
 SIGN_IN_AGAIN = "invalid_grant"
+EBAY_OFF = "EBAY_OFF"  # whoever runs the server cut this business off (#444)
 NO_CANCELLING_HERE = "NO_CANCELLING_HERE"
 CANCEL_NOT_UNDERSTOOD = "CANCEL_NOT_UNDERSTOOD"
 NO_LISTINGS_HERE = "NO_LISTINGS_HERE"
@@ -512,6 +513,8 @@ class EbayClient:
         """``counted_as``: the name its calls are counted under, when that isn't the address (ebay_limits.LIMITS)."""
         path = counted_as or urllib.parse.urlparse(url).path
         refused = self.limits.before_call(path)
+        if refused == SWITCHED_OFF:
+            raise EbayError(EBAY_OFF, refused)
         if refused:
             raise EbayError(SLOW_DOWN, refused, HTTP_TOO_MANY_REQUESTS)
         request = urllib.request.Request(url, data=data, headers=headers, method=method)

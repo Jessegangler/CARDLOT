@@ -31,6 +31,8 @@ export interface Person extends Login {
   switched_off: boolean;
   last_sign_in_at: string | null;
   open_todos: number;
+  /** The login stops by itself after this day (#435); null: it goes on. */
+  last_day?: string | null;
 }
 
 export interface Invitation {
@@ -42,6 +44,8 @@ export interface Invitation {
   /** False when it is too old, or its sender may not give this role any more. */
   works: boolean;
   works_until: string;
+  /** The last day of the login it makes, or null. */
+  last_day?: string | null;
 }
 
 export interface People {
@@ -100,8 +104,12 @@ export const changeRole = (id: number, role: RoleGiven) => putJson(`/api/users/$
 
 export const loadPeople = () => getJson<People>("/api/people");
 
-export const invite = (name: string, email: string, role: RoleGiven) =>
-  postJson<SentInvitation>("/api/people/invitations", { name, email, ...role });
+/** ``lastDay``: "" for a login that goes on. */
+export const invite = (name: string, email: string, role: RoleGiven, lastDay: string) =>
+  postJson<SentInvitation>("/api/people/invitations", { name, email, ...role, last_day: lastDay || null });
+
+export const setLastDay = (id: number, lastDay: string) =>
+  putJson(`/api/people/${id}/last-day`, { last_day: lastDay || null });
 
 export const sendInvitationAgain = (id: number) =>
   postJson<SentInvitation>(`/api/people/invitations/${id}/send-again`, {});

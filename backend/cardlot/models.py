@@ -92,6 +92,8 @@ class User(Base):
     desk_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # When the login was switched off (#581), or None while it works. Never deleted: entries keep their name.
     switched_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The login stops by itself after this day (#435), such as an accountant's. None: it goes on.
+    last_day: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     business_role: Mapped[BusinessRole | None] = relationship()
 
@@ -111,6 +113,9 @@ class Invitation(Base):
     made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Who sent it last. It works only while they may still give this role.
     invited_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+    # The last day of the login it makes, or None (``User.last_day``).
+    last_day: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     business_role: Mapped[BusinessRole | None] = relationship()
     invited_by: Mapped[User] = relationship()
@@ -604,6 +609,17 @@ class EbayConnection(Base):
     return_policy_id: Mapped[str] = mapped_column(String(40), default="")
     fulfillment_policy_id: Mapped[str] = mapped_column(String(40), default="")
     location_key: Mapped[str] = mapped_column(String(60), default="")
+
+
+class EbaySignIn(Base):
+    """Someone is on eBay's page to connect the business's account (#444). The code went along and comes back once, and
+    only with the same person at the same business. One row a person at most."""
+
+    __tablename__ = "ebay_sign_ins"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class GoalMetric(enum.StrEnum):
