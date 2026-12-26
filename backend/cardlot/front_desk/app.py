@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from pathlib import Path
+from typing import Any
 
 import httpx
 from fastapi import FastAPI
@@ -26,10 +27,12 @@ from ..config import DeskSettings, load_desk_settings
 from ..db import make_session_factory, session_scope
 from ..deps import session_token
 from ..error_answers import add_error_answers
+from ..errors import NotFound
 from ..leaked_passwords import is_leaked
 from ..models import as_utc
 from ..routes import papers
 from ..services import auth, second_step
+from ..troubles import Troubles
 from . import accounts, closing, sign_in
 from .businesses import DESK_DIR, Business, Businesses, DeskProblem
 from .ebay_for_all import EbayForAll
@@ -37,6 +40,7 @@ from .headers import DESK_ONLY, MORE_BUSINESSES, PASSWORD_AT, PERSON, SECOND_STE
 from .keep_backed_up import keep_backed_up
 from .server import ThisServer, open_all, socket_of
 from .versions import COOKIE, HEADER, Versions
+from .watching import Watch, is_watcher
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -148,9 +152,12 @@ def create_desk(
     session_factory = make_session_factory(accounts.open_database(desk_dir))
     desk = FrontDesk(businesses, server, versions or Versions(), session_factory)
     ebay = EbayForAll(businesses, server, settings.notice_receiver)
+    troubles = Troubles()
+    watch = Watch(businesses, server, desk_dir, settings.address, troubles)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        troubles.listen()
         # Beside the rest, so the first businesses can be used while the last ones still open.
         threading.Thread(target=desk.open_everything, daemon=True).start()
         stop = threading.Event()
@@ -158,8 +165,10 @@ def create_desk(
         closed = (businesses, server, session_factory, stop)
         threading.Thread(target=closing.keep_deleting, args=closed, daemon=True).start()
         threading.Thread(target=ebay.keep_going, args=(stop,), daemon=True).start()
+        threading.Thread(target=watch.keep_looking, args=(stop,), daemon=True).start()
         yield
         stop.set()
+        troubles.stop()
         await desk.hang_up()
 
     async def pass_on(request: Request) -> Response:
@@ -213,6 +222,13 @@ def create_desk(
         closed = await run_in_threadpool(silent)
         return JSONResponse({"status": "closed" if closed else "ok", "closed": closed}, 503 if closed else 200)
 
+    def watched(request: Request) -> dict[str, Any]:
+        """For the watcher at another company (watcher/)."""
+        password = settings.watch_password
+        if not password or not is_watcher(password, request.headers.get("authorization", "")):
+            raise NotFound("There is nothing here.")
+        return watch.now()
+
     def desk_health() -> dict[str, str | bool]:
         """As a business says it. The sign-in page asks here whether to sign in with an email address."""
         return {"status": "ok", "version": __version__, "practice_copy": False, "sign_in_by_email": True}
@@ -221,6 +237,7 @@ def create_desk(
     app.state.desk = desk
     app.state.businesses = businesses
     app.state.ebay_for_all = ebay
+    app.state.watch = watch
     app.state.server = server
     app.state.address = settings.address
     app.state.mailer = settings.mailer
@@ -236,6 +253,7 @@ def create_desk(
     app.add_route("/health", health)
     app.add_route("/page", page)
     app.add_api_route("/api/health", desk_health)
+    app.add_api_route("/api/watch", watched)
     app.add_route("/api/auth/me", pass_on)  # what someone may do is for the business to say
     app.include_router(sign_in.router)
     app.include_router(closing.router)
