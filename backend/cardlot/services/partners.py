@@ -229,12 +229,17 @@ def pay_back_partner(
     if amount_cents <= 0:
         raise BookkeepingError("A pay-back must be above zero.")
     owner_accounts.owner_by_key(session, partner)
-    description = f"Paid back to {partner}"
+    description = paid_back_words(partner)
     lines = [
         LineInput(acct.account_id(session, acct.DUE_TO_MEMBER), debit_cents=amount_cents, description=description),
         LineInput(acct.account_id(session, acct.BUSINESS_BANK), credit_cents=amount_cents, description=description),
     ]
     return _book_partner(session, user, entry_date, description, lines, post_now)
+
+
+def paid_back_words(partner: str) -> str:
+    """The reference says to whom: every owner's pay-backs are in the one account 2220."""
+    return f"Paid back to {partner}"
 
 
 def record_transfer(

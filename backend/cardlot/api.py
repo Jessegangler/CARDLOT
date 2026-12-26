@@ -185,6 +185,8 @@ def create_app(
                 return business_settings.clock(session)
 
         ebay.limits.shown_zone = business_zone  # "Trying again at 10:02 AM" is the business's own time (#428)
+        if business_id:
+            ebay.limits.share()
         if files_dir is not None:
             ebay.limits.keep_in(files_dir.parent)
     if ebay is not None:

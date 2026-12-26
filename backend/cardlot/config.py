@@ -106,7 +106,8 @@ def load_settings() -> Settings:
         key_dir=_load_key_dir(data_dir, second_backup_dir),
         plaid=_load_plaid(),
         ebay=_load_ebay(),
-        notice_receiver=_load_notice_receiver(),
+        # Of several businesses the front desk picks the notices up, for all of them.
+        notice_receiver=None if business_id else _load_notice_receiver(),
         whatnot=_load_whatnot(),
         youtube=_load_youtube(),
         address=_load_address(),
@@ -120,11 +121,12 @@ def load_settings() -> Settings:
 class DeskSettings:
     address: str
     mailer: Mailer | None
+    notice_receiver: NoticeReceiver | None = None
 
 
 def load_desk_settings() -> DeskSettings:
     """What the front desk of a server needs (front_desk/app.py)."""
-    return DeskSettings(address=_load_address(), mailer=_load_mailer())
+    return DeskSettings(_load_address(), _load_mailer(), _load_notice_receiver())
 
 
 def _load_address() -> str:

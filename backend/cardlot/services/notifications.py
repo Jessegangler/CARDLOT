@@ -48,7 +48,7 @@ KINDS = {
     TODO_OVERDUE: "A to-do went overdue",
     SHOW_MONEY: "Money from a card show never came",
     SHOW_DRIVE: "Log the drive to a card show",
-    PAPER_EXPIRES: "A company paper runs out",
+    PAPER_EXPIRES: "A company paper runs out, or its renewal wasn't paid yet",
     EBAY_LISTING_NOT_ENDED: "CARDLOT can't end eBay listings",
     EBAY_SOLD: "A card sold on eBay",
     EBAY_SOLD_TWICE: "A card sold twice",
@@ -157,6 +157,20 @@ def paper_expires(session: Session, title: str, folder: str) -> None:
         Notification(
             title=title,
             body=f"It is in {folder}, under Operations, Documents.",
+            screen="documents",
+            kind=PAPER_EXPIRES,
+        )
+    )
+
+
+def renewal_unpaid(session: Session, name: str, cost: str, folder: str) -> None:
+    session.add(
+        Notification(
+            title=f"Was {name} paid another way?",
+            body=(
+                f"It was renewed 30 days ago, and no payment of {cost} was found. Say how it was paid under "
+                f"Operations, Documents, in {folder}."
+            ),
             screen="documents",
             kind=PAPER_EXPIRES,
         )

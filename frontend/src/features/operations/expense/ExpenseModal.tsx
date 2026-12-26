@@ -24,7 +24,8 @@ import {
 import { NameBox } from "../../inventory/suggest/FormBoxes";
 import { buildExpenseRequest, postExpense } from "./expenseApi";
 import { loadExpenseKinds } from "./expenseKindsApi";
-import { buildExpensePreview } from "./expenseLogic";
+import { buildExpensePreview, kindForAccount, type ExpenseStart } from "./expenseLogic";
+import { costIsExpense } from "../documents/documentsApi";
 
 /** Today's date on this device, as YYYY-MM-DD. */
 function todayLocal(): string {
@@ -36,17 +37,20 @@ function todayLocal(): string {
 
 export function ExpenseModal({ v }: ViewProps) {
   useEscapeToClose(v.closeExpense);
-  const [category, setCategory] = useState("");
+  /** Filled in for a paper that was renewed (#234), or undefined. */
+  const start: ExpenseStart | undefined = v.expenseStart ?? undefined;
+  const [pickedCategory, setCategory] = useState<string | null>(null);
   const kinds = useLoad(loadExpenseKinds);
   const shownKinds = (kinds.data ?? []).filter((kind) => !kind.hidden);
+  const category = pickedCategory ?? kindForAccount(shownKinds, start?.accountCode ?? "");
   const [vendor, setVendor] = useState("");
   const [date, setDate] = useState(todayLocal);
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(start?.amount ?? "");
   const [salesTax, setSalesTax] = useState("");
-  const [payment, setPayment] = useState<PaymentMethod>("bank");
+  const [payment, setPayment] = useState<PaymentMethod>(start ? "partner_personal" : "bank");
   const [partner, setPartner] = useState(firstPick);
   const [personalChoice, setPersonalChoice] = useState<PersonalPaymentChoice>(null);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(start?.note ?? "");
   const [receipt, setReceipt] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -75,6 +79,14 @@ export function ExpenseModal({ v }: ViewProps) {
           await attachReceipt(response.entry.id, receipt);
         } catch (error) {
           receiptProblem = error instanceof ApiError ? error.message : "The receipt did not upload.";
+        }
+      }
+      if (start) {
+        try {
+          await costIsExpense(start.documentId, response.entry.id);
+        } catch (error) {
+          const why = error instanceof ApiError ? error.message : "";
+          receiptProblem = `The paper still waits for its payment. Press “Paid another way” there. ${why}`.trim();
         }
       }
       v.saveExpense(formatCents(preview.amountCents + preview.salesTaxCents), receiptProblem);

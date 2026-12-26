@@ -20,6 +20,7 @@ export type Permission =
   | "buy"
   | "goals"
   | "see_books"
+  | "see_owners"
   | "keep_books"
   | "set_up_books"
   | "post"

@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
 from ..models import Channel, ExpenseNoteKind, GoalMetric, GoalPeriod
-from ..services import avoidable_costs, goals, performance
+from ..services import avoidable_costs, goals, owners_money, performance
 from ..services.beside_profit import beside_profit
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
@@ -59,6 +59,34 @@ def get_beside_profit(session: DbSession, _user: CurrentUser, year: Annotated[in
     """What isn't in the profit, for each month of the year: ``[{month, new_cards_cents, sales_tax_cents, draws_cents,
     booked, drafts}]``."""
     return [asdict(month) for month in beside_profit(session, year)]
+
+
+class WhoSees(BaseModel):
+    only_own: bool
+
+
+@router.get("/owners")
+def get_owners_money(session: DbSession, user: CurrentUser, date_from: date, date_to: date) -> dict:
+    """What each owner gets (#430): ``{lines, owners, drafts, nobodys_cents, paid_back_to_unknown_cents, note, only_own,
+    sees_everyone, cash}``. Someone who may only see their own figures gets no other owner's."""
+    return {
+        **asdict(owners_money.owners_money(session, user, date_from, date_to)),
+        "cash": asdict(owners_money.cash_now(session)),
+    }
+
+
+@router.get("/owners/pay-out")
+def try_pay_out(session: DbSession, user: CurrentUser, amount_cents: int) -> dict:
+    """What if that much was paid out: ``{amount_cents, owners: [[id, name, cents]], left_cents, too_much}``. It books
+    nothing."""
+    return asdict(owners_money.try_pay_out(session, user, amount_cents))
+
+
+@router.put("/owners/who-sees")
+def set_who_sees_owners(body: WhoSees, session: DbSession, user: CurrentUser) -> WhoSees:
+    owners_money.set_only_own_figures(session, user, body.only_own)
+    session.commit()
+    return body
 
 
 @router.get("/avoidable-costs")

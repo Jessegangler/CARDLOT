@@ -94,6 +94,7 @@ class RealBusinesses(PretendServer):
                 return answer
 
     def ask(self, number, what, details):
+        self._maybe_fail(what)
         answer = TestClient(self.apps[number]).post(f"/front-desk/{what}", json=details, headers={FROM_DESK: "yes"})
         if answer.is_success:
             return answer.json()
