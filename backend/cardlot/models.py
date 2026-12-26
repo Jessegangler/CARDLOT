@@ -2169,6 +2169,8 @@ class Worker(Base):
     # What they were paid in one year before it was logged here, so that year's total is right.
     earlier_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     earlier_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Their part of the sales they make (services/commission.py). 500 is 5%.
+    commission_basis_points: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class WorkerPayment(Base):
@@ -2187,6 +2189,50 @@ class WorkerPayment(Base):
 
     worker: Mapped[Worker] = relationship()
     entry: Mapped[JournalEntry] = relationship()
+
+
+class WorkerDebt(Base):
+    """An entry that changes what a worker is owed for their own money (services/worker_debts.py): something they paid
+    or drove, or a pay-back. The entry has the amount."""
+
+    __tablename__ = "worker_debts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    worker_id: Mapped[int] = mapped_column(ForeignKey("workers.id"), index=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), unique=True)
+
+    worker: Mapped[Worker] = relationship()
+    entry: Mapped[JournalEntry] = relationship()
+
+
+class PayRun(Base):
+    """What a payroll company worked out for one payday (#434, services/pay_runs.py). ``entry_id`` books what the
+    workers got, and the taxes too when one withdrawal paid for both. It counts while that entry stands."""
+
+    __tablename__ = "pay_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    gross_cents: Mapped[int] = mapped_column(Integer)
+    # Taxes, and anything else the workers don't get themselves.
+    held_back_cents: Mapped[int] = mapped_column(Integer)
+    # What the business pays on top of the gross pay.
+    employer_tax_cents: Mapped[int] = mapped_column(Integer)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), unique=True)
+    taxes_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), unique=True, nullable=True
+    )
+
+    entry: Mapped[JournalEntry] = relationship(foreign_keys=[entry_id])
+    taxes_entry: Mapped[JournalEntry | None] = relationship(foreign_keys=[taxes_entry_id])
+
+    @property
+    def net_cents(self) -> int:
+        return self.gross_cents - self.held_back_cents
+
+    @property
+    def taxes_cents(self) -> int:
+        """What goes to the tax offices, and to whoever else gets a part of the pay."""
+        return self.held_back_cents + self.employer_tax_cents
 
 
 class MileageLeg(Base):

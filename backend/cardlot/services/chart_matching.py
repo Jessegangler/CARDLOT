@@ -35,6 +35,9 @@ ALSO_CALLED = {
     acct.SHIPPING_AND_POSTAGE: {"shipping", "postage", "shipping and delivery expense"},
     acct.ADVERTISING: {"advertising and marketing", "advertising and promotion"},
     acct.MERCHANT_FEES: {"merchant account fees"},
+    acct.ACCOUNTS_PAYABLE: {"accounts payable a p"},
+    acct.PAYROLL_TAXES: {"payroll taxes", "payroll tax expenses"},
+    acct.WAGES: {"wages", "payroll", "payroll expenses", "payroll wage expenses"},
 }
 # Entries that people typed, or that came from before CARDLOT. The posting rules made none of them.
 NOT_BY_THE_RULES = (EntrySource.OPENING, *HISTORY_SOURCES, EntrySource.MANUAL, EntrySource.BANK)

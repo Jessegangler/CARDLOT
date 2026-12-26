@@ -3,7 +3,15 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkersTab } from "./WorkersTab";
 
 const YEAR = new Date().getFullYear();
-const NOBODY = { started_on: null, ended_on: null, user_id: null, w9_on: null, earlier_year: null, earlier_cents: 0 };
+const NOBODY = {
+  started_on: null,
+  ended_on: null,
+  user_id: null,
+  w9_on: null,
+  earlier_year: null,
+  earlier_cents: 0,
+  commission_basis_points: 0,
+};
 const moss = { ...NOBODY, id: 1, name: "TEST Moss", kind: "contractor" };
 const pine = { ...NOBODY, id: 2, name: "TEST Pine", kind: "employee" };
 const payment = {
@@ -16,11 +24,13 @@ const inYear = {
 };
 let sent: { method: string; path: string; body: unknown }[] = [];
 let workers: object[] = [];
+let commissions: object[] = [];
 const say = vi.fn();
 
 beforeEach(() => {
   sent = [];
   workers = [moss, pine];
+  commissions = [];
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     if (method !== "GET") {
@@ -28,8 +38,18 @@ beforeEach(() => {
       return Response.json({});
     }
     if (path === "/api/users") return Response.json([{ id: 5, username: "test-helper", display_name: "" }]);
+    if (path === "/api/workers/names") return Response.json([]);
+    if (path.startsWith("/api/workers/commission")) return Response.json(commissions);
+    if (path.startsWith("/api/workers/pay-runs")) return Response.json({ runs: [], total: {} });
     const contractors = workers.length ? [inYear] : [];
-    return Response.json({ workers, year: YEAR, limit_cents: 200000, limit_checked: true, contractors });
+    return Response.json({
+      workers,
+      year: YEAR,
+      limit_cents: 200000,
+      limit_checked: true,
+      contractors,
+      owed: { 2: 2725 },
+    });
   });
 });
 afterEach(() => {
@@ -90,4 +110,27 @@ it("adds a contractor with what they were paid before", async () => {
     path: "/api/workers",
     body: { name: "TEST Moss", kind: "contractor", earlier_year: YEAR, earlier_cents: 180000, user_id: null },
   });
+});
+
+it("pays an employee back what they are owed", async () => {
+  render(<WorkersTab say={say} />);
+  const card = within(await screen.findByRole("article", { name: "TEST Pine" }));
+  card.getByText("$27.25");
+  fireEvent.click(card.getByRole("button", { name: "Pay back" }));
+  fireEvent.click(card.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(say).toHaveBeenCalledWith("They are paid back."));
+  expect(sent).toMatchObject([
+    { path: "/api/workers/2/pay-back", body: { amount_cents: 2725, payment_method: "bank" } },
+  ]);
+});
+
+it("shows the commission of a month", async () => {
+  commissions = [
+    { worker_id: 2, name: "TEST Pine", basis_points: 750, sales: 3, sold_cents: 14333, earned_cents: 1075 },
+  ];
+  render(<WorkersTab say={say} />);
+  const box = within(await screen.findByRole("region", { name: "Commission" }));
+  box.getByText("7.5%");
+  box.getByText("$143.33");
+  box.getByText("$10.75");
 });

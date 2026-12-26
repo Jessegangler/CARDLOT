@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Account, AccountKind
+from . import accounts as acct
 
 XERO_CHART_FILE = "chart_of_accounts.csv"
 XERO_BANK_TYPE = "Bank"
@@ -122,6 +123,12 @@ def add_for_posting(session: Session, code: str) -> Account:
     account.used_for = code if free_code != code else ""
     session.flush()
     return account
+
+
+def account_id_to_book(session: Session, code: str) -> int:
+    """The account for ``code``. The first time it is needed, a chart without it gets the recommended one."""
+    found = acct.find_account_id(session, code)
+    return add_for_posting(session, code).id if found is None else found
 
 
 def _add(session: Session, row: ChartRow) -> Account:

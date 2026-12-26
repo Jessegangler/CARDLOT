@@ -1,6 +1,7 @@
 // Operations › Workers (#434): backend/cardlot/routes/workers.py.
 
 import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
+import { setWorkers, type WorkerName } from "../../../lib/owners";
 import type { PaymentMethod, PersonalPaymentChoice } from "../../inventory/purchase/purchaseLogic";
 
 export type WorkerKind = "employee" | "contractor";
@@ -17,6 +18,8 @@ export interface WorkerDetails {
   /** What they were paid in one year before it was logged here. */
   earlier_year: number | null;
   earlier_cents: number;
+  /** Their part of what they sell. 500 is 5%. */
+  commission_basis_points: number;
 }
 
 export interface Worker extends WorkerDetails {
@@ -53,6 +56,25 @@ export interface WorkersInYear {
   /** False when the limit is still that of an earlier year. */
   limit_checked: boolean;
   contractors: ContractorYear[];
+  /** What each worker is owed now for what they paid or drove themselves, by their id. */
+  owed: Record<string, number>;
+}
+
+/** What a worker with a commission sold in a month. */
+export interface Commission {
+  worker_id: number;
+  name: string;
+  basis_points: number;
+  sales: number;
+  sold_cents: number;
+  earned_cents: number;
+}
+
+export interface PayBack {
+  paid_on: string;
+  amount_cents: number;
+  payment_method: PaymentMethod;
+  post_now: boolean;
 }
 
 export interface NewPayment {
@@ -77,3 +99,13 @@ export const payContractor = (id: number, payment: NewPayment) =>
   postJson<ContractorPayment>(`${WORKERS}/${id}/payments`, payment);
 
 export const undoPayment = (id: number) => deleteJson<{ undone: boolean }>(`${WORKERS}/payments/${id}`);
+
+/** For the forms that ask who drove or paid. */
+export async function loadWorkerNames(): Promise<void> {
+  setWorkers(await getJson<WorkerName[]>(`${WORKERS}/names`));
+}
+
+export const payBack = (id: number, body: PayBack) => postJson<{ entry_id: number }>(`${WORKERS}/${id}/pay-back`, body);
+
+export const loadCommissions = (first: string, last: string) =>
+  getJson<Commission[]>(`${WORKERS}/commission?first=${first}&last=${last}`);

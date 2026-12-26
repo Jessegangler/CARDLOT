@@ -20,7 +20,7 @@ from ..models import Account, EntryStatus, JournalEntry, User, Worker, WorkerKin
 from ..money import fmt
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import expenses
+from . import commission, expenses, worker_debts
 from .expense_kinds import ExpenseCategory
 from .replace_entry import take_back
 from .report_files import Table
@@ -46,6 +46,7 @@ class Details:
     w9_on: date | None = None
     earlier_year: int | None = None
     earlier_cents: int = 0
+    commission_basis_points: int = 0
 
 
 @dataclass
@@ -84,7 +85,9 @@ def change(session: Session, user: User | None, worker_id: int, details: Details
     require(user, "keep the list of workers", Permission.KEEP_BOOKS)
     worker = load(session, worker_id)
     if details.kind != worker.kind and _payments(session, worker_id=worker_id):
-        raise BookkeepingError(f"{worker.name} has payments as a {worker.kind.value}. Add them a second time instead.")
+        raise BookkeepingError(
+            f"{worker.name} has payments as a {worker.kind.value}. Add them again, with a slightly different name."
+        )
     _save(session, worker, details)
     session.flush()
     audit.log(session, user, "worker.change", "worker", worker.id, f"{worker.name}, {worker.kind.value}")
@@ -97,6 +100,8 @@ def remove(session: Session, user: User | None, worker_id: int) -> None:
     worker = load(session, worker_id)
     if session.scalar(select(WorkerPayment.id).where(WorkerPayment.worker_id == worker_id).limit(1)):
         raise BookkeepingError(f"{worker.name} has payments, so they stay on the list. Give them a last day instead.")
+    if worker_debts.used(session, worker):
+        raise BookkeepingError(f"{worker.name} has drives or expenses, so they stay. Give them a last day instead.")
     session.delete(worker)
     audit.log(session, user, "worker.delete", "worker", worker.id, worker.name)
 
@@ -267,10 +272,15 @@ def _save(session: Session, worker: Worker, details: Details) -> None:
             raise NotFound("That login does not exist.")
         if session.scalar(select(Worker.id).where(Worker.user_id == details.user_id, Worker.id.is_not(worker.id))):
             raise BookkeepingError("That login is another worker's.")
+    if not 0 <= details.commission_basis_points <= commission.BASIS_POINTS:
+        raise BookkeepingError("A commission is between 0% and 100%.")
+    if details.commission_basis_points and details.user_id is None:
+        raise BookkeepingError("For a commission, pick their login: their sales are the ones saved with it.")
     is_contractor = details.kind == WorkerKind.CONTRACTOR
     worker.name, worker.kind = name, details.kind
     worker.started_on, worker.ended_on = details.started_on, details.ended_on
     worker.user_id = details.user_id
+    worker.commission_basis_points = details.commission_basis_points
     worker.w9_on = details.w9_on if is_contractor else None
     worker.earlier_year = details.earlier_year if is_contractor else None
     worker.earlier_cents = details.earlier_cents if is_contractor else 0

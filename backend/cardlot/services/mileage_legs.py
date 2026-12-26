@@ -13,7 +13,7 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import EntrySource, JournalEntry, MileageLeg, User
 from ..permissions import Permission, require
-from . import owner_accounts
+from . import worker_debts
 
 MAX_MILES_TENTHS = 10_000 * 10  # a 10,000-mile leg is a typo
 
@@ -21,7 +21,7 @@ MAX_MILES_TENTHS = 10_000 * 10  # a 10,000-mile leg is a typo
 @dataclass(frozen=True)
 class NewLeg:
     trip_date: date
-    driver: str  # an owner's key
+    driver: str  # an owner's key, or a worker's (services/worker_debts.py)
     category: str
     event: str
     from_place: str
@@ -46,7 +46,7 @@ def legs_in_year(session: Session, year: int) -> list[MileageLeg]:
 
 def add_leg(session: Session, user: User, new: NewLeg) -> MileageLeg:
     require(user, "log mileage", Permission.LOG_OWN)
-    owner_accounts.owner_by_key(session, new.driver)
+    driver = worker_debts.payee(session, new.driver).name
     if not new.from_place.strip() or not new.to_place.strip():
         raise BookkeepingError("Fill in where from and where to.")
     if not 0 < new.miles_tenths <= MAX_MILES_TENTHS:
@@ -71,7 +71,7 @@ def add_leg(session: Session, user: User, new: NewLeg) -> MileageLeg:
     )
     session.add(leg)
     session.flush()
-    audit.log(session, user, "mileage.leg_add", "mileage_leg", leg.id, _words(leg))
+    audit.log(session, user, "mileage.leg_add", "mileage_leg", leg.id, _words(leg, driver))
     return leg
 
 
@@ -95,7 +95,8 @@ def delete_leg(session: Session, user: User, leg_id: int) -> None:
         require(user, "delete someone else's mileage", Permission.KEEP_BOOKS)
     if _is_paid(session, leg):
         raise BookkeepingError("That drive is already posted, so it can't be deleted. Reverse the month's entry first.")
-    audit.log(session, user, "mileage.leg_delete", "mileage_leg", leg.id, _words(leg))
+    driver = worker_debts.names(session).get(leg.driver, leg.driver)
+    audit.log(session, user, "mileage.leg_delete", "mileage_leg", leg.id, _words(leg, driver))
     session.delete(leg)
 
 
@@ -108,7 +109,10 @@ def legs_to_post(session: Session, leg_ids: list[int], partner: str) -> list[Mil
         raise NotFound(f"No mileage leg {', '.join(map(str, missing))}.")
     others = [leg for leg in legs if leg.driver != partner]
     if others:
-        raise BookkeepingError(f"Leg {others[0].id} was driven by {others[0].driver}, not {partner}.")
+        names = worker_debts.names(session)
+        raise BookkeepingError(
+            f"Leg {others[0].id} was driven by {names[others[0].driver]}, not {names.get(partner, partner)}."
+        )
     paid = [leg for leg in legs if _is_paid(session, leg)]
     if paid:
         raise BookkeepingError(f"Leg {paid[0].id} on {paid[0].trip_date} is already posted. Nothing was posted.")
@@ -132,5 +136,5 @@ def is_paid(session: Session, leg: MileageLeg) -> bool:
     return _is_paid(session, leg)
 
 
-def _words(leg: MileageLeg) -> str:
-    return f"{leg.trip_date} {leg.driver}: {leg.from_place} to {leg.to_place}, {leg.miles_tenths / 10:.1f} mi"
+def _words(leg: MileageLeg, driver: str) -> str:
+    return f"{leg.trip_date} {driver}: {leg.from_place} to {leg.to_place}, {leg.miles_tenths / 10:.1f} mi"

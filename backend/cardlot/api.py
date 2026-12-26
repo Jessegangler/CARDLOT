@@ -70,6 +70,7 @@ from .routes import (
     notifications,
     owners,
     papers,
+    pay_runs,
     payouts,
     people,
     performance,
@@ -287,6 +288,7 @@ def create_app(
     app.include_router(receipts.router)
     app.include_router(documents.router)
     app.include_router(whatnot.router)
+    app.include_router(pay_runs.router)
     app.include_router(workers.router)
     app.include_router(card_shows.router)
     app.include_router(show_events.router)
