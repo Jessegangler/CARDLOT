@@ -282,3 +282,10 @@ hand. If it passes, we trust the change.
 Then: update README.md or this file if you changed how something is run, laid out, or done; update
 `docs/backend-notes.md` (via `scripts/backend_notes.py`) if you changed `BACKEND` notes; and check the diff for
 real data, secrets and leftover debug code.
+
+### The six made-up businesses
+
+`pytest -m six_businesses` takes six businesses that work differently from ours from an empty CARDLOT to their year-end
+package, in under a minute. GitHub runs it only for a pull request that says "Closes" or "Part of" an issue of the
+"Beta 2" milestone. Before a customer gets a new version, start "Six businesses" by hand under Actions. What it checks,
+and what CARDLOT can't do yet: `backend/cardlot/data/made_up_businesses/README.md`.

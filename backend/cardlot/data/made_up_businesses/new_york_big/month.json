@@ -19,6 +19,9 @@
     {"date": "2026-06-30", "what": "Listing work, Kit TEST", "cents": 60000, "paid": "statement"},
     {"date": "2026-06-30", "what": "Listing work, Lux TEST", "cents": 53750, "paid": "statement"}
   ],
+  "refunds": [
+    {"date": "2026-06-29", "sale": "S7", "card": "P2", "cents": 5500, "comes_back": true, "paid": "statement"}
+  ],
   "payouts": [{"sales": ["S1"]}, {"sales": ["S2"]}, {"sales": ["S3"]}, {"sales": ["S4"]}, {"sales": ["S5"]}, {"sales": ["S6"]}, {"sales": ["S7"]}, {"sales": ["S8"]}],
   "other_lines": []
 }

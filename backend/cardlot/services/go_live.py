@@ -320,6 +320,8 @@ def account_lookup(session: Session) -> dict[str, Account]:
         lookup[f"name:{account.name}"] = account
         if account.code:
             lookup[f"code:{account.code}"] = account
+    if own_bank := acct.chosen_bank(session):  # our own history has our bank account by its old name
+        lookup.setdefault(f"name:{acct.BUSINESS_BANK}", own_bank)
     return lookup
 
 
