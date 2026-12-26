@@ -3,6 +3,7 @@ the sports offered, and in features.py what the business uses."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..imports.card_title import SPORTS as BUILT_IN_SPORTS
-from ..models import BusinessChoice, User
+from ..models import BusinessChoice, CardKind, User
 from ..money import dollars
 from ..permissions import Permission, require
 
@@ -20,6 +21,8 @@ STARTING_HOME_LINKS = [{"title": "Card Ladder", "url": "https://www.cardladder.c
 MOST_HOME_LINKS = 6
 # A link opens in the person's browser, so it may only be a web page: never "javascript:" or a file.
 WEB_SCHEMES = ("http", "https")
+
+KINDS_SOLD = "kinds_sold"
 
 SPORT_CHOICES = "sports"
 MOST_OWN_SPORTS = 20
@@ -75,6 +78,22 @@ def save_sport_choices(session: Session, user: User | None, hidden: list[str], a
     said = f"list of sports: hidden {', '.join(choices['hidden']) or 'none'}; added {', '.join(added) or 'none'}"
     save(session, user, SPORT_CHOICES, choices, said)
     return choices
+
+
+def kinds_sold(session: Session) -> list[str]:
+    """What the forms offer (#436). Only sports cards until the business says otherwise."""
+    row = session.get(BusinessChoice, KINDS_SOLD)
+    return row.value if row else [CardKind.SPORTS.value]
+
+
+def save_kinds_sold(session: Session, user: User | None, kinds: Collection[CardKind]) -> list[str]:
+    """Only what the forms offer changes: a card keeps its kind, and can still be found, sold and listed."""
+    require(user, "change what the business sells", Permission.BUSINESS)
+    if not kinds:
+        raise BookkeepingError("Pick at least one kind.")
+    sold = [kind.value for kind in CardKind if kind in kinds]
+    save(session, user, KINDS_SOLD, sold, "what we sell: " + ", ".join(sold).replace("_", " "))
+    return sold
 
 
 def _is_web_page(url: str) -> bool:

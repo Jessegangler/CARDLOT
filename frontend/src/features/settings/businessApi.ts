@@ -1,5 +1,6 @@
 // Who this CARDLOT belongs to (#428): backend/cardlot/routes/business.py.
 
+import { setKindsSold, type CardKind } from "../inventory/cards/kinds";
 import { setSportChoices, type SportChoices } from "../inventory/cards/cardEditLogic";
 import { setFirstMonth } from "../../lib/businessYear";
 import { setPlaces, type SellingPlace } from "../../lib/places";
@@ -39,6 +40,8 @@ export interface Business {
   bank_fixed_because?: string;
   /** What the sport pick lists offer. */
   sports?: SportChoices;
+  /** The kinds of card it sells (#436). */
+  kinds?: string[];
   /** Where each price group ends, in cents, lowest first. */
   price_group_tops?: number[];
   /** What the business is, and how it files its federal taxes: two answers (#429). "" until answered. */
@@ -73,6 +76,7 @@ function keep(business: Business): Business {
   setPriceGroups(business.price_group_tops);
   setFeaturesOff(business.features_off);
   setSportChoices(business.sports);
+  setKindsSold(business.kinds);
   setCollectsSalesTax(business.collects_sales_tax);
   setPaymentAccounts(business.payment_accounts);
   setPlaces(business.places);
@@ -154,5 +158,6 @@ export async function switchFeature(key: string, on: boolean): Promise<FeatureSw
 
 export const saveSports = (choices: SportChoices) =>
   putJson<SportChoices>("/api/business/sports", choices).then(setSportChoices);
+export const saveKinds = (kinds: CardKind[]) => putJson<string[]>("/api/business/kinds", kinds).then(setKindsSold);
 export const savePriceGroups = (tops: number[]) =>
   putJson<number[]>("/api/business/price-groups", tops).then(setPriceGroups);

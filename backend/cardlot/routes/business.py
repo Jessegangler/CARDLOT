@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..deps import CurrentUser, DbSession
-from ..models import BusinessProfile, User
+from ..models import BusinessProfile, CardKind, User
 from ..permissions import Permission, may
 from ..services import accounts as acct
 from ..services import business, business_choices, business_logo, features, payment_fees, sales_tax, selling_places
@@ -112,6 +112,7 @@ class BusinessOut(BusinessIn):
     price_group_tops: list[int] = []  # where each price group ends, in cents (#494)
     features_off: list[str] = []  # what the business doesn't use, so the screens leave it out (#492)
     sports: SportChoices = SportChoices()  # what the sport pick lists offer (#494)
+    kinds: list[str] = []  # the kinds of card it sells, for the forms to offer (#436)
     collects_sales_tax: bool = False  # false: no screen mentions sales tax (#431)
     usual_fees: dict[str, UsualFeeIO] = {}  # what a way to be paid keeps, for the sale forms to fill in (#493)
     places: list[SellingPlaceOut] = []
@@ -198,6 +199,7 @@ def _out(session: DbSession, user: User, row: BusinessProfile) -> BusinessOut:
     out.price_group_tops = business_choices.price_group_tops(session)
     out.features_off = features.turned_off(session)
     out.sports = SportChoices(**business_choices.sport_choices(session))
+    out.kinds = business_choices.kinds_sold(session)
     out.collects_sales_tax = bool(sales_tax.states(session))
     for place in selling_places.places(session):
         out.places.append(
@@ -309,6 +311,13 @@ def save_sports(body: SportChoices, session: DbSession, user: CurrentUser) -> Sp
     choices = business_choices.save_sport_choices(session, user, body.hidden, body.added)
     session.commit()
     return SportChoices(**choices)
+
+
+@router.put("/kinds")
+def save_kinds(body: list[CardKind], session: DbSession, user: CurrentUser) -> list[str]:
+    kinds = business_choices.save_kinds_sold(session, user, body)
+    session.commit()
+    return kinds
 
 
 @router.put("/price-groups")

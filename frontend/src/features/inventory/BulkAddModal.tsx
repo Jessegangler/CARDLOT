@@ -8,7 +8,8 @@ import type { ViewProps } from "../../app/types";
 import { useEscape } from "../../lib/useEscape";
 import { useKeepFocus } from "../../lib/useKeepFocus";
 import "./inventory.css";
-import { AssignedToPicker, SportPicker } from "./addCards/CardEntryFields";
+import { asksKind, hasSport, sportLabel, usualKind } from "./cards/kinds";
+import { AssignedToPicker, KindPicker, SportPicker } from "./addCards/CardEntryFields";
 import { CardEntryList } from "./addCards/CardEntryList";
 import { purchaseChannels, waysToPay } from "./purchase/purchaseLogic";
 import { NameBox } from "./suggest/FormBoxes";
@@ -176,10 +177,21 @@ export function BulkAddModal({ v }: ViewProps) {
                 </div>
               </div>
               <div className="entry-grid">
-                <label>
-                  <span className="lbl">Sport for all of them</span>
+                {asksKind() ? (
+                  <label>
+                    <span className="lbl">What all of them are</span>
+                    <KindPicker
+                      label="What all cards are"
+                      value={v.bShared.kind || usualKind()}
+                      onPick={(each) => v.bShare("kind", each)}
+                    />
+                  </label>
+                ) : null}
+                <label hidden={!hasSport(v.bShared.kind || usualKind())}>
+                  <span className="lbl">{sportLabel(v.bShared.kind || usualKind())} for all of them</span>
                   <SportPicker
-                    label="Sport for all cards"
+                    kind={v.bShared.kind || usualKind()}
+                    label={`${sportLabel(v.bShared.kind || usualKind())} for all cards`}
                     value={v.bShared.sport}
                     onPick={(sport) => v.bShare("sport", sport)}
                   />

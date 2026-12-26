@@ -3,7 +3,16 @@
 
 import { useState, type ReactNode } from "react";
 import { sportIcon } from "./cardEditLogic";
-import { FLAG_FILTERS, LIST_FILTERS, NO_CHOICES, NOT_FILLED_IN, centsLimit, nextFlag } from "./cardTableLogic";
+import {
+  FLAG_FILTERS,
+  LIST_FILTERS,
+  NO_CHOICES,
+  NOT_FILLED_IN,
+  centsLimit,
+  choiceWords,
+  isWorthShowing,
+  nextFlag,
+} from "./cardTableLogic";
 import type { CardFilters, FilterChoices } from "./cardsApi";
 import "./cardFilters.css";
 import { FilterPicker } from "./FilterPicker";
@@ -62,14 +71,14 @@ export function CardFilterPanel({ filters, choices, change }: CardFilterPanelPro
       </div>
       <div className="card-filter-pickers">
         {LIST_FILTERS.filter(
-          ({ key, choices: list }) =>
-            key !== "sport" && (key !== "came_in_with" || offered[list]?.length || filters[key].length),
+          ({ key, choices: list }) => key !== "sport" && isWorthShowing(key, offered[list] ?? [], filters[key]),
         ).map(({ key, label, choices: list }) => (
           <FilterPicker
             key={key}
             label={label}
             choices={offered[list] ?? []}
             picked={filters[key]}
+            words={(value) => choiceWords(key, value)}
             change={(picked) => set({ [key]: picked })}
           />
         ))}

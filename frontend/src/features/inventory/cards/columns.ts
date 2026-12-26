@@ -4,6 +4,7 @@ import { formatCents } from "../purchase/purchaseLogic";
 import { sportIcon } from "./cardEditLogic";
 import type { FlagFact, TextFact } from "./cardFacts";
 import type { CardRow, SortKey } from "./cardsApi";
+import { KIND_WORDS } from "./kinds";
 import { statusLabel, costLabel, daysInStock } from "./cardTableLogic";
 
 export type ColumnKey = SortKey | "print_run" | "notes" | "came_in_with";
@@ -63,6 +64,13 @@ export const COLUMNS: Column[] = [
   },
   { key: "days_in_stock", label: "Days in stock", cell: daysLabel, className: NUMBER, sort: "days_in_stock" },
   { key: "serial", label: "Serial #", cell: (card) => card.serial, className: "card-table-serial", sort: "serial" },
+  {
+    key: "kind",
+    label: "What it is",
+    cell: (card) => KIND_WORDS[card.kind ?? "sports"],
+    className: WORDS,
+    sort: "kind",
+  },
   words("player", "Player"),
   words("team", "Team"),
   words("year", "Year"),
@@ -71,6 +79,7 @@ export const COLUMNS: Column[] = [
   words("insert_name", "Insert"),
   words("variation", "Parallel"),
   words("card_number", "Card number"),
+  words("language", "Language"),
   { key: "print_run", label: "Numbered", cell: (card) => card.print_run || NOTHING },
   words("grader", "Graded by"),
   { ...words("grade", "Grade"), className: NUMBER },

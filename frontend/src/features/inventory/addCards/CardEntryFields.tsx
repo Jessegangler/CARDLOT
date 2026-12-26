@@ -12,8 +12,20 @@ import {
   PRINTED_FIELDS,
   TEAM_FIELD,
   notApplicable,
+  type FlagFact,
+  type TextFact,
   type TextFactField,
 } from "../cards/cardFacts";
+import {
+  KIND_WORDS,
+  asksKind,
+  hasFact,
+  hasSport,
+  offeredKinds,
+  playerLabel,
+  sportLabel,
+  type CardKind,
+} from "../cards/kinds";
 import { TeamBox } from "../cards/TeamBox";
 import { PlayerBox, TitleBox } from "../suggest/FormBoxes";
 import "./addCards.css";
@@ -21,6 +33,7 @@ import {
   LONGEST_TITLE,
   PICTURE_TYPES,
   changeFact,
+  changeKind,
   changeSport,
   changeTitle,
   entryTitle,
@@ -51,6 +64,7 @@ interface BasicsProps extends Props {
 
 export function CardBasics({ entry, name, change, askCount, priceLabel }: BasicsProps) {
   const isGroup = isCardGroup(entry);
+  const needsPlayer = !isGroup && entry.kind !== "other";
   return (
     <>
       <Box label="Card title *" className="wide">
@@ -65,23 +79,40 @@ export function CardBasics({ entry, name, change, askCount, priceLabel }: Basics
           <span className="entry-note">Will be saved as: {entryTitle(entry)}</span>
         ) : null}
       </Box>
-      <Box label={isGroup ? "Player" : "Player *"} unsure={entry.unsure.includes(PLAYER_FIELD.name)}>
-        <PlayerBox
-          maxLength={PLAYER_FIELD.maxLength}
-          value={entry.facts.player}
-          placeholder={PLAYER_FIELD.placeholder}
-          ariaLabel={`${name} player`}
-          onChange={(player) => change((card) => changeFact(card, PLAYER_FIELD.name, player))}
-        />
-      </Box>
-      <Box label="Sport *" unsure={entry.unsure.includes("sport")}>
-        <SportPicker
-          label={`${name} sport`}
-          value={entry.sport}
-          onPick={(sport) => change((card) => changeSport(card, sport))}
-        />
-      </Box>
-      <TextFactBox field={TEAM_FIELD} {...{ entry, name, change }} />
+      {asksKind(entry.kind) ? (
+        <Box label="What it is">
+          <KindPicker
+            label={`${name} what it is`}
+            value={entry.kind}
+            onPick={(kind) => change((card) => changeKind(card, kind))}
+          />
+        </Box>
+      ) : null}
+      {hasFact(entry.kind, "player") ? (
+        <Box
+          label={needsPlayer ? `${playerLabel(entry.kind)} *` : playerLabel(entry.kind)}
+          unsure={entry.unsure.includes(PLAYER_FIELD.name)}
+        >
+          <PlayerBox
+            maxLength={PLAYER_FIELD.maxLength}
+            value={entry.facts.player}
+            placeholder={PLAYER_FIELD.placeholder}
+            ariaLabel={`${name} ${playerLabel(entry.kind).toLowerCase()}`}
+            onChange={(player) => change((card) => changeFact(card, PLAYER_FIELD.name, player))}
+          />
+        </Box>
+      ) : null}
+      {hasSport(entry.kind) ? (
+        <Box label={`${sportLabel(entry.kind)} *`} unsure={entry.unsure.includes("sport")}>
+          <SportPicker
+            kind={entry.kind}
+            label={`${name} ${sportLabel(entry.kind).toLowerCase()}`}
+            value={entry.sport}
+            onPick={(sport) => change((card) => changeSport(card, sport))}
+          />
+        </Box>
+      ) : null}
+      {hasFact(entry.kind, "team") ? <TextFactBox field={TEAM_FIELD} {...{ entry, name, change }} /> : null}
       <Box label={isGroup ? `${priceLabel} for the group *` : `${priceLabel} *`}>
         <input
           className="in"
@@ -117,8 +148,11 @@ export function CardBasics({ entry, name, change, askCount, priceLabel }: Basics
 
 export function CardMore({ entry, name, change, startOpen }: Props & { startOpen: boolean }) {
   const shared = { entry, name, change };
-  const printed = MORE_PRINTED_FIELDS.filter((field) => entry.facts[field.name]).length;
-  const flags = FLAG_FIELDS.filter((field) => entry.facts[field.name]).length;
+  const has = ({ name: fact }: { name: TextFact | FlagFact }) => hasFact(entry.kind, fact);
+  const printedFields = MORE_PRINTED_FIELDS.filter(has);
+  const flagFields = FLAG_FIELDS.filter(has);
+  const printed = printedFields.filter((field) => entry.facts[field.name]).length;
+  const flags = flagFields.filter((field) => entry.facts[field.name]).length;
   const grading = GRADING_FIELDS.filter((field) => entry.facts[field.name]).length;
   // A box that is ruled out is not one to fill in.
   const applies = (fields: TextFactField[]) => fields.filter((field) => !notApplicable(entry.facts, field.name)).length;
@@ -129,13 +163,13 @@ export function CardMore({ entry, name, change, startOpen }: Props & { startOpen
       <Group
         title="Card details"
         filled={printed + flags}
-        of={applies(MORE_PRINTED_FIELDS) + FLAG_FIELDS.length}
+        of={applies(printedFields) + flagFields.length}
         {...{ startOpen }}
       >
-        {MORE_PRINTED_FIELDS.map((field) => (
+        {printedFields.map((field) => (
           <TextFactBox key={field.name} field={field} {...shared} />
         ))}
-        {FLAG_FIELDS.map((field) => (
+        {flagFields.map((field) => (
           <label
             key={field.name}
             className={entry.unsure.includes(field.name) ? "purchase-check entry-unsure" : "purchase-check"}
@@ -150,11 +184,13 @@ export function CardMore({ entry, name, change, startOpen }: Props & { startOpen
           </label>
         ))}
       </Group>
-      <Group title="Grading and condition" filled={grading} of={applies(GRADING_FIELDS)} {...{ startOpen }}>
-        {GRADING_FIELDS.map((field) => (
-          <TextFactBox key={field.name} field={field} {...shared} />
-        ))}
-      </Group>
+      {hasFact(entry.kind, "grade") ? (
+        <Group title="Grading and condition" filled={grading} of={applies(GRADING_FIELDS)} {...{ startOpen }}>
+          {GRADING_FIELDS.map((field) => (
+            <TextFactBox key={field.name} field={field} {...shared} />
+          ))}
+        </Group>
+      ) : null}
       <Group title="Selling and notes" filled={selling.filter(Boolean).length} of={selling.length} {...{ startOpen }}>
         <Box label="Location">
           <input
@@ -218,7 +254,24 @@ export function ScanNote({ entry }: { entry: CardEntry }) {
   );
 }
 
-export function SportPicker(props: { label: string; value: string; onPick: (sport: string) => void }) {
+export function KindPicker(props: { label: string; value: CardKind; onPick: (kind: CardKind) => void }) {
+  return (
+    <select
+      className="in"
+      aria-label={props.label}
+      value={props.value}
+      onChange={(event) => props.onPick(event.target.value as CardKind)}
+    >
+      {offeredKinds(props.value).map((kind) => (
+        <option key={kind} value={kind}>
+          {KIND_WORDS[kind]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function SportPicker(props: { kind?: CardKind; label: string; value: string; onPick: (sport: string) => void }) {
   return (
     <select
       className="in"
@@ -227,7 +280,7 @@ export function SportPicker(props: { label: string; value: string; onPick: (spor
       onChange={(event) => props.onPick(event.target.value)}
     >
       <option value="">Pick one</option>
-      {offeredSports(props.value)
+      {offeredSports(props.value, props.kind)
         .filter((sport) => sport.name)
         .map((sport) => (
           <option key={sport.name} value={sport.name}>

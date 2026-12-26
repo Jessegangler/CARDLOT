@@ -1,5 +1,6 @@
 /** Card database rules: the status views, the filters, and which way a column sorts first. Pure functions. */
 
+import { KIND_WORDS, type CardKind } from "./kinds";
 import { uses } from "../../../lib/features";
 import { can } from "../../../lib/whoIsIn";
 import type {
@@ -119,6 +120,7 @@ export function costLabel(card: CardRow, format: (cents: number) => string): str
 }
 
 export const NO_FILTERS: CardFilters = {
+  kind: [],
   sport: [],
   lot: [],
   assigned_to: [],
@@ -134,6 +136,7 @@ export const NO_FILTERS: CardFilters = {
   variation: [],
   grader: [],
   grade: [],
+  language: [],
   is_rookie: null,
   is_autographed: null,
   is_relic: null,
@@ -153,6 +156,7 @@ export const NO_FILTERS: CardFilters = {
 };
 
 export const NO_CHOICES: FilterChoices = {
+  kinds: [],
   sports: [],
   lots: [],
   assigned_to: [],
@@ -167,6 +171,7 @@ export const NO_CHOICES: FilterChoices = {
   variations: [],
   graders: [],
   grades: [],
+  languages: [],
   imports: [],
   extra_fields: [],
 };
@@ -174,6 +179,7 @@ export const NO_CHOICES: FilterChoices = {
 /** The panel's lists, in order, and which choices each one offers. Sport comes first, as buttons. */
 export const LIST_FILTERS: { key: ListFilter; label: string; choices: keyof FilterChoices }[] = [
   { key: "sport", label: "Sport", choices: "sports" },
+  { key: "kind", label: "What it is", choices: "kinds" },
   { key: "player", label: "Player", choices: "players" },
   { key: "team", label: "Team", choices: "teams" },
   { key: "year", label: "Year", choices: "years" },
@@ -184,11 +190,24 @@ export const LIST_FILTERS: { key: ListFilter; label: string; choices: keyof Filt
   { key: "card_number", label: "Card number", choices: "card_numbers" },
   { key: "grader", label: "Graded by", choices: "graders" },
   { key: "grade", label: "Grade", choices: "grades" },
+  { key: "language", label: "Language", choices: "languages" },
   { key: "lot", label: "Lot", choices: "lots" },
   { key: "assigned_to", label: "Assigned to", choices: "assigned_to" },
   { key: "location", label: "Location", choices: "locations" },
   { key: "came_in_with", label: "Came in with", choices: "imports" },
 ];
+
+/** A picked value as people read it. */
+export const choiceWords = (key: ListFilter, value: string): string =>
+  key === "kind" ? (KIND_WORDS[value as CardKind] ?? value) : value;
+
+/** Lists that only say something once a card has it: imports, and what isn't a sports card (#436). */
+export function isWorthShowing(key: ListFilter, offered: string[], picked: string[]): boolean {
+  if (picked.length) return true;
+  if (key === "kind") return offered.some((kind) => kind !== "sports");
+  if (key === "language") return offered.some(Boolean);
+  return key !== "came_in_with" || offered.length > 0;
+}
 
 export const FLAG_FILTERS: { key: FlagFilter; label: string }[] = [
   { key: "is_rookie", label: "Rookie" },
@@ -223,7 +242,7 @@ const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 export function filterChips(filters: CardFilters): FilterChip[] {
   const lists = LIST_FILTERS.flatMap(({ key, label }) =>
     filters[key].map((value) => ({
-      label: value || `${label}: ${NOT_FILLED_IN.toLowerCase()}`,
+      label: choiceWords(key, value) || `${label}: ${NOT_FILLED_IN.toLowerCase()}`,
       without: { ...filters, [key]: filters[key].filter((each) => each !== value) },
     })),
   );

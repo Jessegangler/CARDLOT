@@ -385,6 +385,16 @@ class CardStatus(enum.StrEnum):
     GIVEN_AWAY = "given_away"
 
 
+class CardKind(enum.StrEnum):
+    """What an item is (#436). It decides which details it has, and later where eBay puts it."""
+
+    SPORTS = "sports"
+    GAME = "game"  # one card of a trading card game, such as Pokémon: ``player`` is its character, ``sport`` its game
+    SEALED_BOX = "sealed_box"
+    SEALED_PACK = "sealed_pack"
+    OTHER = "other"  # one card that is neither, such as Marvel
+
+
 class Card(Base):
     """A card in inventory. Only the fields the ledger needs for now; the inventory module adds the rest."""
 
@@ -415,6 +425,8 @@ class Card(Base):
     ebay_order_by_hand: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     listed_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     listed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    kind: Mapped[str] = mapped_column(String(20), default=CardKind.SPORTS, server_default=CardKind.SPORTS.value)
+    # The game, for a card of a trading card game.
     sport: Mapped[str] = mapped_column(String(40), default="", server_default="")
     # Who is working the card (listing, shipping): a partner's name, or empty.
     assigned_to: Mapped[str] = mapped_column(String(40), default="", server_default="")
@@ -430,6 +442,7 @@ class Card(Base):
     insert_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
     variation: Mapped[str] = mapped_column(String(80), default="", server_default="")
     team: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    language: Mapped[str] = mapped_column(String(30), default="", server_default="")  # not asked for on sports cards
     print_run: Mapped[str] = mapped_column(String(20), default="", server_default="")  # "/399" or "20/25"
     is_rookie: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     is_autographed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")

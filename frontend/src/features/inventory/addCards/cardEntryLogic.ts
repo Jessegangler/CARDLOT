@@ -15,13 +15,15 @@ import {
   type FlagFact,
   type TextFact,
 } from "../cards/cardFacts";
+import { offeredSports } from "../cards/cardEditLogic";
+import { hasFact, hasSport, isSealed, playerLabel, sportLabel, usualKind, type CardKind } from "../cards/kinds";
 import { playerAfterTitleChange } from "../playerInTitle";
 import { parseCount, parseDollarsToCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
 
 export const LONGEST_TITLE = 255;
 
 /** What the server read from a scan (`CardReading` in backend/cardlot/card_reader.py). */
-export type CardReading = Omit<CardFacts, "condition" | "notes"> & { sport: string; unsure: string[] };
+export type CardReading = Omit<CardFacts, "condition" | "notes" | "language"> & { sport: string; unsure: string[] };
 
 /** "kept": the picture is on the card, but nothing read it, so a person fills in the boxes. */
 export type ScanState = "none" | "reading" | "read" | "kept" | "failed";
@@ -36,6 +38,7 @@ export interface CardEntry {
   price: string;
   /** How many cheap similar cards this row holds. "" is one card. */
   count: string;
+  kind: CardKind;
   sport: string;
   assignedTo: string;
   location: string;
@@ -55,8 +58,9 @@ export interface CardEntry {
 }
 
 /** What a whole batch has in common. New cards start with it. */
-export type SharedFields = Pick<CardEntry, "sport" | "assignedTo" | "location">;
-export const NOTHING_SHARED: SharedFields = { sport: "", assignedTo: "", location: "" };
+/** `kind` "" is what the business usually sells. */
+export type SharedFields = Pick<CardEntry, "sport" | "assignedTo" | "location"> & { kind?: CardKind | "" };
+export const NOTHING_SHARED: SharedFields = { kind: "", sport: "", assignedTo: "", location: "" };
 
 let entriesMade = 0;
 
@@ -68,6 +72,7 @@ export function newEntry(shared: SharedFields = NOTHING_SHARED): CardEntry {
     price: "",
     count: "",
     ...shared,
+    kind: shared.kind || usualKind(),
     listedPrice: "",
     listedDate: "",
     facts: BLANK_FACTS,
@@ -87,6 +92,7 @@ export function entryTitle(entry: CardEntry): string {
 
 /** The player follows the title until someone types a name. */
 export function changeTitle(entry: CardEntry, title: string): CardEntry {
+  if (entry.kind !== "sports") return { ...entry, title }; // the title is read as a sports card's
   const player = playerAfterTitleChange({ title: entry.title, player: entry.facts.player }, title);
   return { ...entry, title, facts: { ...entry.facts, player } };
 }
@@ -99,6 +105,19 @@ export function changeFact(entry: CardEntry, name: TextFact | FlagFact, value: s
 export function changeSport(entry: CardEntry, sport: string): CardEntry {
   const teamToCheck = entry.teamToCheck || (sport !== entry.sport && entry.facts.team !== "");
   return { ...entry, sport, unsure: without(entry.unsure, "sport"), teamToCheck };
+}
+
+/** Another kind of card: what it has no box for is emptied, so nothing is saved that nobody sees. */
+export function changeKind(entry: CardEntry, kind: CardKind): CardEntry {
+  const facts = Object.fromEntries(
+    Object.entries(entry.facts).map(([name, value]) => [
+      name,
+      hasFact(kind, name as TextFact | FlagFact) ? value : BLANK_FACTS[name as TextFact | FlagFact],
+    ]),
+  ) as CardFacts;
+  const fits = hasSport(kind) && offeredSports("", kind).some(({ name }) => name === entry.sport);
+  const unsure = entry.unsure.filter((name) => name === "sport" || hasFact(kind, name as TextFact | FlagFact));
+  return { ...entry, kind, facts, sport: fits ? entry.sport : "", unsure, teamToCheck: false };
 }
 
 export function keepTeam(entry: CardEntry): CardEntry {
@@ -119,8 +138,9 @@ export function entryProblems(entry: CardEntry): string[] {
   const problems: string[] = [];
   const count = parseCount(entry.count);
   if (!entryTitle(entry)) problems.push("title");
-  if (!isCardGroup(entry) && !entry.facts.player.trim()) problems.push("player");
-  if (!entry.sport) problems.push("sport");
+  const isOneCard = !isCardGroup(entry) && !isSealed(entry.kind) && entry.kind !== "other";
+  if (isOneCard && !entry.facts.player.trim()) problems.push(playerLabel(entry.kind).toLowerCase());
+  if (hasSport(entry.kind) && !entry.sport) problems.push(sportLabel(entry.kind).toLowerCase());
   if (entry.teamToCheck) problems.push("team checked for the new sport");
   if (!parseDollarsToCents(entry.price)) problems.push("price");
   if (count === null) problems.push("how many (a whole number)");
@@ -189,18 +209,20 @@ export function applyReading(entry: CardEntry, pictures: CardPictures, reading: 
   const filled: string[] = [];
   for (const { name, maxLength } of TEXT_FACT_FIELDS) {
     // A scan doesn't say these.
+    if (name === "language" || !hasFact(entry.kind, name)) continue;
     if (name === "condition" || name === "notes" || name === "graded_answer" || name === "numbered_answer") continue;
     if (facts[name] !== "" && facts[name] !== last?.[name]) continue;
     facts[name] = reading[name].slice(0, maxLength);
     filled.push(name);
   }
   for (const { name } of FLAG_FIELDS) {
-    if (facts[name] !== (last?.[name] ?? false)) continue;
+    if (!hasFact(entry.kind, name) || facts[name] !== (last?.[name] ?? false)) continue;
     facts[name] = reading[name];
     filled.push(name);
   }
   let { sport } = entry;
-  if (sport === "" || sport === last?.sport) {
+  // The reader only knows sports.
+  if (entry.kind === "sports" && (sport === "" || sport === last?.sport)) {
     sport = reading.sport;
     filled.push("sport");
   }
@@ -227,6 +249,7 @@ export function purchaseCard(entry: CardEntry): PurchaseCardInput {
     assignedTo: entry.assignedTo,
     details: {
       ...entry.facts,
+      kind: entry.kind,
       location: entry.location,
       listed_price_cents: entry.listedPrice.trim() ? parseDollarsToCents(entry.listedPrice) : null,
       listed_date: entry.listedDate || null,

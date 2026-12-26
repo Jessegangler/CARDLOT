@@ -24,7 +24,9 @@ import {
   YES,
   changedFields,
   sportIcon,
+  fieldLabel,
   offeredSports,
+  withKind,
   draftOf,
   draftProblems,
   updateBody,
@@ -34,6 +36,7 @@ import {
 } from "./cardEditLogic";
 import { FLAG_FIELDS, NOT_APPLICABLE, TEXT_FACT_FIELDS, notApplicable, type TextFact } from "./cardFacts";
 import { flyBack, growFrom, type Spot } from "./cardMotion";
+import { KIND_WORDS, asksKind, hasFact, hasSport, offeredKinds, sportLabel, type CardKind } from "./kinds";
 import { CardMoney } from "./CardMoney";
 import { CardPictures } from "./CardPictures";
 import { TeamBox } from "./TeamBox";
@@ -111,6 +114,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
   };
   const editing = draft !== null;
   const values = draft ?? draftOf(card);
+  const kind = values.kind as CardKind;
   // Only when one of the two is being changed: an old pair doesn't stop an unrelated edit.
   const sportChanged = draft !== null && draft.sport !== card.sport;
   const teamMisfit =
@@ -152,7 +156,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
       key={`${name}-${flash.run}`}
       className={flash.fields.includes(name) ? "card-field card-field-changed" : "card-field"}
     >
-      <span className="lbl">{FIELD_LABELS[name]}</span>
+      <span className="lbl">{fieldLabel(name, kind)}</span>
       {TEXT_FACT_FIELDS.some((fact) => fact.name === name) && notApplicable(values, name as TextFact) ? (
         <span className="card-field-value not-applicable">{NOT_APPLICABLE}</span>
       ) : editing ? (
@@ -191,7 +195,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             <span className={`chip card-status card-status-${card.status}`}>{statusLabel(card)}</span>
           </div>
           <div className="card-details-actions">
-            <div className="card-sport" ref={sportPicker}>
+            <div className="card-sport" ref={sportPicker} hidden={!hasSport(kind)}>
               <button
                 key={`sport-${flash.run}`}
                 className={[
@@ -201,14 +205,14 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
                   flash.fields.includes("sport") ? "card-field-changed" : "",
                 ].join(" ")}
                 onClick={() => editing && setPickingSport(!pickingSport)}
-                aria-label={`Sport: ${values.sport || "none"}.${editing ? " Tap to change." : " Edit to change."}`}
-                title={values.sport || "No sport"}
+                aria-label={`${sportLabel(kind)}: ${values.sport || "none"}.${editing ? " Tap to change." : " Edit to change."}`}
+                title={values.sport || `No ${sportLabel(kind).toLowerCase()}`}
               >
                 {sportIcon(values.sport)}
               </button>
               {editing && pickingSport ? (
                 <div className="card-sport-pick">
-                  {offeredSports(values.sport).map((sport) => (
+                  {offeredSports(values.sport, kind).map((sport) => (
                     <button
                       key={sport.name}
                       className={sport.name === values.sport ? "card-sport-option on" : "card-sport-option"}
@@ -218,7 +222,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
                       }}
                     >
                       <span className="card-sport-option-icon">{sport.icon}</span>
-                      <span>{sport.name || "No sport"}</span>
+                      <span>{sport.name || `No ${sportLabel(kind).toLowerCase()}`}</span>
                     </button>
                   ))}
                 </div>
@@ -259,25 +263,45 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
           ) : (
             field("description", textInput("description"), card.description)
           )}
-          {field(
-            "sport",
-            pick(
-              "sport",
-              offeredSports().map((sport) => sport.name),
-            ),
-            card.sport ? `${sportIcon(card.sport)} ${card.sport}` : "",
-          )}
-          {field(
-            "team",
-            <TeamBox
-              sport={values.sport}
-              value={values.team}
-              maxLength={60}
-              review={sportChanged}
-              onChange={(team) => set("team", team)}
-            />,
-            card.team,
-          )}
+          {asksKind(card.kind)
+            ? field(
+                "kind",
+                <select
+                  className="in"
+                  value={kind}
+                  onChange={(e) => draft && setDraft(withKind(draft, e.target.value as CardKind))}
+                >
+                  {offeredKinds(card.kind).map((each) => (
+                    <option key={each} value={each}>
+                      {KIND_WORDS[each]}
+                    </option>
+                  ))}
+                </select>,
+                KIND_WORDS[kind],
+              )
+            : null}
+          {hasSport(kind)
+            ? field(
+                "sport",
+                pick(
+                  "sport",
+                  offeredSports("", kind).map((sport) => sport.name),
+                ),
+                card.sport ? `${sportIcon(card.sport)} ${card.sport}` : "",
+              )
+            : null}
+          {hasFact(kind, "team") &&
+            field(
+              "team",
+              <TeamBox
+                sport={values.sport}
+                value={values.team}
+                maxLength={60}
+                review={sportChanged}
+                onChange={(team) => set("team", team)}
+              />,
+              card.team,
+            )}
           {newSport && newSport !== MULTI_SPORT && can("bulk_change") ? (
             <div className="card-field">
               <PlayerBox label="Player (all their cards get this sport)" value={player} onChange={setPlayer} />
@@ -292,10 +316,12 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             card.listed_price_cents === null ? "" : formatCents(card.listed_price_cents),
           )}
           {field("assigned_to", pick("assigned_to", placesToAssign()), card.assigned_to)}
-          {TEXT_FACT_FIELDS.filter((fact) => fact.name !== "team").map((fact) =>
+          {TEXT_FACT_FIELDS.filter((fact) => fact.name !== "team" && hasFact(kind, fact.name)).map((fact) =>
             field(fact.name, factInput(fact), values[fact.name]),
           )}
-          {FLAG_FIELDS.map(({ name }) => field(name, pick(name, [YES]), values[name]))}
+          {FLAG_FIELDS.filter(({ name }) => hasFact(kind, name)).map(({ name }) =>
+            field(name, pick(name, [YES]), values[name]),
+          )}
           <div className="card-field">
             <span className="lbl">Total cost (changes only through bookkeeping)</span>
             <span className="card-field-value">
