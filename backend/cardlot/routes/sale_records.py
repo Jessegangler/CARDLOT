@@ -59,6 +59,7 @@ class SaleRecordOut(BaseModel):
     shipping_cents: int
     shipping_refunded_cents: int
     tax_cents: int
+    shipping_taxed: bool
     can_refund: bool
     has_fees: bool
     items: list[SaleItemRecordOut]
@@ -77,6 +78,7 @@ class SaleRecordOut(BaseModel):
             shipping_cents=sale.shipping_cents,
             shipping_refunded_cents=sale.shipping_refunded_cents,
             tax_cents=sale.tax_cents,
+            shipping_taxed=bool(sale.shipping_taxed),
             can_refund=can_refund,
             has_fees=can_refund and acct.PaymentMethod(sale.payment_method) in acct.FEE_ACCOUNT_BY_PAYMENT_METHOD,
             items=[

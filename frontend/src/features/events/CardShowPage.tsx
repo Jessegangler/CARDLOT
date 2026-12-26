@@ -14,6 +14,7 @@ import { changePlan, dropPlan, loadShow, startShow } from "./eventsApi";
 import { FinishedShow } from "./FinishedShow";
 import { PlanForm } from "./PlanForm";
 import { RunningShow } from "./RunningShow";
+import { ShowTaxPlace } from "./ShowTaxPlace";
 
 const LOOK_AGAIN_MS = 5000;
 const STOCK_AGAIN_MS = 5 * 60 * 1000;
@@ -101,6 +102,7 @@ export function CardShowPage({ v, showId }: ViewProps & { showId: number }) {
           {loadError || "Loading…"}
         </div>
       ) : null}
+      {show && show.state !== "done" ? <ShowTaxPlace show={show} update={update} /> : null}
       {show?.state === "planned" ? <PlannedShow v={v} show={show} update={update} /> : null}
       {show?.state === "open" ? <RunningShow v={v} show={show} update={update} offline={offline} /> : null}
       {show?.state === "done" ? <FinishedShow v={v} show={show} update={update} /> : null}

@@ -14,6 +14,7 @@ const SALE: SaleRecord = {
   shipping_cents: 500,
   shipping_refunded_cents: 0,
   tax_cents: 240,
+  shipping_taxed: false,
   can_refund: true,
   has_fees: true,
   items: [
@@ -87,6 +88,12 @@ describe("refund preview", () => {
     expect(buildRefundPreview(SALE, { ...INPUT, amounts: { 70: "10" } }).notes).toEqual([
       "CL-000001 is refunded in part, so it stays sold.",
     ]);
+  });
+
+  it("gives back the tax on the shipping where the state taxes that", () => {
+    const sale = { ...SALE, tax_cents: 326, shipping_taxed: true }; // 7.25% of $45.00
+    expect(buildRefundPreview(sale, INPUT).taxCents).toBe(326);
+    expect(buildRefundPreview(sale, { ...INPUT, shipping: "" }).taxCents).toBe(290);
   });
 
   it("rounds the tax as the server does: the leftover cent goes to the bigger part", () => {

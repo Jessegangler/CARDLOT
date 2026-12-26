@@ -212,7 +212,7 @@ function useSavedDraft(kind: EntryKind, drafts: Drafts, show: OpenShow, onSaved:
 }
 
 async function book(show: OpenShow, entry: WaitingEntry, update: Update): Promise<OpenShow> {
-  if (entry.kind === "sale") return update(() => bookSale(show.id, toSend(entry.draft)));
+  if (entry.kind === "sale") return update(() => bookSale(show.id, toSend(entry.draft, show.tax)));
   if (entry.kind === "buy") return update(() => bookBuy(show.id, buyToSend(entry.draft, show)));
   const { id, vendor, trade } = entry.draft;
   const from = { vendor: spelledBefore(show, vendor), lot: lotFor(show, vendor) };
