@@ -7,6 +7,7 @@ import { uses } from "../../lib/features";
 import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
+import { BundleBoxCard } from "./BundleBox";
 import { BusinessLogo } from "./BusinessLogo";
 import { ExpenseKinds } from "./ExpenseKinds";
 import { HomeLinks } from "./HomeLinks";
@@ -99,6 +100,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
         <TaxChanges changes={business.data.tax_changes ?? []} say={say} reload={business.reload} />
       ) : null}
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
+      {isApprover && uses("whatnot") ? <BundleBoxCard say={say} /> : null}
       {isApprover ? <SellingPlaces say={say} reload={business.reload} /> : null}
       {isApprover ? <UsualFees say={say} reload={business.reload} /> : null}
       <SalesTaxCard isApprover={isApprover} say={say} />
