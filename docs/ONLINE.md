@@ -91,6 +91,29 @@ It is `/var/lib/cardlot-key/1/sign-ins.key`, outside the data folder and in no b
 restore on another server, connect eBay and the bank again. If someone may have seen the key, run
 `cardlot-manage 1 new-sign-in-key` and then `systemctl restart cardlot@1`: nobody has to connect anything again.
 
+## eBay and the banks
+
+All businesses use CARDLOT's own keys at eBay and Plaid, in the settings below, and each connects its own accounts with
+them. A business never sees the keys. **Never put eBay data of two sellers together,** not even to compare them.
+
+**At eBay, once:** on [developer.ebay.com](https://developer.ebay.com/my/auth), under **User Tokens › Get a Token from
+eBay via Your Application**, fill in `https://<your web address>/ebay-connected` for both "Your auth accepted URL" and
+"Your auth declined URL". People then come back to CARDLOT by themselves after they sign in at eBay.
+
+**Notices about closed eBay accounts:** set up the [receiver](../receiver/README.md) once for the whole server.
+`cardlot-desk ebay-notices` shows what to paste at eBay. The front desk picks the notices up and hands them to every
+business. The receiver deletes one only after they all looked, so don't leave a business closed.
+
+**Limits:** eBay counts the calls of all businesses together. Each can always make its fair share of half the day's
+calls, and the other half is for whoever needs more. When eBay tells one to slow down, they all do.
+
+**A business that breaks eBay's rules** puts everyone's connection at risk. `cardlot-desk ebay-off 1` stops its eBay
+calls at once, and `cardlot-desk ebay-on 1` allows them again. The others notice nothing. Its listings stay on eBay, but
+CARDLOT can't end them any more, so tell its owner.
+
+**A business that leaves:** `cardlot-manage 1 disconnect-all` ends its bank connections, which cost money until then, and
+forgets its eBay sign-in. Its books stay.
+
 ## Update it
 
 `cardlot-update`, as root. It shows what changed and asks once, closes every business, saves a checked backup of each,

@@ -10,9 +10,9 @@ ConditionPathExists=!/opt/cardlot/.git/cardlot-keep-closed
 [Service]
 User=cardlot-desk
 WorkingDirectory=/opt/cardlot/backend
-# It needs the web address and the mail service. The keys for the bank and the shops are for the businesses only.
+# It needs the web address, the mail service and eBay's notices, which it hands to every business. The keys for the bank and the shops are for the businesses only.
 EnvironmentFile=/etc/cardlot/settings.env
-UnsetEnvironment=PLAID_CLIENT_ID PLAID_SECRET EBAY_CLIENT_ID EBAY_CLIENT_SECRET EBAY_NOTICES_PASSWORD YOUTUBE_API_KEY WHATNOT_API_TOKEN
+UnsetEnvironment=PLAID_CLIENT_ID PLAID_SECRET EBAY_CLIENT_ID EBAY_CLIENT_SECRET YOUTUBE_API_KEY WHATNOT_API_TOKEN
 # Only Caddy, on this same server, can reach it, and only Caddy is believed about where a visitor comes from.
 ExecStart=/opt/cardlot/backend/.venv/bin/python -m uvicorn --factory cardlot.front_desk.app:this_server --host 127.0.0.1 --port 8000 --workers 1 --no-access-log --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 10
 Restart=always
