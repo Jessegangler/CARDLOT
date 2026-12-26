@@ -39,7 +39,7 @@ from .services.restore import restore
 from .services.update_steps import UpdateFailed, run
 from .whole_files import write_whole
 
-OFFSITE_DIR = Path("/var/lib/cardlot-offsite")  # only root's
+OFFSITE_DIR = Path("/var/lib/cardlot-offsite")  # root's
 KEYS_DIR = Path("/var/lib/cardlot-key")
 STATE_FILE, LOCK_FILE, BRINGING_BACK_FILE = "state.json", "lock", "bringing-back.json"
 BACKUPS = "backups"
@@ -302,7 +302,8 @@ class Offsite:
     @contextmanager
     def _alone(self) -> Iterator[None]:
         """The timer may start while someone brings a server back, and would send it half done."""
-        self.own_dir.mkdir(mode=0o700, exist_ok=True)
+        self.own_dir.mkdir(exist_ok=True)
+        self.own_dir.chmod(0o711)  # others can open only what is meant for them: the state
         with open(os.open(self.own_dir / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600)) as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -328,13 +329,11 @@ class Offsite:
             file.unlink(missing_ok=True)
 
     def state(self) -> State:
-        try:
-            return State(**json.loads((self.own_dir / STATE_FILE).read_text(encoding="utf-8")))
-        except (OSError, ValueError, TypeError):
-            return State()
+        return read_state(self.own_dir)
 
     def _note(self, **what: object) -> None:
         write_whole(self.own_dir / STATE_FILE, json.dumps({**asdict(self.state()), **what}, indent=2))
+        (self.own_dir / STATE_FILE).chmod(0o644)  # the front desk watches it (front_desk/watching.py)
 
     def _copy_desk_list(self) -> None:
         self._desk_copy.unlink(missing_ok=True)
@@ -349,6 +348,14 @@ class Offsite:
 
     def _system(self, *command: str) -> None:
         run(list(command), Path("/"))
+
+
+def read_state(own_dir: Path = OFFSITE_DIR) -> State:
+    """Empty when there is none, and when it can't be read."""
+    try:
+        return State(**json.loads((own_dir / STATE_FILE).read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return State()
 
 
 def _under(brought: Path, folder: Path) -> Path:

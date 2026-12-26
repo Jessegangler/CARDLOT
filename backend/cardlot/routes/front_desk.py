@@ -22,10 +22,12 @@ from ..services import (
     business,
     closed_ebay_accounts,
     desk_people,
+    how_it_goes,
     invitations,
     new_business,
     second_step,
 )
+from ..troubles import Trouble
 from .auth import InvitationIn, InvitationPageOut, SignedInOut, read_invitation
 
 
@@ -207,3 +209,24 @@ def keep_account(body: OwnerIn, session: DbSession) -> dict[str, list[str]]:
     account_closing.keep(session, body.desk_key)
     session.commit()
     return {"owners": account_closing.owners_emails(session)}
+
+
+class HowItGoesOut(BaseModel):
+    """For whoever keeps CARDLOT running (#445). Nothing about what the business sells, buys or earns belongs here."""
+
+    last_used_at: datetime | None
+    backed_up_at: datetime | None
+    broken_connections: list[str]
+    still_to_set_up: list[str]
+    errors: list[Trouble]
+    slow: list[Trouble]
+
+
+@router.post("/how-it-goes")
+def how_does_it_go(request: Request, session: DbSession) -> HowItGoesOut:
+    state = request.app.state
+    return HowItGoesOut(
+        **vars(how_it_goes.look(session, state.backups_dir)),
+        errors=state.troubles.errors(),
+        slow=state.troubles.slow_ones(),
+    )
