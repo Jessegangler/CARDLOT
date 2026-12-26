@@ -16,9 +16,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request
-from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from fastapi import Depends, FastAPI
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import __version__
@@ -31,16 +29,7 @@ from .deps import check_permission
 from .development.routes import router as development_router  # DEVELOPMENT TOOLS: delete with the line below (#258)
 from .ebay import EbayClient
 from .ebay_notices import NoticeReceiver
-from .errors import (
-    BookkeepingError,
-    ChangedMeanwhile,
-    NotFound,
-    NotSignedIn,
-    PasswordNeeded,
-    PermissionDenied,
-    SomeoneElseNow,
-    TooManyTries,
-)
+from .error_answers import add_error_answers
 from .leaked_passwords import is_leaked
 from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
@@ -131,18 +120,6 @@ from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker
 from .sign_in_keys import KeyFileProblem, SignInKeys
-
-HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
-    (NotSignedIn, 401),
-    (PermissionDenied, 403),
-    (NotFound, 404),
-    (ChangedMeanwhile, 409),
-    (SomeoneElseNow, 412),
-    (PasswordNeeded, 428),
-    (TooManyTries, 429),
-    (BookkeepingError, 400),
-]
-
 
 logger = logging.getLogger(__name__)
 
@@ -331,15 +308,14 @@ def create_app(
     app.include_router(xero_comparison.router)
     app.include_router(search.router)
     app.include_router(updates.router)
-    app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
-    app.add_exception_handler(OperationalError, _busy_response)
+    add_error_answers(app)
 
     if business_id:
         # An app of its own: these aren't for a signed-in person, so no permission belongs to them.
         for_front_desk = FastAPI(openapi_url=None)
         for_front_desk.state = app.state
         for_front_desk.include_router(front_desk.router)
-        for_front_desk.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
+        add_error_answers(for_front_desk)
         app.mount("/front-desk", for_front_desk)
 
     app.state.update_checker = update_checker or UpdateChecker()
@@ -369,20 +345,6 @@ def _lock_sign_ins_with_newest_key(
                 saved_banks.lock_with_newest_key(session, plaid)
     except KeyFileProblem:
         logger.exception("The saved sign-ins were not moved to CARDLOT's newest key.")
-
-
-def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResponse:
-    status = next(code for error_type, code in HTTP_STATUS_BY_ERROR if isinstance(error, error_type))
-    return JSONResponse(status_code=status, content={"detail": str(error)})
-
-
-def _busy_response(_request: Request, error: Exception) -> JSONResponse:
-    if "database is locked" not in str(error):
-        raise error
-    return JSONResponse(
-        status_code=503,
-        content={"detail": "Someone else is saving something big, such as an import. Nothing was saved. Try again."},
-    )
 
 
 def _close_to_be_opened_again() -> None:

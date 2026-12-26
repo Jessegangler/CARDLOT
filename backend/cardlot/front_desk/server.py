@@ -9,17 +9,17 @@ from pathlib import Path
 
 import httpx
 
-from .businesses import Business, DeskProblem, Owner
+from ..errors import BookkeepingError, NotFound
+from .businesses import Business, DeskProblem
+from .headers import FROM_DESK, YES
 
 SOCKETS = Path("/run/cardlot")
 BUSINESS, THROW_AWAY = "cardlot@{}.service", "cardlot-throw-away@{}.service"
 OPEN_WAIT_SECONDS = 60
 ASK_SECONDS = 30
 POLL_SECONDS = 0.25
-# Only the front desk may send this: app.py takes it out of whatever comes from outside.
-FROM_DESK = "x-cardlot-desk"
 HEALTH = "/api/health"
-FIRST_OWNER = "/front-desk/first-owner"
+DOOR = "/front-desk/"  # routes/front_desk.py
 
 
 def socket_of(number: int) -> str:
@@ -47,24 +47,20 @@ class ThisServer:
         except httpx.HTTPError:
             return False
 
-    def first_owner(self, number: int, business_name: str, owner: Owner) -> str:
-        details = {
-            "business_name": business_name,
-            "username": owner.username,
-            "display_name": owner.display_name,
-        }
+    def ask(self, number: int, what: str, details: dict[str, str]) -> dict:
         try:
-            answer = self._ask(number, "POST", FIRST_OWNER, details)
+            answer = self._ask(number, "POST", DOOR + what, details)
             said = answer.json()
         except (httpx.HTTPError, ValueError) as problem:
-            raise DeskProblem(f"Business {number} didn't answer: {problem}") from problem
-        if not answer.is_success:
-            raise DeskProblem(str(said.get("detail")))
-        return said["link"]
+            raise DeskProblem("This business doesn't answer now. Try again in a moment.") from problem
+        if answer.is_success:
+            return said
+        # The business's own words, which are for the person.
+        raise (NotFound if answer.status_code == httpx.codes.NOT_FOUND else BookkeepingError)(str(said.get("detail")))
 
     def _ask(self, number: int, method: str, path: str, body: dict[str, str] | None = None) -> httpx.Response:
         with httpx.Client(transport=httpx.HTTPTransport(uds=socket_of(number)), timeout=ASK_SECONDS) as business:
-            return business.request(method, f"http://cardlot{path}", json=body, headers={FROM_DESK: "yes"})
+            return business.request(method, f"http://cardlot{path}", json=body, headers={FROM_DESK: YES})
 
     def _systemctl(self, what: str, service: str) -> None:
         command = ["systemctl", "--no-ask-password", what, service]

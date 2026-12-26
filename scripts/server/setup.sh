@@ -119,4 +119,4 @@ open_to_the_internet "$1" # last, so nothing is on the internet before it works
 
 echo
 echo "CARDLOT runs at https://$1. The first visit can take a minute, while the certificate is made."
-echo "Make the first business with: cardlot-desk add \"<Business name>\" <owner's username> --name \"<Owner's Name>\""
+echo "Make the first business with: cardlot-desk add \"<Business name>\" <owner's email> <owner's username> --name \"<Owner's Name>\""

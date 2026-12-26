@@ -17,6 +17,7 @@ from .. import audit
 from ..db import init_db, make_engine, make_session_factory, session_scope
 from ..errors import BookkeepingError
 from ..models import AuthToken, Invitation, PasswordLink
+from . import desk_people
 from .backup_zip import unpack
 from .backups import (
     FILES_FOLDER,
@@ -56,6 +57,7 @@ def _restore_database(plan: BackupPlan, backup: Path, named: Path) -> Restored:
     incoming = database.with_name(database.name + UNFINISHED_SUFFIX)
     try:
         saved_first = None
+        desk_keys = desk_people.keys_in(database) if database.exists() else []
         if database.exists():
             _refuse_while_running(database)
             saved_first = _save_as_it_is(database, plan.backups_dir)
@@ -70,7 +72,7 @@ def _restore_database(plan: BackupPlan, backup: Path, named: Path) -> Restored:
         raise BookkeepingError(f"The backup was not restored: {error}") from error
     finally:
         incoming.unlink(missing_ok=True)
-    _sign_everyone_out(plan.db_url, named)
+    _sign_everyone_out(plan.db_url, named, desk_keys)
     return Restored(contents, saved_first)
 
 
@@ -117,7 +119,7 @@ def _save_as_it_is(database: Path, backups_dir: Path) -> Path:
     return saved
 
 
-def _sign_everyone_out(db_url: str, backup: Path) -> None:
+def _sign_everyone_out(db_url: str, backup: Path, desk_keys: list[desk_people.DeskKey]) -> None:
     """A backup can hold a session, password link or invitation that ended since. It must not let anyone in again."""
     engine = make_engine(db_url)
     try:
@@ -126,6 +128,7 @@ def _sign_everyone_out(db_url: str, backup: Path) -> None:
             session.execute(delete(AuthToken))
             session.execute(delete(PasswordLink))
             session.execute(delete(Invitation))
+            desk_people.keep_keys(session, desk_keys)
             audit.log(session, None, "backup.restore", detail=backup.name)
     finally:
         engine.dispose()

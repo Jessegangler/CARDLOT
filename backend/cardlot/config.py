@@ -109,11 +109,26 @@ def load_settings() -> Settings:
         notice_receiver=_load_notice_receiver(),
         whatnot=_load_whatnot(),
         youtube=_load_youtube(),
-        address=os.environ.get("CARDLOT_ADDRESS", "").strip() or OWN_ADDRESS,
+        address=_load_address(),
         mailer=_load_mailer(),
         online=online,
         business_id=business_id,
     )
+
+
+@dataclass(frozen=True)
+class DeskSettings:
+    address: str
+    mailer: Mailer | None
+
+
+def load_desk_settings() -> DeskSettings:
+    """What the front desk of a server needs (front_desk/app.py)."""
+    return DeskSettings(address=_load_address(), mailer=_load_mailer())
+
+
+def _load_address() -> str:
+    return os.environ.get("CARDLOT_ADDRESS", "").strip() or OWN_ADDRESS
 
 
 def _load_on_or_off(name: str) -> bool:
