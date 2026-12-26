@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 from conftest import get_user
+from sqlalchemy import select
 
 from cardlot.db import init_db, make_engine, make_session_factory
 from cardlot.errors import BookkeepingError
@@ -84,4 +85,23 @@ def test_a_new_business_never_gets_our_bank_account(picked_first):
         names = [account.name for account in business.bank_choices(session)]
         assert names == ["Test Bank" if picked_first else "Business Checking"]
         assert session.get(Account, acct.payment_account_id(session, PaymentMethod.BANK)).name == names[0]
+        assert chart_admin.missing_posting_rule_accounts(session) == []
+
+
+@pytest.mark.parametrize(("is_a_bank", "picked"), [(True, "Business Checking"), (False, "Business Checking 2")])
+def test_a_business_checking_of_their_own_is_the_bank(is_a_bank, picked):
+    engine = make_engine("sqlite://")
+    init_db(engine)
+    with make_session_factory(engine)() as session:
+        approver = User(username="test-owner", role=Role.APPROVER)
+        session.add(approver)
+        session.flush()
+        kind = "Bank" if is_a_bank else "Current Asset"
+        theirs = chart_admin.AccountInput(
+            name="Business Checking", xero_type=kind, code="1010" if is_a_bank else "1390"
+        )
+        chart_admin.create_account(session, approver, theirs)
+        chart_admin.add_recommended(session, approver, posting_rule_accounts_only=False)
+        assert session.get(Account, acct.payment_account_id(session, PaymentMethod.BANK)).name == picked
+        assert acct.BUSINESS_BANK not in session.scalars(select(Account.name)).all()
         assert chart_admin.missing_posting_rule_accounts(session) == []
