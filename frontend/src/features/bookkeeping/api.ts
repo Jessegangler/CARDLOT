@@ -549,6 +549,8 @@ export interface YearEndSummary {
   /** "40%", "1/3", or "40%, then 50%". */
   share_words: Record<string, string>;
   no_split_because: string;
+  /** What fits how the business files its taxes; no forms while `review` says what to ask the accountant. */
+  filing: { title: string; forms: string; checklist: string[]; review: string };
   platform_sales: Record<string, number>;
 }
 
