@@ -23,7 +23,7 @@ from ..errors import BookkeepingError, NotFound
 from ..imports.card_title import is_wrong_sport, teams_by_sport
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
 from ..permissions import Permission, require
-from ..services import business, ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
+from ..services import business, ebay_ending, ebay_listing, opening, price_check, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
@@ -35,11 +35,12 @@ from ..services.lots import check_lot_date
 from ..services.text_search import contains_text, match_rank
 from ..services.waiting_sales import waiting_for
 from .card_facts import CardFacts
-from .events import CardOut
+from .events import CardOut, NewCardIn
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 MAX_CARDS_PER_PAGE = 500
+MOST_CARDS_FROM_ONE = 500
 SUGGESTIONS_SHOWN = 8
 MAX_TITLE_SUGGESTIONS = 100
 # Anything shorter would match far too many titles.
@@ -301,6 +302,37 @@ def _with_sale(session: Session, card: Card) -> CardDetailsOut:
     return CardDetailsOut(
         **shown.model_dump(), sale=sale_out, photos=photos, ebay_search_url=for_sale, ebay_sold_search_url=sold
     )
+
+
+class OpenIn(BaseModel):
+    opened_on: date
+    cards: list[NewCardIn] = Field(max_length=MOST_CARDS_FROM_ONE)
+
+
+class OpenedOut(BaseModel):
+    box: CardDetailsOut
+    cards: list[CardOut]
+
+
+@router.post("/cards/{card_id}/open", status_code=201)
+def open_sealed(card_id: int, body: OpenIn, session: DbSession, user: CurrentUser) -> OpenedOut:
+    """Open one sealed box or pack: its cost goes to the cards that came out (#436). Nothing is booked."""
+    opened = opening.open_one(session, user, card_id, [card.to_service() for card in body.cards], body.opened_on)
+    session.commit()
+    return OpenedOut(box=_with_sale(session, opened.box), cards=[CardOut.of(card) for card in opened.cards])
+
+
+@router.get("/cards/{card_id}/openings")
+def get_openings(card_id: int, session: DbSession, _user: CurrentUser) -> list[opening.Opening]:
+    """The times one of them was opened, the newest first, and why it can't be undone any more."""
+    return opening.openings(session, _card(session, card_id).id)
+
+
+@router.delete("/openings/{opening_id}")
+def undo_opening(opening_id: int, session: DbSession, user: CurrentUser) -> CardDetailsOut:
+    box = opening.undo(session, user, opening_id)
+    session.commit()
+    return _with_sale(session, box)
 
 
 @router.put("/cards/{card_id}")

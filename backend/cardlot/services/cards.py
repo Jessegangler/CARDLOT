@@ -14,7 +14,7 @@ from ..permissions import Permission, require
 from . import business, ebay_ending, ebay_group_orders
 
 SERIAL_DIGITS = 6
-GONE_STATUSES = (CardStatus.SOLD, CardStatus.LOST, CardStatus.GIVEN_AWAY)
+GONE_STATUSES = (CardStatus.SOLD, CardStatus.LOST, CardStatus.GIVEN_AWAY, CardStatus.OPENED)
 SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 
 
