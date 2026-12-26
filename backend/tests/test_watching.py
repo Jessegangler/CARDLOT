@@ -12,6 +12,7 @@ from test_front_desk import ADDRESS, PAT, SAM, desk, two  # noqa: F401 (fixtures
 
 from cardlot.config import DeskSettings, load_desk_settings
 from cardlot.db import session_scope
+from cardlot.errors import BookkeepingError
 from cardlot.front_desk import watching
 from cardlot.front_desk.app import create_desk
 from cardlot.front_desk.watching import Watch, in_words
@@ -109,6 +110,20 @@ def test_a_business_that_does_not_answer_shuts_people_out(two, watch):  # noqa: 
     two.server.fails = "how-it-goes"
     watch.look()
     assert watch.now()["problems"][1] == {"text": "Business 2 doesn't answer.", "shuts_out": True}
+
+
+def test_a_business_that_answers_with_an_error_hides_no_other(two, watch, monkeypatch):  # noqa: F811
+    ask = two.server.ask
+
+    def busy(number, what, details):
+        if number == 1:
+            raise BookkeepingError("TEST Someone else is saving something big.")
+        return ask(number, what, details)
+
+    monkeypatch.setattr(two.server, "ask", busy)
+    two.server.apps[2].state.troubles.emit(logging.makeLogRecord({"msg": SECRET, "pathname": "TEST.py"}))
+    assert [text.split(".")[0] for text in texts(watch)] == ["Business 1 doesn't answer", "Business 2 had errors"]
+    assert "Doesn't answer" in in_words(two.app.state.businesses, two.server, two.versions)
 
 
 def test_a_look_that_stopped_is_a_problem_itself(watch):

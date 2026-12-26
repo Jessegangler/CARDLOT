@@ -22,10 +22,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from ..errors import NotFound
+from ..errors import BookkeepingError, NotFound
 from ..offsite import OFFSITE_DIR, State, read_state
 from ..troubles import Troubles
-from .businesses import Business, Businesses, DeskProblem, Server
+from .businesses import Business, Businesses, Server
 from .versions import Versions
 
 LOOK_EVERY_SECONDS = 60
@@ -96,7 +96,7 @@ class Watch:
             said = self._server.ask(business.number, HOW_IT_GOES, {})
         except NotFound:
             return []  # it still has the version from before this one
-        except DeskProblem:
+        except BookkeepingError:
             return [Problem(f"{name} doesn't answer.", shuts_out=True)]
         problems = []
         backed_up_at = _time(said["backed_up_at"])
@@ -167,7 +167,7 @@ def _one_in_words(business: Business, server: Server, versions: Versions) -> str
         said = server.ask(business.number, HOW_IT_GOES, {})
     except NotFound:
         return "\n".join([*lines, "   Its version can't say how it goes yet."])
-    except DeskProblem:
+    except BookkeepingError:
         return "\n".join([*lines, f"   Doesn't answer. `journalctl -u cardlot@{business.number} -n 50` says why."])
     lines += [
         f"   Last used:    {_day(said['last_used_at'])}",
