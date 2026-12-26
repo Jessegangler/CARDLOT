@@ -1,14 +1,18 @@
 /**
  * Show mode rules (flowchart B1 C buying at a show, B4 B selling at a show). The open show is on the server, so any
- * device can pick it up. Each buy and each sale is booked straight away. A sale's price has the sales tax in it. Pure functions in whole cents.
+ * device can pick it up. Each buy and each sale is booked straight away. The sales tax
+ * is what the server says it is where the show is. Pure functions in whole cents.
  */
 
+import type { TaxRule } from "../../../lib/salesTax";
+import { type AccountPayment } from "../../../lib/moneyAccounts";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import type { ShowIn } from "./showModeApi";
 
-export type ShowPayment = "show_cash" | "venmo" | "paypal" | "zelle";
+type NamedShowPayment = "show_cash" | "venmo" | "paypal" | "zelle";
+export type ShowPayment = NamedShowPayment | AccountPayment;
 
-export const SHOW_PAYMENT_LABELS: Record<ShowPayment, string> = {
+export const SHOW_PAYMENT_LABELS: Record<NamedShowPayment, string> = {
   show_cash: "Cash",
   venmo: "Venmo",
   paypal: "PayPal",
@@ -18,6 +22,8 @@ export const SHOW_PAYMENT_LABELS: Record<ShowPayment, string> = {
 export interface ShowSaleLine {
   /** Null for cards from the low-value pile, which also stands for any card that isn't in CARDLOT. */
   card_id: number | null;
+  /** The pile's, when it has a name. */
+  pile_id?: number | null;
   serial: string;
   description: string;
   count: number;
@@ -47,6 +53,8 @@ export interface ShowSale {
   /** What the buyer handed over, the tax included. */
   total_cents: number;
   tax_cents: number;
+  /** What the card reader or app kept (#493), or null. */
+  fee_cents?: number | null;
   lines: ShowSaleLine[];
 }
 
@@ -110,11 +118,11 @@ export interface OpenShow {
   sales: ShowSale[];
   buys: ShowBuy[];
   drafts: UnfinishedEntry[];
-}
-
-/** The 6% Michigan tax inside what a buyer pays, the same as the server: $0.57 of $10.00. */
-export function taxInsideCents(totalCents: number): number {
-  return totalCents - Math.floor((totalCents * 100 + 53) / 106);
+  /** Where the show is, for the sales tax. Empty: the business's own state, and the state's usual rate. */
+  tax_state: string;
+  tax_place: string;
+  /** What that means on the day of the show (#431). It stays on this device, so selling works offline. */
+  tax: TaxRule;
 }
 
 export interface ShowTotals {
@@ -141,7 +149,8 @@ export interface ShowTotals {
 
 export function showTotals(show: OpenShow): ShowTotals {
   const total = (sales: ShowSale[]) => sales.reduce((sum, sale) => sum + sale.total_cents, 0);
-  const payments = Object.keys(SHOW_PAYMENT_LABELS) as ShowPayment[];
+  const named = Object.keys(SHOW_PAYMENT_LABELS) as ShowPayment[];
+  const payments = [...new Set([...named, ...show.sales.map((sale) => sale.payment_method)])];
   const trades = show.buys.filter((buy) => buy.cards_out.length > 0);
   const buys = show.buys.filter((buy) => buy.cards_out.length === 0);
   const price = (some: ShowBuy[]) => some.reduce((sum, buy) => sum + buy.price_cents, 0);

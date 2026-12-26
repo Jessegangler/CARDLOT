@@ -46,6 +46,8 @@ export interface SaleRecord {
   shipping_cents: number;
   shipping_refunded_cents: number;
   tax_cents: number;
+  /** The tax is on the shipping too, so refunded shipping gives some back. */
+  shipping_taxed: boolean;
   /** False for eBay: its refunds come in with the payout. */
   can_refund: boolean;
   /** It was paid in a way that charges fees (PayPal, Venmo). */
@@ -93,6 +95,20 @@ export function postReturn(
   return postJson(`${EVENTS_PATH}/sale-items/${saleItemId}/return-received`, {
     entry_date: entryDate,
     condition_ok: conditionOk,
+    post_now: postNow,
+  });
+}
+
+/** Low-value cards that eBay sold by count: `cardsBack` of them are in their pile again. */
+export function postPileReturned(
+  pileItemId: number,
+  cardsBack: number,
+  entryDate: string,
+  postNow: boolean,
+): Promise<unknown> {
+  return postJson(`${EVENTS_PATH}/sale-pile-items/${pileItemId}/returned`, {
+    entry_date: entryDate,
+    cards_back: cardsBack,
     post_now: postNow,
   });
 }

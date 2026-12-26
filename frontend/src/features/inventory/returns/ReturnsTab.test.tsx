@@ -14,6 +14,7 @@ const SALE: SaleRecord = {
   shipping_cents: 500,
   shipping_refunded_cents: 0,
   tax_cents: 240,
+  shipping_taxed: false,
   can_refund: true,
   has_fees: true,
   items: [
@@ -89,6 +90,12 @@ describe("refund preview", () => {
     ]);
   });
 
+  it("gives back the tax on the shipping where the state taxes that", () => {
+    const sale = { ...SALE, tax_cents: 326, shipping_taxed: true }; // 7.25% of $45.00
+    expect(buildRefundPreview(sale, INPUT).taxCents).toBe(326);
+    expect(buildRefundPreview(sale, { ...INPUT, shipping: "" }).taxCents).toBe(290);
+  });
+
   it("rounds the tax as the server does: the leftover cent goes to the bigger part", () => {
     expect([9, 18, 27, 4000].map((cents) => taxShareCents(SALE, cents))).toEqual([0, 1, 1, 240]);
     expect(taxShareCents(SALE, 2001)).toBe(121);
@@ -149,6 +156,7 @@ describe("returns tab", () => {
         sent.push({ path, body: JSON.parse(String(init.body)) });
         return new Response("null");
       }
+      if (path.endsWith("not-received")) return new Response(JSON.stringify({ requests: [], problem: "" }));
       if (path.includes("lost-cards")) return new Response("[]");
       if (path.includes("by-serial")) return new Response(JSON.stringify(card));
       return new Response(JSON.stringify(path.includes("waiting=true") ? [EBAY_SALE] : [SALE]));

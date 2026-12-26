@@ -14,6 +14,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import BusinessProfile, User
 from ..permissions import Permission, require
 from . import business
+from .kept_files import kept_file
 
 LOGO_FOLDER = "business-logo"
 MAX_LOGO_BYTES = 5 * 1024 * 1024
@@ -43,9 +44,8 @@ def remove_logo(session: Session, user: User | None) -> BusinessProfile:
 
 
 def logo_path(session: Session, files_dir: Path | None) -> Path:
-    name = business.profile(session).logo_name
-    path = files_dir / LOGO_FOLDER / name if files_dir and name else None
-    if path is None or not path.is_file():
+    path = kept_file(files_dir, LOGO_FOLDER, business.profile(session).logo_name)
+    if path is None:
         raise NotFound("There is no logo.")
     return path
 

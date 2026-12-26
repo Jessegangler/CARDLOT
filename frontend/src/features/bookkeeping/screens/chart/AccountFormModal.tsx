@@ -1,6 +1,6 @@
 /**
  * Add account, Add bank account, and edit an account (clicking its name), like Xero's account dialogs.
- * A bank account needs only a name; its type is Bank and its code is optional, as in Xero.
+ * A money account needs only a name. A credit card is one of its own kind: what is bought on it is owed (#432).
  */
 
 import { useState } from "react";
@@ -9,6 +9,11 @@ import { ErrorNote, Field, Modal } from "../../ui";
 import { useAction } from "../../useLoad";
 
 const BANK_TYPE = "Bank";
+const CREDIT_CARD_TYPE = "Credit Card";
+const MONEY_ACCOUNT_KINDS = [
+  { type: BANK_TYPE, label: "Bank account, cash box or payment app" },
+  { type: CREDIT_CARD_TYPE, label: "Credit card" },
+];
 const DEFAULT_TAX_RATE = "Tax Exempt (0%)";
 
 export type AccountFormMode = { kind: "add" } | { kind: "add-bank" } | { kind: "edit"; account: Account };
@@ -26,7 +31,7 @@ export function AccountFormModal({
 }) {
   const [input, setInput] = useState<AccountInput>(() => startingInput(mode));
   const save = useAction();
-  const isBank = input.xero_type === BANK_TYPE;
+  const isBank = MONEY_ACCOUNT_KINDS.some(({ type }) => type === input.xero_type);
   const lockedByRules = mode.kind === "edit" && mode.account.used_by_posting_rules;
   const set = (changes: Partial<AccountInput>) => setInput((current) => ({ ...current, ...changes }));
 
@@ -61,7 +66,17 @@ export function AccountFormModal({
             ))}
           </select>
         </Field>
-      ) : null}
+      ) : (
+        <Field label="What is it?">
+          <select className="in" value={input.xero_type} onChange={(e) => set({ xero_type: e.target.value })}>
+            {MONEY_ACCOUNT_KINDS.map(({ type, label }) => (
+              <option key={type} value={type}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field
         label={isBank ? "Code (optional)" : "Code"}
         hint={lockedByRules ? "The posting rules use this account, so its code and name stay as they are." : undefined}
@@ -115,7 +130,7 @@ export function AccountFormModal({
 
 const TITLES: Record<AccountFormMode["kind"], string> = {
   add: "Add new account",
-  "add-bank": "Add bank account",
+  "add-bank": "Add bank account or credit card",
   edit: "Edit account details",
 };
 

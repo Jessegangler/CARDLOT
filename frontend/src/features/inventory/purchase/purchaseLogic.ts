@@ -9,16 +9,20 @@
  */
 
 import { usesChannel } from "../../../lib/features";
+import { accountsToPayWith, paymentName, type AccountPayment } from "../../../lib/moneyAccounts";
+import { allOwners, isWorker, OwnerWord } from "../../../lib/owners";
 import type { CardFacts } from "../cards/cardFacts";
 
 /** The values the backend accepts (backend/cardlot/services/accounts.py, `PaymentMethod`). Zelle lands in the bank. */
-export type PaymentMethod = "bank" | "show_cash" | "paypal" | "venmo" | "zelle" | "partner_personal";
-export type PartnerName = "jesse" | "lucas" | "jaren";
+type NamedPayment = "bank" | "show_cash" | "paypal" | "venmo" | "zelle" | "partner_personal";
+export type PaymentMethod = NamedPayment | AccountPayment;
+/** The key of an owner (lib/owners.ts). */
+export type PartnerName = string;
 /** When a partner paid personally, pick each time (B1 A). `null` means not picked yet, which blocks Save. */
 export type PersonalPaymentChoice = "pay_back" | "add_to_capital" | null;
 
 /** The account each payment method is paid from, as the flowchart names them (B1 A, "App posts the purchase"). */
-export const PAYMENT_ACCOUNTS: Record<PaymentMethod, string> = {
+export const PAYMENT_ACCOUNTS: Record<NamedPayment, string> = {
   bank: "Business bank account",
   show_cash: "1280 Cash-on-Hand",
   paypal: "PayPal",
@@ -27,23 +31,26 @@ export const PAYMENT_ACCOUNTS: Record<PaymentMethod, string> = {
   partner_personal: "2220 Due to Member",
 };
 
-export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+export const PAYMENT_LABELS: Record<NamedPayment, string> = {
   bank: "Business debit",
   show_cash: "Cash",
   paypal: "PayPal",
   venmo: "Venmo business",
   zelle: "Zelle",
-  partner_personal: "Partner paid personally",
+  get partner_personal() {
+    return `${OwnerWord()} paid personally`;
+  },
 };
 
-export const PARTNER_LABELS: Record<PartnerName, string> = { jesse: "Jesse", lucas: "Lucas", jaren: "Jaren" };
+/** What a form says while nobody picked what happens with an owner's own money. */
+export const pickPersonalChoice = (): string => `${OwnerWord()} paid personally: pick pay back or add to capital.`;
 
-/** The capital account for each partner, used when a personal payment is added to capital. */
-const CAPITAL_ACCOUNTS: Record<PartnerName, string> = {
-  jesse: "3100 Capital Account - Jesse Gangler",
-  lucas: "3110 Capital Account - Lucas Shook",
-  jaren: "3120 Capital Account - Jaren Sposato",
-};
+/** Every way to pay for something, with its words, in the order the forms list them. */
+export const waysToPay = (): [PaymentMethod, string][] =>
+  [...(Object.keys(PAYMENT_LABELS) as NamedPayment[]), ...accountsToPayWith()].map((payment) => [
+    payment,
+    paymentName(payment, PAYMENT_LABELS),
+  ]);
 
 export const ACCOUNT_CARD_INVENTORY = "1290 Card Inventory";
 export const ACCOUNT_SHIPPING = "5300 Shipping and Postage";
@@ -98,7 +105,7 @@ export interface PurchaseInput {
   partner: PartnerName;
   /** Only used when `payment` is "partner_personal". */
   personalChoice: PersonalPaymentChoice;
-  /** Does this vendor accept our Michigan resale certificate (Form 3372)? Recorded on the vendor contact. */
+  /** Does this vendor accept our resale certificate? Recorded on the vendor contact. */
   vendorAcceptsResaleCertificate: boolean;
 }
 
@@ -151,9 +158,10 @@ export function formatCents(cents: number): string {
 /** The account that is credited for the money paid out. A partner's own payment is either owed back or capital. */
 export function creditAccount(input: Pick<PurchaseInput, "payment" | "partner" | "personalChoice">): string {
   if (input.payment === "partner_personal" && input.personalChoice === "add_to_capital") {
-    return CAPITAL_ACCOUNTS[input.partner];
+    return allOwners().find((owner) => owner.key === input.partner)?.capital_account ?? "Capital Account";
   }
-  return PAYMENT_ACCOUNTS[input.payment];
+  if (input.payment === "partner_personal" && isWorker(input.partner)) return "2000 Accounts Payable";
+  return paymentName(input.payment, PAYMENT_ACCOUNTS);
 }
 
 /** Cost per card in a group, shown to the cent. "about" when the total does not divide evenly. */
@@ -214,7 +222,7 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
       creditCents: 0,
     });
     if (input.vendorAcceptsResaleCertificate) {
-      warnings.push("This vendor accepts our resale certificate (Form 3372). Ask for the sales tax back.");
+      warnings.push("This vendor accepts our resale certificate. Ask for the sales tax back.");
     }
   }
 
@@ -227,8 +235,8 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
   });
   if (input.payment === "partner_personal") {
     // The server refuses a partner payment without this choice, even for a draft.
-    if (input.personalChoice === null) problems.push("A partner paid personally: pick pay back or add to capital.");
-    warnings.push("A partner paid personally. Flagged for the approver.");
+    if (input.personalChoice === null) problems.push(pickPersonalChoice());
+    warnings.push(`${OwnerWord()} paid personally. Flagged for the approver.`);
   }
 
   const canSave = problems.length === 0;

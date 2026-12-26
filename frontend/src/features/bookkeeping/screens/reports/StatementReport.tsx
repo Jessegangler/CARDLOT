@@ -83,7 +83,7 @@ export function StatementReport({ reportKey, isApprover }: { reportKey: Statemen
       {hasDates ? null : <p className="bkMuted">Pick the dates.</p>}
       <LoadState loading={report.loading} error={report.error} empty={!statement}>
         {statement ? (
-          <div className="rptScroll">
+          <div className="rptScroll wide-table">
             <div className="rptTitle">
               <b>{statement.title}</b>
               <div className="bkMuted">{statement.period} · cash basis</div>

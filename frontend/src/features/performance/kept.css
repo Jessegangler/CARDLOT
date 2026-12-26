@@ -184,3 +184,16 @@
 .kept-bars .perf-bar-label {
   font-size: 13px;
 }
+
+/* Performance › What each owner gets (OwnersPage.tsx). */
+.owners-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.owners-try > [role] {
+  flex-basis: 100%;
+  max-width: 420px;
+}

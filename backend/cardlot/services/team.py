@@ -1,20 +1,22 @@
-"""Who has a board on Home, and in which color (#439): everyone with a login who may change to-dos.
+"""Who has a board on Home, and in which color (#439): the owners, and everyone with a login who may change to-dos.
 
-Notes and to-dos are saved under a person's ``id``: their username with a capital first letter. It is never shown, so
-two people may have the same name, and a name can change. The screens work it out the same way (app/session.ts).
+Notes and to-dos are saved under a person's ``id``: their username with a capital first letter, or an owner's key when
+they have no login. A name can change, and two people may have the same one. The screens work the id out the same way
+(app/session.ts, lib/owners.ts).
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError, NotFound
-from ..models import BoardPerson, StickyNote, Todo, User
+from ..models import BoardPerson, Owner, StickyNote, Todo, User
 from ..permissions import Permission, may, require
-from .auth import DEFAULT_USERNAME
+from . import auth, business, owner_accounts, owners
 
 # Readable on white, and as a background under white letters. Given out in this order until someone picks their own.
 COLORS = (
@@ -38,6 +40,7 @@ class Member:
     id: str
     name: str
     color: str
+    active: bool  # False: nothing new is given to them, and the board is only there for what is still open on it
 
 
 def id_of(user: User) -> str:
@@ -45,33 +48,28 @@ def id_of(user: User) -> str:
 
 
 def name_of(session: Session, person_id: str) -> str:
-    """The name to show for an id. One without a login is shown as it was saved."""
-    for user in session.scalars(select(User)):
-        if id_of(user) == person_id:
-            return _shown_name(user)
-    return person_id
+    """The name to show for an id. One that is nobody's is shown as it was saved."""
+    return _names(session).get(person_id, person_id)
 
 
 def members(session: Session) -> list[Member]:
-    """The boards on Home: first the ones from before they followed the logins, then by when a login was made."""
-    rows = {row.person_id: row for row in session.scalars(select(BoardPerson))}
+    """The boards on Home: the owners first, then by when a login was made."""
     logins = {id_of(user): user for user in session.scalars(select(User).order_by(User.id))}
-    kept = sorted((row for row in rows.values() if row.position is not None), key=lambda row: row.position or 0)
-    in_use = _boards_in_use(session)
-    ids = [*(row.person_id for row in kept), *logins, *sorted(in_use)]
-    shown = [
-        each
-        for each in dict.fromkeys(ids)
-        # A board with something on it stays, so nobody's open to-dos drop out of sight when their role changes.
-        if each in in_use or each not in logins or may(logins[each], Permission.TEAM)
-    ]
-    stand_in = _capital(DEFAULT_USERNAME)  # signed in by itself while sign-in is off: a person only when alone
-    if len(shown) > 1 and stand_in in shown and stand_in not in in_use and not logins[stand_in].password_hash:
-        shown.remove(stand_in)
-    colors = _colors(shown, {row.person_id: row.color for row in rows.values() if row.color})
+    owner_ids = [_owner_id(owner) for owner in _owners_now(session)]
+    # An owner without a login has a board too: someone else at the counter keeps it up for them.
+    active = {each for each in owner_ids if each not in logins}
+    active |= {each for each, user in logins.items() if may(user, Permission.TEAM) and not auth.why_shut(session, user)}
+    # Signed in by itself while sign-in is off: a person only when alone.
+    stand_in = _capital(auth.DEFAULT_USERNAME)
+    if stand_in in active and stand_in not in owner_ids and len(active) > 1 and not logins[stand_in].password_hash:
+        active.remove(stand_in)
+    in_use = _boards_in_use(session, logins)
+    shown = [each for each in dict.fromkeys([*owner_ids, *logins, *sorted(in_use)]) if each in active | in_use]
+    picked = {row.person_id: row.color for row in session.scalars(select(BoardPerson))}
+    names = _names(session)
     return [
-        Member(each, _shown_name(logins[each]) if each in logins else each, color)
-        for each, color in zip(shown, colors, strict=True)
+        Member(each, names.get(each, each), color, each in active)
+        for each, color in zip(shown, _colors(shown, picked), strict=True)
     ]
 
 
@@ -89,10 +87,37 @@ def change_color(session: Session, actor: User, person_id: str, color: str) -> N
     session.flush()
 
 
-def _boards_in_use(session: Session) -> set[str]:
+def _owners_now(session: Session) -> list[Owner]:
+    now = owners.shares_on(session, business.today(session))
+    return [owner for owner in owner_accounts.all_owners(session) if owner.id in now]
+
+
+def _owner_id(owner: Owner) -> str:
+    return id_of(owner.user) if owner.user else _capital(owner.key)
+
+
+def _names(session: Session) -> dict[str, str]:
+    """The name of everyone who has or had a login or a share. People with the same name get their id behind it, so a
+    list to pick from never leaves you guessing."""
+    names = {
+        id_of(user): _capital(user.display_name.strip() or user.username) for user in session.scalars(select(User))
+    }
+    names |= {_owner_id(owner): owner.name for owner in owner_accounts.all_owners(session)}
+    same = Counter(name.casefold() for name in names.values())
+    return {each: f"{name} ({each})" if same[name.casefold()] > 1 else name for each, name in names.items()}
+
+
+def _boards_in_use(session: Session, logins: dict[str, User]) -> set[str]:
+    """Whose board stays, so that nothing open drops out of sight. Of someone whose login is shut that is only their
+    to-dos: nobody else can throw away their notes, so those would keep the board for ever."""
     open_todos = select(Todo.owner).where(Todo.deleted_at.is_(None), Todo.done_at.is_(None))
     notes = select(StickyNote.to_name).where(StickyNote.deleted_at.is_(None))
-    return set(session.scalars(open_todos.distinct())) | set(session.scalars(notes.distinct()))
+    with_notes = {
+        each
+        for each in session.scalars(notes.distinct())
+        if each not in logins or not auth.why_shut(session, logins[each])
+    }
+    return set(session.scalars(open_todos.distinct())) | with_notes
 
 
 def _colors(ids: list[str], picked: dict[str, str]) -> list[str]:
@@ -112,7 +137,3 @@ def _colors(ids: list[str], picked: dict[str, str]) -> list[str]:
 
 def _capital(name: str) -> str:
     return name[:1].upper() + name[1:]
-
-
-def _shown_name(user: User) -> str:
-    return _capital(user.display_name.strip() or user.username)

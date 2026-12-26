@@ -1,5 +1,5 @@
 /**
- * Sabo in Reconcile: on an eBay or Whatnot deposit, drop the payout CSV and Sabo imports the payout, books it
+ * Sabo in Reconcile: on an eBay deposit, drop the payout CSV and Sabo imports the payout, books it
  * and matches it to this line. A payout that needs a look (an order with no card) waits in Payouts instead.
  */
 
@@ -45,7 +45,7 @@ export function SaboPayoutDrop({ line, onReconciled, onOpenPayout }: SaboPayoutD
           <label className="recSaboDrop">
             {upload.busy
               ? "Sabo is reading the payout…"
-              : "Sabo: drop the payout CSV for this deposit and it will be booked and matched for you."}
+              : "Sabo: drop the eBay payout CSV for this deposit and it will be booked and matched for you."}
             <input
               type="file"
               accept=".csv"

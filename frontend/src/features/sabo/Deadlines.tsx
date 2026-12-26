@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { goTo } from "../../lib/goTo";
-import { homeTeam } from "../../lib/team";
+import { teamToPick } from "../../lib/team";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadEvents, loadPaperDates } from "../calendar/calendarApi";
 import { addTodo, loadBoard, type HomeTask } from "../home/todosApi";
@@ -118,7 +118,7 @@ function Checklist({ deadline, lists, canChange, onAdded }: ChecklistProps) {
             style={{ width: "auto" }}
           >
             <option value="">Pick who</option>
-            {homeTeam().map(({ id, name }) => (
+            {teamToPick().map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
               </option>

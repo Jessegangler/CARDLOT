@@ -2,16 +2,22 @@
  * advice on prices or on where to sell, which eBay's rules don't allow from its data (CONTRIBUTING.md). Pure functions,
  * whole cents. */
 
+import { allPlaces } from "../../../lib/places";
 import { SELLING_CHANNELS, type BreakdownRow } from "../breakdownLogic";
 import type { Bucket } from "../dateRange";
 import type { Sale } from "../performanceApi";
 import { CHANNEL_LABELS } from "../purchases/purchasesLogic";
 import { change, groupOf, metricOf, money, salesBetween, show, total, type Change, type Metric } from "../salesLogic";
 
+/** How many colours channels.css has for the business's own places (#493). */
+const PLACE_COLORS = 3;
+
 /** A channel keeps its colour on every graph, whatever its rank. The colours are in channels.css. */
 export function channelColor(label: string): string {
   const channel = SELLING_CHANNELS.find((key) => CHANNEL_LABELS[key] === label);
-  return `var(--channel-${channel ?? "other"})`;
+  if (channel) return `var(--channel-${channel})`;
+  const place = allPlaces().findIndex((each) => each.name === label);
+  return place < 0 ? "var(--channel-other)" : `var(--channel-place-${(place % PLACE_COLORS) + 1})`;
 }
 
 export const salesOn = (sales: Sale[], channel: string) => sales.filter((sale) => groupOf(sale, "channel") === channel);

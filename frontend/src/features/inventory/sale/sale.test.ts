@@ -1,15 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { NO_TAX } from "../../../lib/salesTax";
+import { MICHIGAN } from "../../../test/michiganTax";
 import { buildDirectSaleRequest } from "./saleApi";
 import type { CardRow } from "../cards/cardsApi";
-import {
-  buildSalePreview,
-  fromPileOf,
-  invoiceText,
-  saleProfit,
-  saleTaxCents,
-  sellableCards,
-  type SaleInput,
-} from "./saleLogic";
+import { buildSalePreview, fromPileOf, invoiceText, saleProfit, sellableCards, type SaleInput } from "./saleLogic";
 
 const sale: SaleInput = {
   buyerName: "Mike from IG",
@@ -19,6 +13,7 @@ const sale: SaleInput = {
     { cardId: 8, serial: "CL-000201", description: "2022 Topps Judge", price: "$25.50" },
   ],
   shipping: "$5",
+  tax: MICHIGAN,
 };
 
 describe("direct sale", () => {
@@ -31,8 +26,12 @@ describe("direct sale", () => {
   });
 
   it("charges no tax to another state", () => {
-    expect(saleTaxCents(10550, "OH")).toBe(0);
-    expect(buildSalePreview({ ...sale, buyerState: "OH" }).invoice).toHaveLength(3);
+    const preview = buildSalePreview({ ...sale, buyerState: "OH", tax: NO_TAX });
+    expect([preview.taxCents, preview.invoice.length]).toEqual([0, 3]);
+  });
+
+  it("can't be saved before the server said what the tax is", () => {
+    expect(buildSalePreview({ ...sale, tax: null }).canSave).toBe(false);
   });
 
   it("blocks Save without a buyer, a two-letter state or a price", () => {
@@ -117,6 +116,7 @@ describe("our profit and the fee (#272)", () => {
     buyerState: "OH",
     cards: [{ cardId: 1, serial: "CL-000001", description: "TEST card", price: "50", costCents: 2000, ...more }],
     shipping: "",
+    tax: NO_TAX,
   });
 
   it("takes off the cost and the fee, says when the fee isn't known, and never guesses one", () => {

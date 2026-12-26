@@ -9,7 +9,16 @@ from sqlalchemy import select, update
 from cardlot.db import init_db
 from cardlot.errors import BookkeepingError
 from cardlot.models import Card, CardStatus, JournalEntry, JournalLine, Sale
-from cardlot.services import entry_undo, low_value_cards, periods, problems, purchases, reports, sales
+from cardlot.services import (
+    entry_undo,
+    low_value_cards,
+    periods,
+    problems,
+    purchases,
+    reports,
+    sales,
+    sales_tax_returns,
+)
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.completed_sales import completed_sales
 
@@ -113,8 +122,8 @@ def test_reversing_a_sale_puts_the_card_back_and_undoes_its_tax(session, approve
     card = buy().cards[0]
     entry_undo.reverse_entry(session, approver, sell(card), DAY)
     assert (card.status, card.cost_cents) == (CardStatus.HOLD, 1000) and books_match_cards()
-    quarter = periods.sales_tax_quarter(session, "2026-Q4")
-    assert (quarter.michigan_taxable_cents, quarter.shipping_left_out_cents, quarter.tax_collected_cents) == (0, 0, 0)
+    quarter = sales_tax_returns.sales_tax_return(session, "MI", "2026-Q4")
+    assert (quarter.taxable_cents, quarter.shipping_left_out_cents, quarter.tax_collected_cents) == (0, 0, 0)
     sell(card)
 
 

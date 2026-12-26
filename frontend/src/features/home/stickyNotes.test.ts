@@ -27,7 +27,9 @@ describe("Sticky notes belong to one partner", () => {
         return new Response(JSON.stringify(change ? { id: 7 } : []));
       }),
     );
-    setTeam({ members: ["Jesse", "Lucas", "Jaren"].map((name) => ({ id: name, name, color: "#475569" })) });
+    setTeam({
+      members: ["Jesse", "Lucas", "Jaren"].map((name) => ({ id: name, name, color: "#475569", active: true })),
+    });
     logic = new AppLogic(() => {});
     logic.setState({ me: "Jaren", notes: [DRAFT], signInOn: true });
     document.body.innerHTML = `
@@ -91,7 +93,12 @@ describe("Sticky notes belong to one partner", () => {
 
   it("works for a team of any size, with people who have the same name", () => {
     for (const size of [1, 3, 5, 12]) {
-      const people = Array.from({ length: size }, (_, at) => ({ id: `Test-${at}`, name: "Sam", color: "#475569" }));
+      const people = Array.from({ length: size }, (_, at) => ({
+        id: `Test-${at}`,
+        name: "Sam",
+        color: "#475569",
+        active: true,
+      }));
       setTeam({ members: people });
       const note = { ...DRAFT, board: "Test-0", to: "Test-0", from: "Test-0" };
       logic.setState({ me: "Test-0", notes: [note], signInOn: false });

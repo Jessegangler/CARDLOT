@@ -23,6 +23,7 @@ from cardlot.models import (
     CardStatus,
     EbayConnection,
     EbayHealth,
+    EbaySkippedListing,
     JournalEntry,
     Notification,
     Payout,
@@ -166,6 +167,7 @@ def test_ebays_own_example_is_accepted_and_a_changed_one_is_not(session, ebay, r
 
 
 def test_our_own_closed_account_goes_and_the_books_stay(session, receiver, look, our_card, tmp_path):
+    session.add(EbaySkippedListing(ebay_item_id="110000000002"))
     entries = len(session.scalars(select(JournalEntry)).all())
     receiver.add(*signed(US))
     look()
@@ -173,6 +175,7 @@ def test_our_own_closed_account_goes_and_the_books_stay(session, receiver, look,
     card = session.get(Card, our_card.id)
     assert (card.status, card.ebay_item_id, card.ebay_offer_id) == (CardStatus.HOLD, "", "")
     left = session.scalars(select(StillLiveOnEbay)).one()
+    assert session.scalars(select(EbaySkippedListing)).all() == []
     assert left.ended_at is not None and left.ebay_item_id == left.ebay_offer_id == ""
     assert len(session.scalars(select(JournalEntry)).all()) == entries
     assert session.scalars(select(Payout)).one().lines[0].order_number == "TEST-ORDER-1"

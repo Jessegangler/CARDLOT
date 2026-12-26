@@ -80,7 +80,7 @@ export function JournalForm({
         </p>
       ) : null}
 
-      <table className="bkTable jrnGrid">
+      <table className="bkTable jrnGrid bkStack">
         <thead>
           <tr>
             <th>Account</th>
@@ -107,7 +107,7 @@ export function JournalForm({
         </tbody>
         <tfoot>
           <tr className="bkTotalRow">
-            <td>
+            <td className="bkStackName">
               <button className="acctLink" onClick={() => setLines([...lines, blankLine()])}>
                 Add a line
               </button>{" "}
@@ -116,8 +116,12 @@ export function JournalForm({
               </button>
             </td>
             <td className="num">Total</td>
-            <td className="num">{money(totals.debit)}</td>
-            <td className="num">{money(totals.credit)}</td>
+            <td className="num" data-label="Debit">
+              {money(totals.debit)}
+            </td>
+            <td className="num" data-label="Credit">
+              {money(totals.credit)}
+            </td>
             <td></td>
           </tr>
         </tfoot>
@@ -169,7 +173,7 @@ function FormRow({
 }) {
   return (
     <tr>
-      <td>
+      <td className="bkStackName">
         <AccountSelect
           accounts={accounts}
           value={line.accountId}
@@ -177,7 +181,7 @@ function FormRow({
           label={`Account on line ${row}`}
         />
       </td>
-      <td>
+      <td className="bkStackName" data-label="Description">
         <input
           className="in"
           aria-label={`Description on line ${row}`}
@@ -185,7 +189,7 @@ function FormRow({
           onChange={(e) => onChange({ description: e.target.value })}
         />
       </td>
-      <td className="num">
+      <td className="num bkStackHalf" data-label="Debit">
         <input
           className="in num"
           inputMode="decimal"
@@ -194,7 +198,7 @@ function FormRow({
           onChange={(e) => onChange({ debit: e.target.value, credit: "" })}
         />
       </td>
-      <td className="num">
+      <td className="num bkStackHalf" data-label="Credit">
         <input
           className="in num"
           inputMode="decimal"

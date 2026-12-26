@@ -38,10 +38,11 @@ class Mailer:
             server.login(self.username, self.password)
             server.send_message(message)
 
-    def send_or_log(self, to: str, subject: str, text: str) -> None:
-        """For after the page got its answer: nobody is waiting for an error any more. Never logs the text, which may
-        hold a link that lets someone in."""
+    def send_or_log(self, to: str, subject: str, text: str) -> bool:
+        """Answers whether it was sent. Never logs the text, which may hold a link that lets someone in."""
         try:
             self.send(to, subject, text)
         except (OSError, smtplib.SMTPException) as failed:
             logger.error("An email could not be sent: %s", type(failed).__name__)
+            return False
+        return True

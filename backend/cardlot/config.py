@@ -14,11 +14,15 @@ CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the si
                     before go-live (docs/GO_LIVE.md).
 CARDLOT_ONLINE      "on" for a CARDLOT on the internet (docs/ONLINE.md): it refuses to start unless CARDLOT_SIGN_IN is
                     "on" too, and restarts itself for a restore. "off" is the default.
+CARDLOT_BUSINESS    this business's number on a server that holds several. Unset where it is the only one.
 CARDLOT_ADDRESS     where people open CARDLOT, such as https://cards.example.com, for the links it emails. The default
                     is this computer's own, http://localhost:5173.
 CARDLOT_MAIL_HOST, CARDLOT_MAIL_PORT, CARDLOT_MAIL_USERNAME, CARDLOT_MAIL_PASSWORD, CARDLOT_MAIL_FROM
                     the SMTP details of a mail service, for "Forgot your password?". Port 587 is the default. Without
                     all of the others no email is sent. Never commit them.
+CARDLOT_WATCH_PASSWORD
+                    on a server with a front desk: what the watcher at another company asks with whether everything
+                    works (watcher/README.md), 32 characters or more. Unset: nobody can ask. Never commit it.
 CARDLOT_PRACTICE_COPY
                     "on" makes this the practice copy (scripts/start-practice-copy.bat): it keeps to its own data
                     folder, says "Practice copy" on every page, and ignores CARDLOT_DB_URL and every key below, so it
@@ -56,6 +60,7 @@ from .plaid import PlaidClient
 
 OWN_ADDRESS = "http://localhost:5173"
 DEFAULT_MAIL_PORT = 587
+SHORTEST_WATCH_PASSWORD = 32
 REPO_DIR = Path(__file__).resolve().parents[2]
 
 
@@ -75,6 +80,7 @@ class Settings:
     address: str = OWN_ADDRESS
     mailer: Mailer | None = None
     online: bool = False
+    business_id: str = ""
 
     @property
     def files_dir(self) -> Path:
@@ -94,7 +100,8 @@ def load_settings() -> Settings:
         raise ValueError("CARDLOT_ONLINE is on, so CARDLOT_SIGN_IN must be on too, or anyone could open the books.")
     if _load_on_or_off("CARDLOT_PRACTICE_COPY"):
         return Settings(data_dir=data_dir, db_url=own_db_url, sign_in_required=sign_in_required, practice_copy=True)
-    second_backup_dir = _load_second_backup_dir(data_dir)
+    business_id = os.environ.get("CARDLOT_BUSINESS", "").strip()
+    second_backup_dir = _load_second_backup_dir(data_dir, business_id)
     return Settings(
         data_dir=data_dir,
         db_url=os.environ.get("CARDLOT_DB_URL") or own_db_url,
@@ -103,13 +110,32 @@ def load_settings() -> Settings:
         key_dir=_load_key_dir(data_dir, second_backup_dir),
         plaid=_load_plaid(),
         ebay=_load_ebay(),
-        notice_receiver=_load_notice_receiver(),
+        # Of several businesses the front desk picks the notices up, for all of them.
+        notice_receiver=None if business_id else _load_notice_receiver(),
         whatnot=_load_whatnot(),
         youtube=_load_youtube(),
-        address=os.environ.get("CARDLOT_ADDRESS", "").strip() or OWN_ADDRESS,
+        address=_load_address(),
         mailer=_load_mailer(),
         online=online,
+        business_id=business_id,
     )
+
+
+@dataclass(frozen=True)
+class DeskSettings:
+    address: str
+    mailer: Mailer | None
+    notice_receiver: NoticeReceiver | None = None
+    watch_password: str = ""
+
+
+def load_desk_settings() -> DeskSettings:
+    """What the front desk of a server needs (front_desk/app.py)."""
+    return DeskSettings(_load_address(), _load_mailer(), _load_notice_receiver(), _load_watch_password())
+
+
+def _load_address() -> str:
+    return os.environ.get("CARDLOT_ADDRESS", "").strip() or OWN_ADDRESS
 
 
 def _load_on_or_off(name: str) -> bool:
@@ -120,7 +146,7 @@ def _load_on_or_off(name: str) -> bool:
     return value == "on"
 
 
-def _load_second_backup_dir(data_dir: Path) -> Path | None:
+def _load_second_backup_dir(data_dir: Path, business_id: str) -> Path | None:
     value = os.environ.get("CARDLOT_BACKUP_DIR", "").strip()
     if not value:
         return None
@@ -129,6 +155,10 @@ def _load_second_backup_dir(data_dir: Path) -> Path | None:
     for taken, name in ((REPO_DIR, "the CARDLOT code folder"), (data_dir, "the data folder")):
         if folder.is_relative_to(taken):
             raise ValueError(f"CARDLOT_BACKUP_DIR must be outside {name}: {folder}")
+    if business_id and folder.is_dir():
+        # All businesses of a server have the same settings. In one folder they would clear out each other's backups.
+        folder = folder / business_id
+        folder.mkdir(exist_ok=True)
     return folder
 
 
@@ -181,6 +211,13 @@ def _load_notice_receiver() -> NoticeReceiver | None:
     address = os.environ.get("EBAY_NOTICES_URL", "").strip()
     password = os.environ.get("EBAY_NOTICES_PASSWORD", "").strip()
     return NoticeReceiver(address, password) if address and password else None
+
+
+def _load_watch_password() -> str:
+    password = os.environ.get("CARDLOT_WATCH_PASSWORD", "").strip()
+    if password and len(password) < SHORTEST_WATCH_PASSWORD:
+        raise ValueError(f"CARDLOT_WATCH_PASSWORD must have at least {SHORTEST_WATCH_PASSWORD} characters.")
+    return password
 
 
 def _load_whatnot() -> WhatnotClient | None:

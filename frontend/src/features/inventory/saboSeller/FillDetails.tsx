@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
-import { SPORTS } from "../cards/cardEditLogic";
+import { offeredSports } from "../cards/cardEditLogic";
 import { TEXT_FACT_FIELDS } from "../cards/cardFacts";
 import { saveCard } from "../cards/cardsApi";
 
@@ -33,9 +33,11 @@ export function FillDetails({ cardId, toFill, onSaved }: FillDetailsProps) {
             {field === "sport" ? (
               <select {...box}>
                 <option value="">Pick one</option>
-                {SPORTS.filter(({ name }) => name).map(({ name }) => (
-                  <option key={name}>{name}</option>
-                ))}
+                {offeredSports(typed[field])
+                  .filter(({ name }) => name)
+                  .map(({ name }) => (
+                    <option key={name}>{name}</option>
+                  ))}
               </select>
             ) : (
               <input

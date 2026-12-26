@@ -249,7 +249,9 @@ describe("App", () => {
         const path = String(input);
         if (path === "/api/auth/sign-in") return Promise.resolve(jsonResponse({ user: jesse }));
         if (path === "/api/team") {
-          return Promise.resolve(jsonResponse({ members: [{ id: "Jesse", name: "Jesse", color: "#475569" }] }));
+          return Promise.resolve(
+            jsonResponse({ members: [{ id: "Jesse", name: "Jesse", color: "#475569", active: true }] }),
+          );
         }
         if (path === "/api/users/me" && init?.method === "PATCH") {
           const { display_name } = JSON.parse(String(init.body));

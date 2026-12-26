@@ -12,11 +12,12 @@ router = APIRouter(prefix="/api/team", tags=["team"])
 
 
 class MemberOut(BaseModel):
-    """``id`` is what their to-dos and notes are saved under. It is never shown."""
+    """``id`` is what their to-dos and notes are saved under. Only who is ``active`` can be given a new one."""
 
     id: str
     name: str
     color: str
+    active: bool
 
 
 class TeamOut(BaseModel):

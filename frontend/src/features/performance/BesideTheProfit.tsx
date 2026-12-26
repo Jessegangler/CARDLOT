@@ -1,5 +1,6 @@
 // Money that people take for a cost or for income, and that is neither: next to the profit, not in it (#330).
 
+import { collectsSalesTax } from "../../lib/salesTax";
 import type { MonthBeside } from "./performanceApi";
 import { money } from "./salesLogic";
 
@@ -15,11 +16,15 @@ export function BesideTheProfit({ months }: { months: MonthBeside[] }) {
       amount: total((month) => month.new_cards_cents),
       why: "Cards not sold yet are stock, not a cost. They count in the month they sell. Grading added to a card's cost is in here too.",
     },
-    {
-      label: "Sales tax collected",
-      amount: total((month) => month.sales_tax_cents),
-      why: "It belongs to the state. It is neither income nor a cost.",
-    },
+    ...(collectsSalesTax()
+      ? [
+          {
+            label: "Sales tax collected",
+            amount: total((month) => month.sales_tax_cents),
+            why: "It belongs to the state. It is neither income nor a cost.",
+          },
+        ]
+      : []),
     {
       label: "Taken out by the owners",
       amount: total((month) => month.draws_cents),

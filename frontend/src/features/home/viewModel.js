@@ -3,7 +3,7 @@
 
 import { cardsFor } from "../../lib/goTo";
 import { serverTime } from "../../lib/serverTime";
-import { homeTeam, loadTeam, nameOf } from "../../lib/team";
+import { canBePicked, homeTeam, loadTeam, nameOf } from "../../lib/team";
 import { can } from "../../lib/whoIsIn";
 import { addDays, todayLocal } from "../performance/dateRange";
 import { filterSubjects, loadSubjects, matchesSubject } from "./noteSubjectsApi";
@@ -293,6 +293,10 @@ export const homeMethods = {
       this.say("This note is for " + nameOf(note.to) + ". Click it to change who it's for.");
       return false;
     }
+    if (!canBePicked(partner)) {
+      this.say(nameOf(partner) + " can't be given notes any more. Pick someone else.");
+      return false;
+    }
     if (!text) {
       this.say("Write something on the note first.");
       return false;
@@ -481,7 +485,7 @@ export const homeMethods = {
       cardSerial: s.cardSerial || "",
       closeCardSerial: () => this.setState({ cardSerial: "" }),
       trashBump: s.trashBump || 0,
-      meBtns: (canSwitchPartner && team.length > 1 ? team : []).map(({ id: n, name, color }) => ({
+      meBtns: (canSwitchPartner && (team.length > 1 || nobodyPicked) ? team : []).map(({ id: n, name, color }) => ({
         name,
         on: s.me === n ? "true" : "false",
         go: () => this.setState({ me: n, tryingAs: n }),
@@ -491,7 +495,7 @@ export const homeMethods = {
             ? `border: 2px solid ${color}; background: ${color}; color: #fff; box-shadow: 0 0 12px ${color}`
             : "border: 2px solid var(--ink); background: var(--card); color: var(--ink)"),
       })),
-      members: team.map(({ id: who, name, color }) => {
+      members: team.map(({ id: who, name, color, active }) => {
         const today = todayLocal(),
           MS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         const setTask = (tid, o) => {
@@ -560,7 +564,8 @@ export const homeMethods = {
             },
             canCrossOff: can("team"),
             done: () => {
-              if (s.me !== who) {
+              // What someone left behind can be crossed off by the others.
+              if (s.me !== who && active) {
                 this.say("Only " + name + " can cross off " + name + "'s tasks.");
                 return;
               }
@@ -604,7 +609,8 @@ export const homeMethods = {
                       pick: () => this.setNote(n.id, { subjectId: each.id }),
                     }))
                 : [],
-              forChoices: [...team]
+              forChoices: team
+                .filter((person) => person.active || person.id === who)
                 .sort((one, other) => Number(other.id === who) - Number(one.id === who))
                 .map((person) => ({
                   id: person.id,

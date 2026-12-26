@@ -1,5 +1,6 @@
 // Several cards bought from one vendor become a new numbered lot. At a card show they go in the event's lot.
 
+import { MICHIGAN, MICHIGAN_ON_DAY } from "../../../test/michiganTax";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardShowPage } from "../../events/CardShowPage";
@@ -27,6 +28,7 @@ function fakeShow(path: string, body: Record<string, unknown> | null): Response 
     expected_cash_cents: 0,
     sales: [],
     drafts: [],
+    tax: MICHIGAN,
   };
   show ??= { ...start, buys: [] };
   if (body && show && path.endsWith("/buys")) {
@@ -38,6 +40,7 @@ function fakeShow(path: string, body: Record<string, unknown> | null): Response 
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.includes("/drafts/")) return new Response("null");
+  if (path.startsWith("/api/business/sales-tax/on/")) return new Response(JSON.stringify(MICHIGAN_ON_DAY));
   if (path.startsWith("/api/names/")) return new Response("[]");
   if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots }));
   if (path.startsWith("/api/card-shows") && init?.method === "GET") return fakeShow(path, null);

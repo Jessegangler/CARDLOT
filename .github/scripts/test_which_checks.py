@@ -2,11 +2,11 @@ import unittest
 
 from which_checks import checks_needed
 
-NOTHING = {"frontend": False, "backend": False, "receiver": False}
+NOTHING = {"frontend": False, "backend": False, "receiver": False, "watcher": False}
 FRONTEND = {**NOTHING, "frontend": True}
 BACKEND = {**NOTHING, "backend": True}
 RECEIVER = {**NOTHING, "receiver": True}
-EVERYTHING = {"frontend": True, "backend": True, "receiver": True}
+EVERYTHING = dict.fromkeys(NOTHING, True)
 
 
 class WhichChecks(unittest.TestCase):
@@ -17,6 +17,7 @@ class WhichChecks(unittest.TestCase):
             (["backend/cardlot/money.py"], BACKEND),
             (["backend/cardlot/money.py", "frontend/src/main.tsx"], {**BACKEND, "frontend": True}),
             (["receiver/src/index.js", "receiver/README.md"], RECEIVER),
+            (["watcher/src/index.js"], {**NOTHING, "watcher": True}),
         ]:
             with self.subTest(changed_files):
                 self.assertEqual(checks_needed(changed_files), expected)

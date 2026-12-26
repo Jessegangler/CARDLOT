@@ -12,6 +12,8 @@ export interface EbayHealth {
   problem: { kind: string; since: string; title: string; body: string } | null;
   /** Connecting eBay again is the fix. */
   sign_in_helps: boolean;
+  /** As in EbayStatus. */
+  comes_back?: boolean;
   /** The cards that could sell twice, only while something is wrong. */
   at_risk: LiveCard[];
 }

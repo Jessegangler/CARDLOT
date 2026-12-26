@@ -1,6 +1,7 @@
 // What isn't in the books yet: entries waiting to be sent, ones the server refused, and what is half typed on other
 // devices, which can be picked up here.
 
+import type { TaxRule } from "../../lib/salesTax";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import type { UnfinishedEntry } from "../inventory/showMode/showModeLogic";
 import { describeEntry, isStarted, openedHere, type EntryKind, type WaitingEntry } from "./entries";
@@ -9,6 +10,8 @@ import type { Entries } from "./useEntries";
 const NAMES: Record<EntryKind, string> = { sale: "sale", buy: "buy", trade: "trade" };
 
 interface UnbookedEntriesProps {
+  /** The sales tax where the show is. */
+  tax: TaxRule;
   entries: Entries;
   /** Half typed on other devices. */
   elsewhere: UnfinishedEntry[];
@@ -19,7 +22,7 @@ interface UnbookedEntriesProps {
   open: (kind: EntryKind) => void;
 }
 
-export function UnbookedEntries({ entries, elsewhere, busy, offline, run, open }: UnbookedEntriesProps) {
+export function UnbookedEntries({ tax, entries, elsewhere, busy, offline, run, open }: UnbookedEntriesProps) {
   // An entry opens in the same boxes, so one that is half typed there has to be finished first.
   const typing = (kind: EntryKind) => isStarted(kind, entries.drafts);
   const hint = (kind: EntryKind) =>
@@ -28,7 +31,7 @@ export function UnbookedEntries({ entries, elsewhere, busy, offline, run, open }
   return (
     <>
       {[...entries.waiting].reverse().map((entry) => (
-        <Line key={entry.draft.id} entry={entry} failed={entry.problem !== ""}>
+        <Line tax={tax} key={entry.draft.id} entry={entry} failed={entry.problem !== ""}>
           <small role={entry.problem ? "alert" : undefined}>
             {entry.problem ? `Not saved. ${entry.problem}` : offline ? "Waiting for the connection" : "Saving…"}
           </small>
@@ -59,7 +62,7 @@ export function UnbookedEntries({ entries, elsewhere, busy, offline, run, open }
         const { kind } = entry;
         const draft = openedHere(entry)?.[kind];
         return draft ? (
-          <Line key={entry.client_id} entry={{ kind, draft } as WaitingEntry}>
+          <Line tax={tax} key={entry.client_id} entry={{ kind, draft } as WaitingEntry}>
             <small>
               Unfinished {NAMES[kind]}
               {entry.by ? `, ${entry.by}` : ""} on another {entry.device}
@@ -86,8 +89,9 @@ export function UnbookedEntries({ entries, elsewhere, busy, offline, run, open }
   );
 }
 
-function Line({ entry, failed, children }: { entry: WaitingEntry; failed?: boolean; children: React.ReactNode }) {
-  const { what, cents, paid } = describeEntry(entry);
+function Line(props: { tax: TaxRule; entry: WaitingEntry; failed?: boolean; children: React.ReactNode }) {
+  const { tax, entry, failed, children } = props;
+  const { what, cents, paid } = describeEntry(entry, tax);
   return (
     <div className={failed ? "show-mode-line show-mode-failed" : "show-mode-line"}>
       <div className="show-mode-what">
