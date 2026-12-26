@@ -12,7 +12,7 @@ from test_support import come_in, helper  # noqa: F401 (fixture)
 
 from cardlot import deps
 from cardlot.db import session_scope, start_transaction
-from cardlot.models import AuditLog, AuthToken, Role, User, utcnow
+from cardlot.models import AuditLog, AuthToken, Owner, Role, User, utcnow
 from cardlot.permissions import ROUTE_PERMISSIONS, Permission
 from cardlot.services.auth import open_session
 
@@ -180,6 +180,72 @@ def test_each_tab_only_goes_on_as_who_it_was_opened_by(client, approver):
     assert client.put(HOME_LINKS, json=[], headers=tab(own)).status_code == 200
     assert see_as(client, tab(own), helper_id).status_code == 200
     assert client.delete(STOP, headers=tab(own)).status_code == 200
+
+
+# What goes by whose login it is
+
+OWNERS = "/api/performance/owners"
+YEAR = {"date_from": "2026-01-01", "date_to": "2026-12-31"}
+
+
+def an_owner(client, username, place):
+    """A partner whose login is that of an owner, with a tax rate only they may see. Answers the user and the owner."""
+    user_id = add(client, username, Role.PARTNER)
+    with session_scope(client.app.state.session_factory) as session:
+        owner = session.scalars(select(Owner).order_by(Owner.id)).all()[place]
+        owner.user_id = user_id
+        owner_id = owner.id
+    rate = client.put(f"{OWNERS}/{owner_id}/tax-rate", json={"rate": 2400}, headers=sign_in(client, username))
+    assert rate.status_code == 200, rate.text
+    return user_id, owner_id
+
+
+def owner_figures(client, headers, owner_id):
+    """Every read of "What each owner gets": also one that is added later."""
+    reads = [path for method, path in ROUTE_PERMISSIONS if method == "GET" and path.startswith(OWNERS)]
+    assert len(reads) >= 4
+    params = YEAR | {"amount_cents": 900}
+    return {
+        path: client.get(path.replace("{owner_id}", str(owner_id)), params=params, headers=headers) for path in reads
+    }
+
+
+def refused(answers):
+    return all(each.status_code == 403 and "own login gets this" in each.json()["detail"] for each in answers.values())
+
+
+def test_another_owners_tax_rate_stays_hidden(client, approver):
+    user_id, owner_id = an_owner(client, "test-ann", 0)
+    theirs = owner_figures(client, sign_in(client, "test-ann"), owner_id)
+    assert {each.status_code for each in theirs.values()} == {200}
+    assert 2400 in [each["tax_rate"] for each in theirs[OWNERS].json()["owners"]]
+
+    see_as(client, approver, user_id)
+    assert refused(owner_figures(client, approver, owner_id))
+    client.delete(STOP, headers=approver)
+    own = owner_figures(client, approver, owner_id)[OWNERS].json()["owners"]
+    assert len(own) == 3 and 2400 not in [each["tax_rate"] for each in own]
+
+
+def test_who_sees_only_their_own_figures_gets_no_other_owners(client, approver):
+    looker_id, own_id = an_owner(client, "test-ann", 0)
+    other_id, others_owner_id = an_owner(client, "test-bo", 1)
+    give(client, approver, looker_id, role="partner", added=["people"])
+    assert client.put(f"{OWNERS}/who-sees", json={"only_own": True}, headers=approver).status_code == 200
+    looker = sign_in(client, "test-ann")
+    assert [each["owner_id"] for each in client.get(OWNERS, params=YEAR, headers=looker).json()["owners"]] == [own_id]
+
+    assert see_as(client, looker, other_id).status_code == 200
+    assert refused(owner_figures(client, looker, others_owner_id))
+    assert refused(owner_figures(client, looker, own_id))
+    client.delete(STOP, headers=looker)
+    assert [each["owner_id"] for each in client.get(OWNERS, params=YEAR, headers=looker).json()["owners"]] == [own_id]
+
+
+def test_a_half_typed_purchase_stays_with_who_types_it(client, approver):
+    partner_id = add(client, "test-partner", Role.PARTNER)
+    see_as(client, approver, partner_id)
+    assert refused({"": client.get("/api/purchase-draft", headers=approver)})
 
 
 # Behind a front desk

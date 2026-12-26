@@ -3,6 +3,7 @@ person sees. It belongs to one session, so every page, picture and download in t
 
 It is only for looking. deps.check_permission refuses anything that saves until ``stop``, and the person's own login
 stays theirs. Nobody sees more this way than with their own role: that is asked again on every request.
+What goes by whose login it is, such as an owner's own tax rate, isn't shown at all (deps.GOES_BY_LOGIN).
 
 Behind a front desk (#443) it is refused (deps.see_as_session): the sessions are at the desk, not at the business.
 """

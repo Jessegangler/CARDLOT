@@ -12,7 +12,7 @@
 
 import { currentAccount, setAccount } from "../lib/account";
 import { onRefused } from "../lib/apiClient";
-import { can, setPermissions } from "../lib/whoIsIn";
+import { can, setPermissions, setSeeingAs } from "../lib/whoIsIn";
 import { ROLE_NAMES } from "../features/settings/usersApi";
 import { invitationToken, newEmailToken, passwordLinkToken } from "./passwordLink";
 import { appInitialState } from "./initialState.js";
@@ -127,6 +127,7 @@ export class AppLogic {
   /** What this person may do, before the first page opens and after a change. */
   takeAccess(user) {
     setPermissions(user.permissions);
+    setSeeingAs(user.seen_by ? displayName(user) : "");
     setAccount(user.account);
     this.setState({
       meId: user.id,
@@ -230,6 +231,7 @@ export class AppLogic {
     this.stopServerNotifications();
     onRefused(null);
     setPermissions(undefined);
+    setSeeingAs("");
     setTeam(null);
     this.setState({
       screen: "starting",

@@ -86,6 +86,15 @@ ASKS_PASSWORD_AGAIN = {
 LOGIN = "/api/auth/"
 STOP_SEEING_AS = ("DELETE", "/api/auth/see-as")
 WHILE_SEEING_AS = {("GET", "/api/auth/me"), STOP_SEEING_AS}
+# What these answer goes by whose login asks, not only by what it may do. So whoever may do as much still gets something
+# else, such as no other owner's tax rate (services/owners_money.py), and "See as" must not get around that.
+GOES_BY_LOGIN = {
+    "/api/performance/owners",
+    "/api/performance/owners/pay-out",
+    "/api/performance/owners/{owner_id}/hours",
+    "/api/performance/owners/{owner_id}/pdf",
+    "/api/purchase-draft",
+}
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -279,9 +288,12 @@ def check_permission(request: Request, session: DbSession) -> None:
             check_account(request, user)
         if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, signed_in):
             raise PermissionDenied("Set up the second step at sign-in first.")
-        if user.id != signed_in.id and not only_looks(request.method, route.path):
+        if user.id != signed_in.id:
             name = user.display_name or user.username
-            raise PermissionDenied(f"You are looking at CARDLOT as {name}, so nothing is saved. Go back first.")
+            if not only_looks(request.method, route.path):
+                raise PermissionDenied(f"You are looking at CARDLOT as {name}, so nothing is saved. Go back first.")
+            if route.path in GOES_BY_LOGIN:
+                raise PermissionDenied(f"Only {name}'s own login gets this, so you can't see it as them.")
         require(user, WORDS.get(needed, "do this"), needed)
         asks = request.app.state.sign_in_required and (request.method, route.path) in ASKS_PASSWORD_AGAIN
         if asks and not password_typed_lately(request, session):

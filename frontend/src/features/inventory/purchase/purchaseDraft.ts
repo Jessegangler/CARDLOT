@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, deleteJson, getJson, putJson } from "../../../lib/apiClient";
+import { whoIsSeen } from "../../../lib/whoIsIn";
 import { newEntry, type CardEntry } from "../addCards/cardEntryLogic";
 
 const PATH = "/api/purchase-draft";
@@ -76,6 +77,8 @@ export function usePurchaseDraft(clientId: string, content: DraftContent, paused
   const keepNow = useRef(() => {});
 
   useEffect(() => {
+    // Someone else's half typed purchase isn't shown, and nothing is kept while looking as them.
+    if (whoIsSeen()) return;
     sending
       .then(() => getJson<FoundDraft | null>(PATH))
       .then((draft) => setFound(draft?.client_id ? draft : null))
