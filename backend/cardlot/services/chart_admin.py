@@ -128,18 +128,23 @@ def _give_it_its_own_bank(session: Session, added: list[Account]) -> None:
     ours = next((account for account in added if account.name == acct.BUSINESS_BANK), None)
     if ours is None or profile.legal_name == acct.BUSINESS_BANK:
         return
-    if acct.chosen_bank(session) is not None or _taken(session, FIRST_BANK):
+    if acct.chosen_bank(session) is not None:
         added.remove(ours)
         session.delete(ours)
     else:
-        ours.name = FIRST_BANK
+        same_name = select(Account).where(func.lower(Account.name) == FIRST_BANK.lower()).limit(1)
+        theirs = session.scalar(same_name)
+        if theirs is None:
+            ours.name = FIRST_BANK
+        elif theirs in business.bank_choices(session):  # from their own chart
+            added.remove(ours)
+            session.delete(ours)
+            ours = theirs
+        else:  # it is no bank, or not used any more
+            ours.name = f"{FIRST_BANK} 2"
         profile.bank_account_id = ours.id
         session.add(profile)
     session.flush()
-
-
-def _taken(session: Session, name: str) -> bool:
-    return session.scalar(select(Account.id).where(func.lower(Account.name) == name.lower()).limit(1)) is not None
 
 
 def add_recommended(session: Session, user: User, posting_rule_accounts_only: bool) -> list[Account]:
