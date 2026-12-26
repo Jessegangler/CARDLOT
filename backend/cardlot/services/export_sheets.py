@@ -36,6 +36,8 @@ from ..models import (
     JournalLine,
     LowValueMove,
     MileageLeg,
+    Owner,
+    OwnerHours,
     Sale,
     SaleItem,
     SalePileItem,
@@ -433,6 +435,16 @@ def mileage(session: Session) -> list[Sheet]:
     wanted = "trip_date driver from_place to_place miles_tenths miles_source category event purpose parking_cents"
     query = select(*_of(MileageLeg, f"{wanted} tolls_cents entry_id"))
     return [Sheet("Mileage", columns, _stream(session, query.order_by(MileageLeg.trip_date, MileageLeg.id)))]
+
+
+def owner_hours(session: Session) -> list[Sheet]:
+    columns = [
+        Column("Date", lambda logged: logged.day),
+        Column("Owner", lambda logged: logged.name),
+        Column("Hours", lambda logged: round(logged.minutes / 60, 2)),
+    ]
+    query = select(OwnerHours.day, Owner.name, OwnerHours.minutes).join(Owner, Owner.id == OwnerHours.owner_id)
+    return [Sheet("Owner hours", columns, _stream(session, query.order_by(OwnerHours.day, OwnerHours.id)))]
 
 
 # The books

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from sqlalchemy import delete
 
-from .. import audit
+from .. import audit, db_steps
 from ..db import init_db, make_engine, make_session_factory, session_scope
 from ..errors import BookkeepingError
 from ..models import AuthToken, Invitation, PasswordLink
@@ -84,6 +84,7 @@ def _check_backup(backup: Path, database: Path) -> Contents:
     try:
         with closing(sqlite3.connect(f"{backup.resolve().as_uri()}?mode=ro", uri=True)) as copy:
             damaged = copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+            db_steps.refuse_newer(copy.execute("PRAGMA user_version").fetchone()[0])
         if not damaged:
             return count_contents(backup)
     except sqlite3.Error as error:

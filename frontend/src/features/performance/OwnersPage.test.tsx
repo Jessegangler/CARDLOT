@@ -6,7 +6,7 @@ import { setFirstMonth } from "../../lib/businessYear";
 import { setPermissions } from "../../lib/whoIsIn";
 import { OwnersPage } from "./OwnersPage";
 import * as api from "./ownersMoneyApi";
-import { linesToRead, periodWith, whatWasKept } from "./ownersMoneyLogic";
+import { linesToRead, minutesOf, periodWith, rateOf, whatWasKept } from "./ownersMoneyLogic";
 import type { PageProps } from "./page";
 
 const NOTHING: api.ProfitLines = {
@@ -28,6 +28,10 @@ const owner = (owner_id: number, name: string, share_cents: number): api.OwnerMo
   paid_back_cents: 0,
   put_in_cents: 0,
   still_theirs_cents: 90000,
+  is_theirs: false,
+  tax_rate: null,
+  tax_cents: null,
+  minutes: null,
 });
 const SHOWN: api.OwnersMoney = {
   lines: LINES,
@@ -38,6 +42,7 @@ const SHOWN: api.OwnersMoney = {
   note: "",
   only_own: false,
   sees_everyone: true,
+  log_hours: false,
   cash: { money_cents: 9000, sales_tax_cents: 500, owed_to_owners_cents: 0, bills_cents: 0, could_pay_out_cents: 8500 },
 };
 
@@ -93,6 +98,36 @@ describe("what each owner gets", () => {
     expect(whatWasKept({ ...LINES, kept_cents: -500 }, "May 2026", false)).toBe("In May 2026 the business lost $5.00.");
     expect(whatWasKept(NOTHING, "May 2026", true)).toBe("So far in May 2026 nothing was sold and nothing was spent.");
     expect(linesToRead(NOTHING)).toEqual([{ label: "Sales", cents: 0 }]);
+  });
+
+  it("has a tax line only with a rate, and hours only when they are on", async () => {
+    vi.spyOn(api, "loadHours").mockResolvedValue([{ id: 5, day: "2026-12-01", minutes: 90 }]);
+    const rate = vi.spyOn(api, "saveTaxRate").mockResolvedValue(null);
+    const added = vi.spyOn(api, "addHours").mockResolvedValue({ id: 6, day: "2026-12-02", minutes: 90 });
+    const pdf = vi.spyOn(api, "downloadOwnerPage").mockResolvedValue();
+    open(SHOWN);
+    await screen.findByText(/the business kept \$/);
+    expect(screen.queryByRole("row", { name: /Income tax/ })).toBeNull();
+    expect(screen.queryByRole("row", { name: /Profit per hour/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "PDF for TEST Bo" }));
+    expect(pdf).toHaveBeenCalledWith(2, expect.stringMatching(/-01$/), expect.any(String));
+    cleanup();
+
+    const ann = { ...SHOWN.owners[0], is_theirs: true, tax_rate: 2400, tax_cents: 5640, minutes: 120 };
+    open({ ...SHOWN, owners: [ann, SHOWN.owners[1]], log_hours: true });
+    expect(await screen.findByRole("row", { name: /^Income tax.*−\$56\.40/ })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /^Profit per hour \$117\.50/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Your income tax rate, in %"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(rate).toHaveBeenCalledWith(1, null));
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "1:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add hours" }));
+    await waitFor(() => expect(added).toHaveBeenCalledWith(1, expect.any(String), 90));
+  });
+
+  it("reads rates and hours as people type them", () => {
+    expect(["24", "24.5%", "", "0", "100", "abc"].map(rateOf)).toEqual([2400, 2450, null, ...Array(3).fill(undefined)]);
+    expect(["1.5", "1:30", "", "25", "0"].map(minutesOf)).toEqual([90, 90, null, null, null]);
   });
 
   it("lets only who sets up the business say who sees it", async () => {

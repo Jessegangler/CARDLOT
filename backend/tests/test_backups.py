@@ -324,3 +324,13 @@ def test_the_second_folder_comes_from_its_setting(tmp_path, monkeypatch):
     assert load_settings().second_backup_dir == tmp_path / "synced"
     monkeypatch.setenv("CARDLOT_BACKUP_DIR", " ")
     assert load_settings().second_backup_dir is None
+
+
+def test_the_way_back_of_an_update_outlives_the_clean_up(plan):
+    made = backups.back_up(plan).path
+    kept = backups.keep_until_next_update(made)
+    assert [each.path for each in backups.good_backups(plan.backups_dir)] == [made]  # the clean-up never sees it
+    made.unlink()
+    newer = backups.back_up(plan).path
+    assert backups.count_contents(kept) == backups.count_contents(newer)
+    assert backups.keep_until_next_update(newer) == kept and kept.samefile(newer)

@@ -16,9 +16,10 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI
+from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect, Request
-from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 
 from .. import __version__
 from ..config import DeskSettings, load_desk_settings
@@ -29,12 +30,13 @@ from ..leaked_passwords import is_leaked
 from ..models import as_utc
 from ..routes import papers
 from ..services import auth, second_step
-from . import accounts, sign_in
+from . import accounts, closing, sign_in
 from .businesses import DESK_DIR, Business, Businesses, DeskProblem
 from .ebay_for_all import EbayForAll
 from .headers import DESK_ONLY, MORE_BUSINESSES, PASSWORD_AT, PERSON, SECOND_STEP, YES
 from .keep_backed_up import keep_backed_up
 from .server import ThisServer, open_all, socket_of
+from .versions import COOKIE, HEADER, Versions
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -80,9 +82,13 @@ def no_cookies() -> CookieJar:
 
 
 class FrontDesk:
-    def __init__(self, businesses: Businesses, server: ThisServer) -> None:
+    def __init__(
+        self, businesses: Businesses, server: ThisServer, versions: Versions, session_factory: sessionmaker[Session]
+    ) -> None:
         self.businesses = businesses
         self.server = server
+        self.versions = versions
+        self.session_factory = session_factory
         self._lines: dict[int, httpx.AsyncClient] = {}
 
     def visit_of(self, request: Request) -> Visit:
@@ -127,14 +133,20 @@ class FrontDesk:
             logger.error("A half-made business could not be deleted: %s", problem)
         for problem in open_all(self.server, self.businesses.open_ones()):
             logger.error(problem)
+        # Last, so that a deletion that goes wrong keeps nobody else out.
+        closing.delete_what_is_closed(self.businesses, self.server, self.session_factory)
 
 
 def create_desk(
-    desk_dir: Path, server: ThisServer, settings: DeskSettings, leaked: Callable[[str], bool] = is_leaked
+    desk_dir: Path,
+    server: ThisServer,
+    settings: DeskSettings,
+    leaked: Callable[[str], bool] = is_leaked,
+    versions: Versions | None = None,
 ) -> FastAPI:
     businesses = Businesses(desk_dir)
-    engine = accounts.open_database(desk_dir)
-    desk = FrontDesk(businesses, server)
+    session_factory = make_session_factory(accounts.open_database(desk_dir))
+    desk = FrontDesk(businesses, server, versions or Versions(), session_factory)
     ebay = EbayForAll(businesses, server, settings.notice_receiver)
 
     @asynccontextmanager
@@ -143,6 +155,8 @@ def create_desk(
         threading.Thread(target=desk.open_everything, daemon=True).start()
         stop = threading.Event()
         threading.Thread(target=keep_backed_up, args=(desk_dir, stop), daemon=True).start()
+        closed = (businesses, server, session_factory, stop)
+        threading.Thread(target=closing.keep_deleting, args=closed, daemon=True).start()
         threading.Thread(target=ebay.keep_going, args=(stop,), daemon=True).start()
         yield
         stop.set()
@@ -158,6 +172,8 @@ def create_desk(
         except NoBusiness:
             return JSONResponse({"detail": "Pick a business first.", "pick_business": True}, 403)
         business = visit.business
+        if why := closing.why_not(business, request.method, path):
+            return _refused(403, why)
         line = desk.line_to(business)
         has_body = "content-length" in request.headers or "transfer-encoding" in request.headers
         asked = line.build_request(
@@ -175,7 +191,18 @@ def create_desk(
         except httpx.HTTPError as problem:
             logger.warning("Business %s broke off an answer: %r", business.number, problem)
             return _refused(502, "CARDLOT stopped halfway. Look if it was saved before you try again.")
-        return _passed_back(answer)
+        passed = _passed_back(answer)
+        version = desk.versions.of(business.number)
+        passed.headers[HEADER] = version
+        if version and request.cookies.get(COOKIE) != version:
+            passed.set_cookie(COOKIE, version, httponly=True, secure=True, samesite="lax")
+        return passed
+
+    async def page(request: Request) -> Response:
+        """The page that starts the screens, in the version of the business this browser was in last (versions.py). The
+        browser sends the sign-in only to /api, so that comes from a cookie of its own, which opens nothing."""
+        text = await run_in_threadpool(desk.versions.page, request.cookies.get(COOKIE, ""))
+        return HTMLResponse(text, headers={"Cache-Control": "no-cache"})
 
     async def health(_request: Request) -> Response:
         """Whether every business answers. For the server itself: Caddy passes on only /api."""
@@ -198,7 +225,7 @@ def create_desk(
     app.state.address = settings.address
     app.state.mailer = settings.mailer
     app.state.leaked_password_check = leaked
-    app.state.session_factory = make_session_factory(engine)
+    app.state.session_factory = session_factory
     app.state.second_step_key = second_step.load_key(desk_dir)
     app.state.second_step_required = accounts.needs_second_step
     # Always online, always with sign-in, and not a business itself (deps.py asks these).
@@ -207,9 +234,11 @@ def create_desk(
     add_error_answers(app)
 
     app.add_route("/health", health)
+    app.add_route("/page", page)
     app.add_api_route("/api/health", desk_health)
     app.add_route("/api/auth/me", pass_on)  # what someone may do is for the business to say
     app.include_router(sign_in.router)
+    app.include_router(closing.router)
     app.add_route("/api/auth/{path:path}", nothing_here, methods=METHODS)
     # Everyone may read these, also without signing in.
     app.add_api_route("/api/papers", papers.list_papers)

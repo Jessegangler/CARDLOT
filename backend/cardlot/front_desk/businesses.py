@@ -10,7 +10,7 @@ import sqlite3
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -18,7 +18,7 @@ from ..errors import BookkeepingError
 
 DESK_DIR = Path("/var/lib/cardlot-desk")
 LIST_FILE = "front-desk.db"
-MAKING, OPEN = "making", "open"
+MAKING, OPEN, CLOSING = "making", "open", "closing"
 WAIT_SECONDS = 30
 LONGEST_NAME = 120
 # A number is never used again, so nothing left of a business can turn up at a later one.
@@ -26,7 +26,8 @@ TABLE = """CREATE TABLE IF NOT EXISTS businesses (
     number INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     state TEXT NOT NULL,
-    made_at TEXT NOT NULL
+    made_at TEXT NOT NULL,
+    delete_on TEXT
 )"""
 # The ones that are cut off from eBay (#444).
 EBAY_OFF_TABLE = "CREATE TABLE IF NOT EXISTS ebay_off (number INTEGER PRIMARY KEY)"
@@ -41,6 +42,7 @@ class Business:
     number: int
     name: str
     state: str
+    delete_on: date | None = None  # while its account closes (closing.py): it can be read, but not changed
 
 
 class Server(Protocol):
@@ -57,7 +59,7 @@ class Server(Protocol):
         ...
 
     def throw_away(self, number: int) -> None:
-        """Deletes everything of a business that never opened for anyone."""
+        """Deletes everything of a business that never opened for anyone, or whose account is closed."""
         ...
 
 
@@ -69,17 +71,40 @@ class Businesses:
     def _list(self) -> Iterator[sqlite3.Connection]:
         with closing(sqlite3.connect(self._file, timeout=WAIT_SECONDS)) as connection, connection:
             connection.execute(TABLE)
+            if "delete_on" not in {column[1] for column in connection.execute("PRAGMA table_info(businesses)")}:
+                connection.execute("ALTER TABLE businesses ADD COLUMN delete_on TEXT")  # a list from before #587
             connection.execute(EBAY_OFF_TABLE)
             yield connection
 
     def all(self) -> list[Business]:
         """Also the ones still being made."""
         with self._list() as connection:
-            rows = connection.execute("SELECT number, name, state FROM businesses ORDER BY number").fetchall()
-        return [Business(*row) for row in rows]
+            rows = connection.execute(
+                "SELECT number, name, state, delete_on FROM businesses ORDER BY number"
+            ).fetchall()
+        return [
+            Business(number, name, state, date.fromisoformat(delete_on) if delete_on else None)
+            for number, name, state, delete_on in rows
+        ]
 
     def open_ones(self) -> list[Business]:
-        return [business for business in self.all() if business.state == OPEN]
+        """The ones people can come in at, so also those whose account closes."""
+        return [business for business in self.all() if business.state != MAKING]
+
+    def close_account(self, number: int, delete_on: date) -> None:
+        with self._list() as connection:
+            values = (CLOSING, delete_on.isoformat(), number)
+            connection.execute("UPDATE businesses SET state = ?, delete_on = ? WHERE number = ?", values)
+
+    def keep_account(self, number: int) -> None:
+        with self._list() as connection:
+            connection.execute("UPDATE businesses SET state = ?, delete_on = NULL WHERE number = ?", (OPEN, number))
+
+    def to_delete(self, today: date) -> list[Business]:
+        return [each for each in self.all() if each.delete_on is not None and each.delete_on <= today]
+
+    def delete_closed(self, server: Server, number: int) -> None:
+        self._throw_away(server, number, CLOSING)
 
     def make(self, server: Server, name: str, welcome: Callable[[Business], None]) -> Business:
         """A new business in one step: its folder and database, and ``welcome``, which gives it its first owner.
@@ -125,9 +150,9 @@ class Businesses:
             if business.state == MAKING:
                 self._throw_away(server, business.number)
 
-    def _throw_away(self, server: Server, number: int) -> None:
+    def _throw_away(self, server: Server, number: int, state: str = MAKING) -> None:
         """The number goes off the list last: if deleting fails, the next clean-up tries again."""
         server.close(number)
         server.throw_away(number)
         with self._list() as connection:
-            connection.execute("DELETE FROM businesses WHERE number = ? AND state = ?", (number, MAKING))
+            connection.execute("DELETE FROM businesses WHERE number = ? AND state = ?", (number, state))

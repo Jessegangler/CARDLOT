@@ -1686,6 +1686,17 @@ class NotificationSetting(Base):
     shown: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class AccountClosing(Base):
+    """The owner closed this business's account (#587, services/account_closing.py). One row at most, and none again
+    once they keep it. Only on a server with a front desk, which reads ``delete_on`` before it deletes anything."""
+
+    __tablename__ = "account_closing"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    delete_on: Mapped[date] = mapped_column(Date)
+
+
 class BusinessProfile(Base):
     """Who this CARDLOT belongs to (#428): the names and contact details it prints. One row; none until saved."""
 
@@ -1734,8 +1745,23 @@ class Owner(Base):
     # Their own accounts, by code. "" until the chart has them (services/owner_accounts.py).
     capital_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
     draws_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    # Typed by the owner, for their estimate (#430), in hundredths of a percent: 24% is 2400. None: no estimate.
+    tax_rate: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     user: Mapped[User | None] = relationship()
+
+
+class OwnerHours(Base):
+    """Time an owner put in on one day (#430), for profit per hour. Only while the business has that turned on."""
+
+    __tablename__ = "owner_hours"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    minutes: Mapped[int] = mapped_column(Integer)
+
+    owner: Mapped[Owner] = relationship()
 
 
 class OwnerShare(Base):

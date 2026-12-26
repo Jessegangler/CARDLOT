@@ -307,7 +307,10 @@ export class AppLogic {
       });
     };
     window.addEventListener("popstate", follow);
-    return () => window.removeEventListener("popstate", follow);
+    return () => {
+      window.removeEventListener("popstate", follow);
+      clearTimeout(this._toast); // or it goes off when there is no page any more
+    };
   }
 
   loadThemes() {
