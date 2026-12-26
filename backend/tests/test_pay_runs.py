@@ -14,6 +14,7 @@ from cardlot.imports.pay_run import PayRunTotals, read_pay_runs
 from cardlot.models import Account, FeedLine, JournalEntry, PayRun
 from cardlot.services import chart_admin, features, feeds, pay_runs, year_end
 from cardlot.services.accounts import PaymentMethod
+from cardlot.services.ledger import reverse_entry
 from cardlot.services.pay_runs import Totals
 
 DAY = date(2026, 11, 20)
@@ -64,6 +65,16 @@ def test_undo_takes_back_both(session, approver):
     entries = session.scalars(select(JournalEntry)).all()
     assert len(entries) == 4
     assert sum(line.debit_cents - line.credit_cents for e in entries for line in e.lines if line.account.code) == 0
+
+
+def test_one_part_reversed_by_hand_leaves_the_other_to_undo(session, approver):
+    run = log(session, approver, taxes_on=date(2026, 11, 24))
+    taxes = run.taxes_entry
+    reverse_entry(session, approver, run.entry, run.entry.entry_date)
+    assert pay_runs.runs_between(session, run.entry.entry_date, run.entry.entry_date) == [run]
+    assert pay_runs.half_reversed(run) and not pay_runs.counts(run)
+    pay_runs.undo(session, approver, run.id)
+    assert taxes.reversed_by_entry_id
 
 
 def test_what_can_not_be_right_is_refused(session, approver):

@@ -34,6 +34,7 @@ class PayRunOut(AmountsOut):
     paid_on: date
     taxes_on: date | None
     waits: bool
+    half_reversed: bool
 
     @classmethod
     def of(cls, run: PayRun) -> PayRunOut:
@@ -43,6 +44,7 @@ class PayRunOut(AmountsOut):
             paid_on=run.entry.entry_date,
             taxes_on=run.taxes_entry.entry_date if run.taxes_entry else None,
             waits=pay_runs.waits(run),
+            half_reversed=pay_runs.half_reversed(run),
         )
 
 
@@ -78,7 +80,7 @@ class ReadOut(BaseModel):
 @router.get("")
 def list_pay_runs(year: int, session: DbSession, _user: CurrentUser) -> PayRunsOut:
     runs = pay_runs.runs_between(session, date(year, 1, 1), date(year, 12, 31))
-    booked = [run for run in runs if not pay_runs.waits(run)]
+    booked = [run for run in runs if pay_runs.counts(run)]
     return PayRunsOut(runs=[PayRunOut.of(run) for run in runs], total=AmountsOut.of(pay_runs.totals_of(booked)))
 
 

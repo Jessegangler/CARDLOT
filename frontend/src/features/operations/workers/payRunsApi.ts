@@ -19,6 +19,8 @@ export interface PayRun extends PayRunAmounts {
   net_cents: number;
   /** A part of it is still a draft, so it isn't in the totals yet. */
   waits: boolean;
+  /** One of its two entries was reversed by hand in the books, so it isn't in the totals. */
+  half_reversed: boolean;
 }
 
 export interface PayRunsInYear {

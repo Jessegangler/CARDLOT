@@ -53,9 +53,9 @@ def spend(session, user, who, cents, choice=PersonalPaymentChoice.PAY_BACK, post
     )
 
 
-def pay_back(session, user, worker, cents, method=PaymentMethod.BANK):
+def pay_back(session, user, worker, cents, method=PaymentMethod.BANK, post_now=True):
     return worker_debts.pay_back(
-        session, user, worker.id, paid_on=DAY, amount_cents=cents, payment_method=method, post_now=True
+        session, user, worker.id, paid_on=DAY, amount_cents=cents, payment_method=method, post_now=post_now
     )
 
 
@@ -77,6 +77,17 @@ def test_an_expense_and_a_months_drives_are_owed_and_paid_back(session, approver
     assert worker_debts.owed(session) == {pine.id: 0}
     reverse_entry(session, approver, paid, DAY)
     assert worker_debts.owed(session) == {pine.id: 2_725}
+
+
+def test_two_drafts_dont_pay_the_same_amount_twice(session, approver, pine):
+    spend(session, approver, worker_debts.key_of(pine), 2_000)
+    draft = pay_back(session, approver, pine, 1_500, post_now=False)
+    assert worker_debts.owed(session) == {pine.id: 2_000}
+    with pytest.raises(BookkeepingError, match=r"is owed \$5.00, besides \$15.00 in drafts"):
+        pay_back(session, approver, pine, 1_500, post_now=False)
+    pay_back(session, approver, pine, 500)
+    post_entry(session, approver, draft)
+    assert worker_debts.owed(session) == {pine.id: 0}
 
 
 def test_an_owner_is_owed_as_before(session, approver):

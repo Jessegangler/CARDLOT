@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PayRuns } from "./PayRuns";
 
 const amounts = { gross_cents: 120000, held_back_cents: 18000, employer_tax_cents: 9180, net_cents: 102000 };
-const run = { ...amounts, id: 3, paid_on: "2026-11-20", taxes_on: "2026-11-20", waits: false };
+const run = { ...amounts, id: 3, paid_on: "2026-11-20", taxes_on: "2026-11-20", waits: false, half_reversed: false };
 let runs: object[] = [];
 let sent: { method: string; path: string; body: unknown }[] = [];
 const say = vi.fn();

@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError, NotFound
@@ -71,6 +71,16 @@ def used(session: Session, worker: Worker) -> bool:
 
 def owed(session: Session) -> dict[int, int]:
     """What each worker is owed now, by their id. Drafts don't count, nor what was reversed."""
+    return _sums(session, JournalEntry.status != EntryStatus.DRAFT)
+
+
+def _waiting_pay_backs(session: Session, worker_id: int) -> int:
+    """Pay-backs still to be approved, so that two drafts don't pay the same amount twice."""
+    waiting = _sums(session, JournalEntry.status == EntryStatus.DRAFT, JournalLine.debit_cents > 0)
+    return -waiting.get(worker_id, 0)
+
+
+def _sums(session: Session, *which: ColumnElement[bool]) -> dict[int, int]:
     amounts = (
         select(WorkerDebt.worker_id, func.sum(JournalLine.credit_cents - JournalLine.debit_cents))
         .join(JournalEntry, JournalEntry.id == WorkerDebt.entry_id)
@@ -78,7 +88,7 @@ def owed(session: Session) -> dict[int, int]:
         .join(Account, Account.id == JournalLine.account_id)
         .where(
             Account.books_as == acct.ACCOUNTS_PAYABLE,
-            JournalEntry.status != EntryStatus.DRAFT,
+            *which,
             JournalEntry.reversed_by_entry_id.is_(None),
         )
         .group_by(WorkerDebt.worker_id)
@@ -100,9 +110,11 @@ def pay_back(
     to = payee(session, f"{WORKER}{worker_id}")
     if payment_method == acct.PaymentMethod.PARTNER_PERSONAL:
         raise BookkeepingError("A worker is paid back from an account of the business.")
-    left = owed(session).get(worker_id, 0)
+    waiting = _waiting_pay_backs(session, worker_id)
+    left = owed(session).get(worker_id, 0) - waiting
     if not 0 < amount_cents <= left:
-        raise BookkeepingError(f"{to.name} is owed {dollars(left)}. Pay back that or less.")
+        drafts = f", besides {dollars(waiting)} in drafts for the approver" if waiting else ""
+        raise BookkeepingError(f"{to.name} is owed {dollars(max(left, 0))}{drafts}. Pay back that or less.")
     words = f"Paid back to {to.name}"
     lines = [
         LineInput(to.account_id, debit_cents=amount_cents, description=words),

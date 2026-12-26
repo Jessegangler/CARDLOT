@@ -40,6 +40,7 @@ async function look() {
   render(<MatchListings />);
   fireEvent.click(await screen.findByRole("button", { name: "Look at my eBay listings" }));
   await screen.findByText(/You have 214 listings on eBay/);
+  await act(async () => undefined); // the listings show a moment before the clock on them starts
 }
 
 it("asks eBay only after a click, and saves only what a person ticked", async () => {
