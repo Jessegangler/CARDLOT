@@ -321,7 +321,7 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
     assert [row[0] for row in shares[1:]] == ["Jesse", "Lucas", "Jaren", "Total"]
     cover = package.read("READ-ME-FIRST.txt").decode()
     assert "A three-partner LLC taxed as a partnership; each partner holds one third." in cover
-    for_others = {tax_files.SCHEDULE_C, tax_files.OWNER_PAY, year_end.CONTRACTORS}
+    for_others = {tax_files.SCHEDULE_C, tax_files.OWNER_PAY, year_end.CONTRACTORS, year_end.PAYROLL}
     assert "Net profit:" in cover and all(name in cover for name in set(year_end.FILE_GUIDE) - for_others)
     assert not any(name in cover for name in for_others)
 
