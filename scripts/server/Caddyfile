@@ -18,12 +18,26 @@ CARDLOT_ADDRESS {
 		reverse_proxy 127.0.0.1:8000
 	}
 
-	handle {
-		root * /opt/cardlot/frontend/dist
-		# The files in assets/ get a new name when they change. The page that names them must always be asked for.
-		@page not path /assets/*
-		header @page Cache-Control no-cache
-		try_files {path} /index.html
+	# Of every version that a business here runs. They get a new name when they change.
+	handle /assets/* {
+		root * /opt/cardlot-versions/screens
 		file_server
+	}
+
+	# Every other address is the one page that starts the screens. Which version, depends on the business someone is in,
+	# so the front desk answers with it.
+	handle {
+		rewrite * /page
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# While the front desk is closed the page still opens, and says so by itself.
+	handle_errors 502 503 504 {
+		@page not path /api/*
+		handle @page {
+			root * /opt/cardlot-versions/desk/frontend/dist
+			rewrite * /index.html
+			file_server
+		}
 	}
 }

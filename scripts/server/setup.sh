@@ -8,6 +8,7 @@
 set -euo pipefail
 
 CODE_DIR=/opt/cardlot
+VERSIONS_DIR=/opt/cardlot-versions # what runs: each business has a version of its own (build-version.sh)
 DATA_DIR=/var/lib/cardlot # each business gets a folder of its own in it (cardlot@.service)
 DESK_DIR=/var/lib/cardlot-desk
 SETTINGS_FILE=/etc/cardlot/settings.env
@@ -60,6 +61,8 @@ add_cardlot_users() {
   # The code belongs to root, so CARDLOT can't change it. Git then wants to hear that reading it is fine.
   grep -qxF "$CODE_DIR" <<<"$(git config --system --get-all safe.directory)" ||
     git config --system --add safe.directory "$CODE_DIR"
+  grep -qxF "$VERSIONS_DIR/*" <<<"$(git config --system --get-all safe.directory)" ||
+    git config --system --add safe.directory "$VERSIONS_DIR/*"
 }
 
 write_settings() {
@@ -78,14 +81,12 @@ SETTINGS
 }
 
 build_cardlot() {
-  cd "$CODE_DIR/backend"
-  python3 -m venv .venv
-  .venv/bin/pip install --quiet -e .
-  cd "$CODE_DIR/frontend"
-  npm ci --no-fund --no-audit
-  npm run build
-  # Only the finished screens: Caddy, which is another user, has to read them.
-  chmod -R a+rX dist
+  # Later versions come with cardlot-update, which moves this link too.
+  [[ ! -e $VERSIONS_DIR/desk ]] || return 0
+  local version
+  version=$(git -C "$CODE_DIR" rev-parse HEAD)
+  bash "$SERVER_FILES/build-version.sh" "$version"
+  ln -sfn "$VERSIONS_DIR/$version" "$VERSIONS_DIR/desk"
 }
 
 start_cardlot() {
