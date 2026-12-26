@@ -3,7 +3,7 @@
  * and Received), the OK button in the middle, and on the right what it is in the books, under four tabs:
  *
  * - Match: confirm entries already booked (the app's suggestion is ticked; Find & Match lists the rest). On an
- *   eBay or Whatnot deposit, Sabo takes the payout CSV and books and matches it in one go.
+ *   eBay deposit, Sabo takes the payout CSV and books and matches it in one go.
  * - Create: code the line to an account, with who it was and why, or split it into parts.
  * - Transfer: money moved to or from another of the business's money accounts.
  * - Discuss: a note on the line, kept until it is reconciled.

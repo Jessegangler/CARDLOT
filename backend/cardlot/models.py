@@ -1426,6 +1426,7 @@ class MatchMethod(enum.StrEnum):
 
     CUSTOM_LABEL = "custom_label"
     ITEM_ID = "item_id"
+    SHOW = "show"
     MANUAL = "manual"
 
 
