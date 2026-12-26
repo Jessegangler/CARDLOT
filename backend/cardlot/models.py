@@ -2153,6 +2153,36 @@ class WorkerPayment(Base):
     entry: Mapped[JournalEntry] = relationship()
 
 
+class PayRun(Base):
+    """What a payroll company worked out for one payday (#434, services/pay_runs.py). ``entry_id`` books what the
+    workers got, and the taxes too when one withdrawal paid for both. It counts while that entry stands."""
+
+    __tablename__ = "pay_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    gross_cents: Mapped[int] = mapped_column(Integer)
+    # Taxes, and anything else the workers don't get themselves.
+    held_back_cents: Mapped[int] = mapped_column(Integer)
+    # What the business pays on top of the gross pay.
+    employer_tax_cents: Mapped[int] = mapped_column(Integer)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), unique=True)
+    taxes_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), unique=True, nullable=True
+    )
+
+    entry: Mapped[JournalEntry] = relationship(foreign_keys=[entry_id])
+    taxes_entry: Mapped[JournalEntry | None] = relationship(foreign_keys=[taxes_entry_id])
+
+    @property
+    def net_cents(self) -> int:
+        return self.gross_cents - self.held_back_cents
+
+    @property
+    def taxes_cents(self) -> int:
+        """What goes to the tax offices, and to whoever else gets a part of the pay."""
+        return self.held_back_cents + self.employer_tax_cents
+
+
 class MileageLeg(Base):
     """One one-way drive in the Mileage log (issue 76), shared by all partners. Once its month is posted for the
     driver (POST /api/bookkeeping/events/mileage with its id), ``entry_id`` is set, and it can't be posted twice or

@@ -68,7 +68,8 @@ SPREADSHEETS = {
     "contacts.xlsx": (export_sheets.contacts, "Buyers, vendors and everyone else you deal with."),
     "workers.xlsx": (
         export_sheets.workers,
-        "Who works for you, and what contractors were paid for. The amounts are in booked-lines.xlsx, under Entry.",
+        "Who works for you, what contractors were paid for, and the pay runs. The dates, and what contractors were "
+        "paid, are in booked-lines.xlsx, under Entry.",
     ),
     "mileage.xlsx": (export_sheets.mileage, "Every drive in the mileage log."),
     "booked-lines.xlsx": (

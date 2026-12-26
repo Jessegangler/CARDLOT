@@ -44,7 +44,7 @@ TYPES = {
     "partnership": ("llc", "partnership"),
 }
 ACCOUNT_TYPES = {"bank": "Bank", "payment app": "Bank", "credit card": "Credit Card"}
-CASH, WAGES, EMPLOYERS_TAX = "1280", "6450", "6360"
+CASH = "1280"
 FILES_EVERY = {"monthly": "month", "quarterly": "quarter"}
 KINDS = {
     "Postage": "postage_and_labels",
@@ -285,6 +285,7 @@ class Business:
         steps = [(each["date"], 0, self.buy, each) for each in self.month["purchases"]]
         steps += [(each["date"], 1, self.sell, each) for each in self.month["sales"]]
         steps += [(each["date"], 2, self.spend, each) for each in self.month["expenses"]]
+        steps += [(each["date"], 2, self.log_the_pay_run, each) for each in self.month.get("pay_runs", [])]
         steps += [(each["date"], 3, self.trade, each) for each in self.month.get("trades", [])]
         steps += [(each["date"], 3, self.refund, each) for each in self.month.get("refunds", [])]
         steps += [(each["date"], 3, self.send_to_the_grader, each) for each in self.month.get("grading", [])]
@@ -321,6 +322,11 @@ class Business:
             },
         )
         self.where[bought["id"]] = {"cards": [card["id"] for card in made["cards"]]}
+
+    def log_the_pay_run(self, run: dict) -> None:
+        amounts = {key: run[key] for key in ("gross_cents", "employer_tax_cents")}
+        amounts |= {"held_back_cents": run["withheld_cents"], "paid_on": run["date"], "post_now": True}
+        self.ask("POST", f"{WORKERS}/pay-runs", amounts | {"payment_method": "bank"})
 
     def spend(self, spent: dict) -> None:
         if spent["what"].startswith(CONTRACTOR):
@@ -528,9 +534,6 @@ class Business:
         if suggested and suggested["entry_ids"]:
             self.ask("POST", f"{path}/match", {"entry_ids": suggested["entry_ids"]})
             return
-        if "PAYROLL" in line["description"]:
-            self.ask("POST", f"{path}/create-split", {"splits": self.of_the_pay_run(line)})
-            return
         account = self.account_of(line)
         self.ask("POST", f"{path}/create", {"account_id": self.accounts[account], "description": line["description"]})
 
@@ -540,19 +543,6 @@ class Business:
             return CASH
         [what] = {each["what"] for each in self.month["other_lines"] if each["cents"] == line["amount_cents"]}
         return self.owners_draw if "personal" in what else "TEST Checking"
-
-    def of_the_pay_run(self, line: dict) -> list[dict]:
-        """CARDLOT runs no payroll (#434), so the owner says what each line of the payroll company's is: what the
-        worker got, or what was held back for taxes and what the business pays on top."""
-        [run] = self.month["pay_runs"]
-        if "NET PAY" in line["description"]:
-            parts = {WAGES: run["gross_cents"] - run["withheld_cents"]}
-        else:
-            parts = {WAGES: run["withheld_cents"], EMPLOYERS_TAX: run["employer_tax_cents"]}
-        return [
-            {"account_id": self.accounts[code], "amount_cents": cents, "description": line["description"]}
-            for code, cents in parts.items()
-        ]
 
     @property
     def owners_draw(self) -> str:

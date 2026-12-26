@@ -36,6 +36,7 @@ from ..models import (
     JournalLine,
     LowValueMove,
     MileageLeg,
+    PayRun,
     Sale,
     SaleItem,
     SalePileItem,
@@ -408,10 +409,19 @@ def workers(session: Session) -> list[Sheet]:
         Column("Reported by a card company, PayPal or Venmo", lambda payment: payment.reported_by_others),
         Column("Entry", lambda payment: payment.entry_id),
     ]
+    run_columns = [
+        Column("Gross pay", lambda run: run.gross_cents, is_money=True),
+        Column("Held back", lambda run: run.held_back_cents, is_money=True),
+        Column("Employer's taxes", lambda run: run.employer_tax_cents, is_money=True),
+        Column("Entry", lambda run: run.entry_id),
+        Column("Entry of the taxes", lambda run: run.taxes_entry_id),
+    ]
+    runs = select(*_of(PayRun, "gross_cents held_back_cents employer_tax_cents entry_id taxes_entry_id id"))
     payments = select(Worker.name, *_of(WorkerPayment, "what_for reported_by_others entry_id id")).join(Worker)
     return [
         Sheet("Workers", columns, _stream(session, query.order_by(Worker.name))),
         Sheet("Payments", payment_columns, _stream(session, payments.order_by(WorkerPayment.id))),
+        Sheet("Pay runs", run_columns, _stream(session, runs.order_by(PayRun.id))),
     ]
 
 

@@ -28,6 +28,7 @@ beforeEach(() => {
       return Response.json({});
     }
     if (path === "/api/users") return Response.json([{ id: 5, username: "test-helper", display_name: "" }]);
+    if (path.startsWith("/api/workers/pay-runs")) return Response.json({ runs: [], total: {} });
     const contractors = workers.length ? [inYear] : [];
     return Response.json({ workers, year: YEAR, limit_cents: 200000, limit_checked: true, contractors });
   });

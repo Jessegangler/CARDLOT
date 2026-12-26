@@ -222,6 +222,8 @@ WORDINGS = {
     "everything.download": Wording(SYSTEM, "Downloaded everything:"),
     "worker.add": Wording(BOOKKEEPING, "Added the worker"),
     "worker.change": Wording(BOOKKEEPING, "Changed the worker"),
+    "pay_run.log": Wording(BOOKKEEPING, "Logged the pay run of"),
+    "pay_run.undo": Wording(BOOKKEEPING, "Undid the pay run of"),
     "worker.delete": Wording(BOOKKEEPING, "Took off the list of workers:"),
     "mileage.leg_add": Wording("Mileage", "Logged a drive:"),
     "mileage.leg_delete": Wording("Mileage", "Deleted a drive:"),
