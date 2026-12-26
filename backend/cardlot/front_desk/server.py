@@ -14,6 +14,7 @@ import httpx
 from ..errors import BookkeepingError, NotFound
 from .businesses import Business, DeskProblem
 from .headers import FROM_DESK, YES
+from .versions import Versions
 
 SOCKETS = Path("/run/cardlot")
 BUSINESS, THROW_AWAY = "cardlot@{}.service", "cardlot-throw-away@{}.service"
@@ -30,6 +31,8 @@ def socket_of(number: int) -> str:
 
 class ThisServer:
     def open(self, number: int) -> None:
+        if Versions().is_kept_closed(number):  # the service wouldn't start, and the others would wait for it
+            raise DeskProblem(f"Business {number} waits for its books: `cardlot-update --go-back {number}`.")
         self._systemctl("start", BUSINESS.format(number))
         deadline = time.monotonic() + OPEN_WAIT_SECONDS
         while not self.answers(number):

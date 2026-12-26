@@ -7,6 +7,7 @@ import { loadBusiness } from "../features/settings/businessApi";
 import { loadOwners } from "../features/settings/ownersApi";
 import { ApiError, deleteJson, getJson, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
 import { setSignedInId } from "../lib/owners";
+import { openRightVersion } from "../lib/version";
 
 const NOT_SIGNED_IN = 401;
 const NO_BUSINESS_YET = 403;
@@ -91,6 +92,7 @@ async function withBusiness(user: SignedInUser): Promise<SignedInUser> {
   setSignedInId(user.id);
   // Without an answer the year starts in January, and the lists of owners are empty.
   await Promise.all([loadBusiness().catch(() => null), loadOwners().catch(() => null)]);
+  if (openRightVersion()) await new Promise(() => {}); // nothing shows until the page is there again
   return user;
 }
 

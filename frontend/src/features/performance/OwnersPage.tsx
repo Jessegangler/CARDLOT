@@ -8,7 +8,9 @@ import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { todayLocal } from "./dateRange";
 import { monthAfter } from "./keptLogic";
 import {
+  downloadOwnerPage,
   loadOwnersMoney,
+  saveLogHours,
   saveWhoSees,
   tryPayOut,
   type CashNow,
@@ -16,12 +18,15 @@ import {
   type OwnersMoney,
   type PayOut,
 } from "./ownersMoneyApi";
-import { linesToRead, MONTHS_IN, periodWith, whatWasKept } from "./ownersMoneyLogic";
+import { linesToRead, MONTHS_IN, periodWith, whatWasKept, type Period } from "./ownersMoneyLogic";
 import { Problem, type PageProps } from "./page";
 import { PeriodStepper, type Unit } from "./PeriodStepper";
 import { money } from "./salesLogic";
+import { YourEstimate } from "./YourEstimate";
 
 const exact = (cents: number) => money(cents, true);
+const amount = (cents: number | null) => (cents === null ? "" : exact(cents));
+const minus = (cents: number | null) => (cents === null ? null : 0 - cents);
 
 export function OwnersPage({ openBooks }: PageProps) {
   const today = todayLocal();
@@ -54,9 +59,14 @@ export function OwnersPage({ openBooks }: PageProps) {
             <p className="kept-sentence">{whatWasKept(shown.lines, period.label, soFar)}</p>
             <FromSalesToKept shown={shown} openBooks={openBooks} />
           </section>
-          <EachOwner shown={shown} />
+          <EachOwner shown={shown} period={period} />
+          {shown.owners
+            .filter((owner) => owner.is_theirs)
+            .map((owner) => (
+              <YourEstimate key={owner.owner_id} owner={owner} period={period} today={today} saved={loaded.reload} />
+            ))}
           <PayOutNow cash={shown.cash} />
-          {can("business") ? <WhoSees onlyOwn={shown.only_own} saved={loaded.reload} /> : null}
+          {can("business") ? <PageSettings shown={shown} saved={loaded.reload} /> : null}
         </div>
       ) : null}
     </>
@@ -96,15 +106,35 @@ function FromSalesToKept({ shown, openBooks }: { shown: OwnersMoney } & Pick<Pag
   );
 }
 
-const OWNER_ROWS: { label: string; of: (owner: OwnerMoney) => number; className?: string }[] = [
+interface OwnerRow {
+  label: string;
+  /** Null: nothing to say for this owner. The row is left out when that is so for all of them. */
+  of: (owner: OwnerMoney) => number | null;
+  className?: string;
+}
+
+const OWNER_ROWS: OwnerRow[] = [
   { label: "Share of what was kept", of: (owner) => owner.share_cents, className: "kept-strong" },
+  {
+    label: "Income tax on it, at your own rate (estimate, ask your accountant)",
+    of: (owner) => minus(owner.tax_cents),
+  },
+  {
+    label: "Left after that estimate",
+    of: (owner) => (owner.tax_cents === null ? null : owner.share_cents - owner.tax_cents),
+  },
+  {
+    label: "Profit per hour",
+    of: (owner) => (owner.minutes ? Math.floor((owner.share_cents * 60) / owner.minutes) : null),
+  },
   { label: "Already took out", of: (owner) => owner.taken_out_cents },
   { label: "Was paid back (mileage, things bought with their own money)", of: (owner) => owner.paid_back_cents },
   { label: "Put in", of: (owner) => owner.put_in_cents },
   { label: "Still theirs in the business", of: (owner) => owner.still_theirs_cents, className: "kept-strong kept-sum" },
 ];
 
-function EachOwner({ shown }: { shown: OwnersMoney }) {
+function EachOwner({ shown, period }: { shown: OwnersMoney; period: Period }) {
+  const { busy, error, run } = useAction();
   const { owners } = shown;
   if (owners.length === 0) {
     return (
@@ -131,17 +161,33 @@ function EachOwner({ shown }: { shown: OwnersMoney }) {
             </tr>
           </thead>
           <tbody>
-            {OWNER_ROWS.map((row) => (
+            {OWNER_ROWS.filter((row) => owners.some((owner) => row.of(owner) !== null)).map((row) => (
               <tr key={row.label} className={row.className}>
                 <th scope="row">{row.label}</th>
                 {owners.map((owner) => (
-                  <td key={owner.owner_id}>{exact(row.of(owner))}</td>
+                  <td key={owner.owner_id}>{amount(row.of(owner))}</td>
                 ))}
               </tr>
             ))}
+            <tr>
+              <th scope="row">On one page, to print or send</th>
+              {owners.map((owner) => (
+                <td key={owner.owner_id}>
+                  <button
+                    className="acctLink"
+                    disabled={busy}
+                    aria-label={`PDF for ${owner.name}`}
+                    onClick={() => void run(() => downloadOwnerPage(owner.owner_id, period.from, period.to))}
+                  >
+                    PDF
+                  </button>
+                </td>
+              ))}
+            </tr>
           </tbody>
         </table>
       </div>
+      <Problem error={error} />
       <p className="perf-note">
         “Still theirs” is everything up to the last day shown: what they put in, plus their profit, less what they took
         out. Most of it can be in cards that aren&apos;t sold yet.
@@ -247,14 +293,14 @@ function TryIt() {
   );
 }
 
-function WhoSees({ onlyOwn, saved }: { onlyOwn: boolean; saved: () => void }) {
+function PageSettings({ shown, saved }: { shown: OwnersMoney; saved: () => void }) {
   const { busy, error, run } = useAction();
   return (
     <section className="card">
       <label>
         <input
           type="checkbox"
-          checked={onlyOwn}
+          checked={shown.only_own}
           disabled={busy}
           onChange={(event) => void run(() => saveWhoSees(event.target.checked), saved)}
         />{" "}
@@ -264,6 +310,15 @@ function WhoSees({ onlyOwn, saved }: { onlyOwn: boolean; saved: () => void }) {
         You see everyone&apos;s either way. Workers never see this page. Who may open Bookkeeping can still look up each
         owner&apos;s accounts there: take that away in Settings › Users and roles if they shouldn&apos;t.
       </p>
+      <label>
+        <input
+          type="checkbox"
+          checked={shown.log_hours}
+          disabled={busy}
+          onChange={(event) => void run(() => saveLogHours(event.target.checked), saved)}
+        />{" "}
+        Owners can log their hours, for profit per hour
+      </label>
       <Problem error={error} />
     </section>
   );

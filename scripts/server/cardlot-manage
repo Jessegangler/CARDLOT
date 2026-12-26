@@ -13,9 +13,9 @@ shift
 # cardlot@.service.
 exec systemd-run --quiet --pty --pipe --collect --wait \
   --uid=cardlot \
-  --working-directory=/opt/cardlot/backend \
+  --working-directory=/ \
   --property=EnvironmentFile=/etc/cardlot/settings.env \
   --property=UMask=0077 \
   /usr/bin/env CARDLOT_ONLINE=on CARDLOT_SIGN_IN=on CARDLOT_BUSINESS="$business" CARDLOT_DATA_DIR="/var/lib/cardlot/$business" \
   CARDLOT_KEY_DIR="/var/lib/cardlot-key/$business" CARDLOT_DB_URL= CARDLOT_PRACTICE_COPY=off \
-  /opt/cardlot/backend/.venv/bin/python -m cardlot.manage "$@"
+  "/opt/cardlot-versions/business/$business"/backend/.venv/bin/python -m cardlot.manage "$@"

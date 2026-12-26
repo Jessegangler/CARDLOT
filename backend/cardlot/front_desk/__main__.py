@@ -28,7 +28,7 @@ from ..db import make_session_factory, session_scope
 from ..errors import BookkeepingError
 from ..services import password_links, second_step
 from . import accounts
-from .businesses import DESK_DIR, OPEN, Businesses, Server
+from .businesses import DESK_DIR, MAKING, Businesses, Server
 from .ebay_for_all import switch_ebay
 from .new_business import NewBusiness, make
 from .server import ThisServer
@@ -42,7 +42,9 @@ def main() -> None:
     businesses, server = Businesses(DESK_DIR), ThisServer()
     if args.command == "list":
         for business in businesses.all():
-            state = business.state if business.state != OPEN or server.answers(business.number) else "doesn't answer"
+            state = business.state if business.state == MAKING or server.answers(business.number) else "doesn't answer"
+            if business.delete_on is not None:
+                state += f", closed by its owner and deleted on {business.delete_on.isoformat()}"
             print(f"{business.number}  {business.name}  ({state})")
         return
     settings = load_desk_settings()
