@@ -239,7 +239,7 @@ For whoever keeps the server running. **Do these before a real business is on it
 | What                                                                                                 | Where                                                                                                                                             |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Database, uploads and the daily backups of business 1                                                | `/var/lib/cardlot/1`                                                                                                                              |
-| Its own key for the eBay and bank sign-ins                                                           | `/var/lib/cardlot-key/1`                                                                                                                          |
+| Its own key for the eBay and bank sign-ins, and the keys typed on the Connections page               | `/var/lib/cardlot-key/1`                                                                                                                          |
 | The front desk's list of businesses and logins, with a copy of each of the last 14 days in `backups` | `/var/lib/cardlot-desk`                                                                                                                           |
 | Settings and keys, for every business. Never in the repo or a chat                                   | `/etc/cardlot/settings.env`, then `systemctl restart cardlot`                                                                                     |
 | The versions that run, and `business/1`, a link to the one of business 1. CARDLOT can't change them  | `/opt/cardlot-versions`                                                                                                                           |
@@ -253,7 +253,7 @@ For whoever keeps the server running. **Do these before a real business is on it
 - `CARDLOT_ONLINE=on`: CARDLOT refuses to start with sign-in switched off.
 - Only Caddy is on the internet, always with HTTPS. The front desk listens only inside the server, and only it can reach
   a business.
-- A business can write in its own data folder and the folder of its key, and nowhere else. The folders, programs and
+- A business can write in its own data folder and the folder of its keys, and nowhere else. The folders, programs and
   sockets of the others aren't there for it, not even to see (`cardlot@.service`).
 - Each business has its own limit on memory and shares the processor evenly, so a huge import in one doesn't stop the
   others.

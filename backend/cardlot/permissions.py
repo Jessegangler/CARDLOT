@@ -202,6 +202,7 @@ _ROUTES: dict[Permission, str] = {
         U /users/me/notification-settings
         G /business
         G /business/logo
+        G /business/bundle-box
         G /business/home-links
         G /bookkeeping/expense-kinds
         G /business/sales-tax
@@ -218,6 +219,7 @@ _ROUTES: dict[Permission, str] = {
         P /calendar/events
         A /calendar/events/{event_id}
         D /calendar/events/{event_id}
+        U /team/{person_id}/color
         P /tasks
         A /tasks/{todo_id}
         D /tasks/{todo_id}
@@ -406,6 +408,7 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.SEE_BOOKS: """
         G /connections
+        P /connections/{service}/check
         G /performance/expenses
         G /performance/beside-profit
         G /workers
@@ -537,6 +540,9 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.CONNECT: """
         G /connections/ebay-notices
+        P /connections/youtube/key
+        P /connections/youtube/channel
+        D /connections/youtube
         P /bookkeeping/bank-connections/link
         P /bookkeeping/bank-connections/finish
         P /bookkeeping/bank-connections/{connection_id}/bank-account
@@ -568,6 +574,7 @@ _ROUTES: dict[Permission, str] = {
         U /business
         U /business/logo
         D /business/logo
+        U /business/bundle-box
         U /business/sports
         U /business/home-links
         U /business/usual-fees
@@ -630,6 +637,7 @@ _ROUTES: dict[Permission, str] = {
         G /notes
         G /note-subjects
         G /show-jobs
+        G /team
         G /names/suggestions
     """,
     Permission.SEE_OWNERS: """

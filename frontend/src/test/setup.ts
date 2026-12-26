@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { beforeEach } from "vitest";
-import { setOwners, setSignedInId, type Owner } from "../lib/owners";
+import { boardId, setOwners, setSignedInId, type Owner } from "../lib/owners";
+import { setTeam } from "../lib/team";
 
 // The app keeps its open page in the address (app/pageAddress.ts): every test starts without one.
 beforeEach(() => window.history.replaceState(null, "", "/"));
@@ -24,4 +25,7 @@ export const OUR_OWNERS: Owner[] = [
 beforeEach(() => {
   setOwners(OUR_OWNERS);
   setSignedInId(undefined);
+  setTeam({
+    members: OUR_OWNERS.map((owner) => ({ id: boardId(owner), name: owner.name, color: "#475569", active: true })),
+  });
 });

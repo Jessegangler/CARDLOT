@@ -1,9 +1,9 @@
 // Every lost card on the Returns and lost cards tab: mark one lost in the mail, keep its claim up to date, and put it
 // back when it turns up after all. A claim that is still to be filed is also a sticky note on Home (home/ClaimNotes.tsx).
 
-import { boardIds } from "../../../lib/owners";
 import { uses } from "../../../lib/features";
 import { useState, type ReactNode } from "react";
+import { nameOf, teamToPick } from "../../../lib/team";
 import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel, todayLocal } from "../../performance/dateRange";
@@ -73,7 +73,7 @@ export function LostCards({ me, onSaved }: LostCardsTabProps) {
 }
 
 function LostInMailForm({ me, onSaved, onClose }: LostCardsTabProps & { onClose: () => void }) {
-  const [owner, setOwner] = useState(boardIds().some((name) => name === me) ? me : "");
+  const [owner, setOwner] = useState(teamToPick().some((member) => member.id === me) ? me : "");
   const [serial, setSerial] = useState("");
   const [shippedOn, setShippedOn] = useState("");
   const { busy, error, run } = useAction();
@@ -81,7 +81,7 @@ function LostInMailForm({ me, onSaved, onClose }: LostCardsTabProps & { onClose:
     run(async () => {
       const card = await postLostInMail(serial, shippedOn, owner);
       onSaved(
-        `${card.serial} is marked Lost. A note to file the claim is on ${owner ? `${owner}'s` : "everyone's"} board.`,
+        `${card.serial} is marked Lost. A note to file the claim is on ${owner ? `${nameOf(owner)}'s` : "everyone's"} board.`,
       );
     });
   return (
@@ -146,7 +146,7 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
       {due && !can("bulk_change") ? (
         <div className="low-value-intro">
           {card.shipped_on ? `Shipped ${dayLabel(card.shipped_on, true)}. ` : ""}
-          {card.owner || "Everyone"} files the claim.
+          {nameOf(card.owner ?? "") || "Everyone"} files the claim.
         </div>
       ) : null}
       <div className="returns-buttons" hidden={!can("bulk_change")}>
@@ -211,8 +211,10 @@ function OwnerSelect({ owner, change }: { owner: string; change: (owner: string)
   return (
     <select className="in" value={owner} onChange={(e) => change(e.target.value)}>
       <option value="">Everyone</option>
-      {boardIds().map((name) => (
-        <option key={name}>{name}</option>
+      {[...new Set([...teamToPick().map(({ id }) => id), owner])].filter(Boolean).map((id) => (
+        <option key={id} value={id}>
+          {nameOf(id)}
+        </option>
       ))}
     </select>
   );

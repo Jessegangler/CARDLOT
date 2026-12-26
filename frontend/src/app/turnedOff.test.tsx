@@ -25,6 +25,7 @@ beforeEach(() => {
       if (input === "/api/auth/me") return new Response("{}", { status: 401 });
       if (input === "/api/auth/auto-sign-in") return reply({ user: { id: 1, username: "test", display_name: "" } });
       if (input === "/api/business/owners" || input === "/api/workers/names") return reply([]);
+      if (input === "/api/team") return reply({ members: [], colors: [] });
       if (input === "/api/business") return reply({ features_off: off });
       if (input.startsWith("/api/business/features")) {
         if (init.method === "PUT") off = [input.split("/").pop()!];

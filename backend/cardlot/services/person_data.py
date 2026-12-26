@@ -63,7 +63,7 @@ LONGEST_OTHER_TEXT = 40
 # About the business, its team and its settings, or names that other rows are matched by.
 LEFT_OUT_TABLES = {
     *("users", "auth_tokens", "password_links", "second_steps", "recovery_codes", "sign_in_tries"),
-    *("business_roles", "paper_agreements"),
+    *("business_roles", "paper_agreements", "board_people"),
     *("accounts", "business_profile", "business_choices", "view_settings", "notification_settings"),
     *("bank_connections", "ebay_connections", "ebay_sign_ins", "ebay_required_details", "restore_notes"),
     *("sabo_watch_settings", "sabo_findings", "sabo_checks", "sat_too_long_rung"),
