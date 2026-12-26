@@ -45,7 +45,7 @@ add_swap() {
 install_programs() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
-  apt-get install -qy curl git gnupg nodejs npm polkitd python3-venv
+  apt-get install -qy curl git gnupg nodejs npm polkitd python3-venv restic
   # Caddy's own packages (https://caddyserver.com/docs/install): Ubuntu's is years old, and this one faces the internet.
   curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key |
     gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -90,11 +90,12 @@ build_cardlot() {
 }
 
 start_cardlot() {
-  install -m 644 "$SERVER_FILES"/*.service /etc/systemd/system/
+  install -m 644 "$SERVER_FILES"/*.{service,timer} /etc/systemd/system/
   install -m 644 "$SERVER_FILES/cardlot-desk.rules" /etc/polkit-1/rules.d/
-  install -m 755 "$SERVER_FILES"/cardlot-{desk,manage,update} /usr/local/bin/
+  install -m 755 "$SERVER_FILES"/cardlot-{desk,manage,offsite,update} /usr/local/bin/
   systemctl daemon-reload
   systemctl enable --quiet cardlot
+  systemctl enable --quiet --now cardlot-offsite.timer # does nothing until its settings are there
   systemctl restart cardlot
   curl -fsS --retry "$START_WAIT_SECONDS" --retry-delay 1 --retry-connrefused "$HEALTH_URL" >/dev/null ||
     stop "CARDLOT doesn't answer. \"journalctl -u cardlot -n 50\" says why."

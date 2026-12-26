@@ -1,0 +1,145 @@
+"""The copy of the backups at another company (#445), with the real restic and a folder in place of that company. The
+server is made up: its businesses have books of their own, and no services."""
+
+import shutil
+import sqlite3
+from contextlib import closing
+
+import pytest
+
+from cardlot import offsite as module
+from cardlot.db import init_db, make_engine, make_session_factory, session_scope
+from cardlot.front_desk.businesses import Businesses
+from cardlot.front_desk.versions import Versions
+from cardlot.models import Card, Role, User
+from cardlot.offsite import Offsite, OffsiteFailed, Restic
+from cardlot.services.backups import BackupPlan, back_up
+from cardlot.services.restore_pending import restore_from_command_line
+from cardlot.services.update_steps import UpdateFailed
+
+pytestmark = pytest.mark.skipif(shutil.which("restic") is None, reason="restic is not installed here")
+
+
+class MadeUpServer:
+    def __init__(self, folder):
+        self.data, self.desk, self.own = folder / "data", folder / "desk", folder / "own"
+        for each in (self.data, self.desk):
+            each.mkdir(parents=True)
+        self.versions = Versions(folder / "versions")
+        self.versions.root.mkdir()
+        self.versions.use_at_desk("a" * 40)
+        self.fails, self.system = set(), []
+        self.offsite = Offsite(Restic(), self.versions, self.manage, self.data, self.desk, self.own, lambda _line: None)
+        self.offsite._system = lambda *command: self.system.append(command[:2])
+
+    def plan(self, number):
+        folder = self.data / str(number)
+        return BackupPlan(f"sqlite:///{folder / 'cardlot.db'}", folder / "files", folder / "backups")
+
+    def manage(self, number, command, about):
+        if number in self.fails:
+            raise UpdateFailed("TEST the disk is full.")
+        if command == "backup":
+            back_up(self.plan(number))
+        else:
+            restore_from_command_line(self.plan(number), module.Path(about))
+
+    def add(self, number, cards):
+        (self.data / str(number) / "files").mkdir(parents=True)
+        (self.data / str(number) / "files" / "TEST.jpg").write_bytes(b"TEST photo")
+        engine = make_engine(self.plan(number).db_url)
+        init_db(engine)
+        with session_scope(make_session_factory(engine)) as session:
+            session.add(User(username="sam", role=Role.APPROVER, desk_key=f"TEST-key-{number}"))
+            session.add_all(Card(serial=f"TEST-{each}", description="TEST") for each in range(cards))
+        engine.dispose()
+
+    def ask(self, number, question):
+        with closing(sqlite3.connect(self.data / str(number) / "cardlot.db")) as books:
+            return books.execute(question).fetchone()[0]
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESTIC_REPOSITORY", str(tmp_path / "other company"))
+    monkeypatch.setenv("RESTIC_PASSWORD", "TEST password")
+    monkeypatch.setenv("RESTIC_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(module, "KEYS_DIR", tmp_path / "keys")
+    made = MadeUpServer(tmp_path)
+    with Businesses(made.desk)._list() as businesses:
+        businesses.execute("INSERT INTO businesses VALUES (1, 'TEST Alpha', 'open', '')")
+    made.add(1, cards=2)
+    made.add(2, cards=3)
+    return made
+
+
+def test_a_lost_server_comes_back_with_everyones_books_and_logins(server):
+    server.offsite.copy()
+    for folder in (server.data, server.desk, server.own):
+        shutil.rmtree(folder)
+    server.data.mkdir()
+
+    server.offsite.bring_back()
+    assert [server.ask(number, "SELECT COUNT(*) FROM cards") for number in (1, 2)] == [2, 3]
+    assert server.ask(2, "SELECT desk_key FROM users") == "TEST-key-2"
+    assert (server.data / "1/files/TEST.jpg").read_bytes() == b"TEST photo"
+    assert [each.name for each in Businesses(server.desk).all()] == ["TEST Alpha"]
+    assert server.versions.of(2) == "a" * 40
+    assert server.system[0] == ("systemctl", "stop") and server.system[-1] == ("systemctl", "start")
+    with pytest.raises(OffsiteFailed, match="businesses on this server already"):
+        server.offsite.bring_back()
+
+
+def test_nobody_can_read_the_copy_and_another_password_is_refused(server, tmp_path, monkeypatch):
+    server.offsite.copy()
+    copied = [file.read_bytes() for file in (tmp_path / "other company").rglob("*") if file.is_file()]
+    assert copied and not any(b"TEST" in each or b"SQLite" in each for each in copied)
+    monkeypatch.setenv("RESTIC_PASSWORD", "TEST another one")
+    with pytest.raises(OffsiteFailed, match="isn't the one"):
+        server.offsite.copy()
+    assert server.offsite.state().copied_at and "isn't the one" in server.offsite.state().copy_problem
+
+
+def test_every_month_another_business_is_tried(server):
+    server.offsite.copy()
+    server.offsite.test_if_due()
+    assert server.offsite.state().tested_business == 1
+    server.offsite.test_if_due()
+    assert server.offsite.state().tested_business == 1  # not again this month
+    server.offsite._note(tested_at="2020-01-31T00:00:00+00:00")
+    server.offsite.test_if_due()
+    assert server.offsite.state().tested_business == 2
+    assert sorted(each.name for each in server.own.iterdir()) == ["front-desk.db", "state.json"]  # nothing left
+
+
+def test_a_copy_that_does_not_come_back_whole_is_noticed_until_it_does(server, monkeypatch):
+    server.offsite.copy()
+    real = server.offsite.restic.bring
+
+    def loses_a_photo(target, only):
+        real(target, only)
+        next(target.rglob("*.jpg")).write_bytes(b"")
+
+    def no_backup(target, only):
+        real(target, only)
+        for each in target.rglob("*.db"):
+            each.write_bytes(b"TEST broken")
+
+    for broken in (loses_a_photo, no_backup, lambda *_: None):
+        monkeypatch.setattr(server.offsite.restic, "bring", broken)
+        with pytest.raises(OffsiteFailed, match="could not be brought back"):
+            server.offsite.test_if_due()
+    monkeypatch.setattr(server.offsite.restic, "bring", real)
+    server.offsite.test_if_due()
+    assert server.offsite.state().test_problem == ""
+
+
+def test_one_business_that_fails_does_not_hold_up_the_others(server):
+    server.offsite.copy()
+    server.fails = {1}
+    with pytest.raises(OffsiteFailed, match="Business 1 was not backed up"):
+        server.offsite.copy()
+    assert "Business 1" in server.offsite.state().copy_problem
+    server.fails = set()
+    server.offsite.copy()
+    assert server.offsite.state().copy_problem == ""
