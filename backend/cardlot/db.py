@@ -30,6 +30,7 @@ from .models import (
     BusinessProfile,
     CardShowSale,
     EntrySource,
+    ExpenseKind,
     GoalTarget,
     JournalEntry,
     JournalLine,
@@ -98,6 +99,7 @@ def init_db(engine: Engine) -> None:
         _fill_show_jobs(engine)
     elif "show_jobs.needs" in added:
         _mark_first_job_needs(engine)
+    _fill_expense_kinds(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
     _add_missing_indexes(engine)  # last: building a table again leaves its indexes behind
 
@@ -119,7 +121,7 @@ def _shipping_watch_from_today(session: Session) -> ShippingWatchStart:
 def add_first_rows(session: Session) -> None:
     """What a new, empty CARDLOT starts with, for one that was cleared while it runs (development/clear_everything.py).
     ``init_db`` adds the same to a new database."""
-    session.add_all([_shipping_watch_from_today(session), *_first_show_jobs()])
+    session.add_all([_shipping_watch_from_today(session), *_first_show_jobs(), *_first_expense_kinds()])
 
 
 def _add_missing_columns(engine: Engine) -> set[str]:
@@ -255,6 +257,20 @@ def _mark_first_job_needs(engine: Engine) -> None:
     with engine.begin() as connection:
         for job, needs in FIRST_NEEDS.items():
             connection.execute(update(ShowJob).where(ShowJob.job == job).values(needs=needs))
+
+
+def _fill_expense_kinds(engine: Engine) -> None:
+    """Kinds are never deleted, so only a CARDLOT that never had the list has none."""
+    with Session(engine) as session:
+        if session.scalar(select(ExpenseKind.id).limit(1)) is None:
+            session.add_all(_first_expense_kinds())
+            session.commit()
+
+
+def _first_expense_kinds() -> list[ExpenseKind]:
+    from .services.expense_kinds import first_kinds  # imported here: the services import this module
+
+    return first_kinds()
 
 
 def _new_column_definition(column: Column, engine: Engine) -> str:
