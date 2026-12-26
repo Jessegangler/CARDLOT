@@ -4,7 +4,7 @@ matched to that line in one step (B2 B with B7).
 The payout file is imported as from the dashboard (all or nothing, a copy kept). A clean payout posts at once
 and is matched to the line. A payout that needs a look (an order with no card, a failed check) stays a draft in
 Payouts; the line waits until it is approved. If no payout in the file comes to the line's amount, nothing is
-imported. Whatnot payout files are not read yet (docs/WORK_PLAN.md).
+imported. A Whatnot payout needs several files, so those go to services/payout_batch.py.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError, ImportRefused
-from ..imports import ebay_payout
+from ..imports import ebay_payout, whatnot_payout
 from ..imports.common import decode
 from ..models import FeedLine, FeedLineStatus, Payout, PayoutStatus, User
 from ..money import dollars
@@ -37,10 +37,10 @@ def reconcile_with_payout_file(
     require(user, "reconcile", Permission.POST)
     if line.status != FeedLineStatus.UNMATCHED:
         raise BookkeepingError(f"Line {line.id} is already reconciled.")
+    if whatnot_payout.file_kind(data) is not None:
+        raise ImportRefused(f"{file_name}: {uploads.WHATNOT_TOGETHER}")
     if not ebay_payout.looks_like(decode(data)):
-        raise ImportRefused(
-            f"{file_name}: Sabo reads eBay payout CSVs here (Whatnot payout files come later). Nothing was imported."
-        )
+        raise ImportRefused(f"{file_name}: Sabo reads eBay payout CSVs here. Nothing was imported.")
 
     # The copy is kept only once the payout fits the line, so a refused file leaves nothing in files/uploads.
     upload = uploads.import_upload(session, user, data, file_name, files_dir=None, expected_kind="ebay_payout")
