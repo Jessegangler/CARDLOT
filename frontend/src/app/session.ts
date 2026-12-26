@@ -21,6 +21,8 @@ export interface SignedInUser {
   business_role?: string | null;
   /** What they may do (lib/whoIsIn.ts). */
   permissions?: string[];
+  /** This person at this business (lib/account.ts). */
+  account?: string;
   /** Their profile picture, for signed-in people only; null shows the first letter. */
   picture_url?: string | null;
 }
@@ -58,7 +60,7 @@ interface PasswordAnswer {
 
 /** Who the person is inside the app: the username with a capital first letter, e.g. "Jesse". It never changes, so
  * themes, to-dos, sticky notes and notifications are kept under it. Show displayName instead. */
-export function personKey(user: SignedInUser): string {
+export function personKey(user: Pick<SignedInUser, "username">): string {
   return user.username.charAt(0).toUpperCase() + user.username.slice(1);
 }
 

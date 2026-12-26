@@ -33,6 +33,21 @@ def test_another_page_cannot_use_it(client, asked_by):
     assert client.patch("/api/users/me", json=body, headers={"Sec-Fetch-Site": "same-origin"}).status_code == 200
 
 
+def test_a_tab_opened_by_someone_else_saves_nothing(client):
+    """Two tabs share the cookie: after someone else signs in, or picks another business, the older tab is refused."""
+    opened_as = {"X-Cardlot-Account": client.post("/api/auth/sign-in", json=SIGN_IN).json()["user"]["account"]}
+    body = {"display_name": "TEST changed"}
+    assert client.patch("/api/users/me", json=body, headers=opened_as).status_code == 200
+
+    client.app.state.business_id = "2"
+    assert client.patch("/api/users/me", json=body, headers=opened_as).status_code == 412
+    client.app.state.business_id = ""
+    client.post("/api/auth/sign-in", json=SIGN_IN | {"username": "test-accountant"})
+    assert client.patch("/api/users/me", json=body, headers=opened_as).status_code == 412
+    now = client.get(ME, headers=opened_as).json()  # so that tab can find out, and load again
+    assert (now["username"], now["display_name"]) == ("test-accountant", "")
+
+
 def test_the_practice_copy_beside_it_has_its_own(tmp_path, monkeypatch):
     practice = app_client(tmp_path, monkeypatch, practice_copy=True)
     assert "cardlot_practice" in practice.post("/api/auth/sign-in", json=SIGN_IN).cookies

@@ -5,20 +5,23 @@
 import { useState } from "react";
 import { AuthenticatorSetup } from "../features/settings/AuthenticatorSetup";
 import { CodeInput } from "../features/settings/ProofInputs";
+import { AcceptInvitation } from "./AcceptInvitation";
 import { ForgotPassword } from "./ForgotPassword";
 import { NewPassword } from "./NewPassword";
-import { forgetPasswordLink, passwordLinkToken } from "./passwordLink";
+import { forgetLink, invitationToken, passwordLinkToken } from "./passwordLink";
 import type { ViewProps } from "./types";
 
 const STEP_TITLE: Record<string, string> = { code: "One more step", setUp: "Set up the second step" };
 
 export function LoginView({ v }: ViewProps) {
   const [token, setToken] = useState(passwordLinkToken);
-  const [changed, setChanged] = useState(false);
-  const backToSignIn = (passwordChanged: boolean) => {
-    forgetPasswordLink();
+  const [invited, setInvited] = useState(invitationToken);
+  const [news, setNews] = useState("");
+  const backToSignIn = (whatHappened = "") => {
+    forgetLink();
     setToken(null);
-    setChanged(passwordChanged);
+    setInvited(null);
+    setNews(whatHappened);
   };
 
   return (
@@ -108,10 +111,24 @@ export function LoginView({ v }: ViewProps) {
             SPORTS CARDS · HQ
           </div>
           <div style={{ textAlign: "center", fontSize: "14px", color: "var(--muted)" }}>
-            {token ? "Pick a new password" : (STEP_TITLE[v.loginStep] ?? "Sign in with your own account")}
+            {token
+              ? "Pick a new password"
+              : invited
+                ? "You are invited to CARDLOT"
+                : (STEP_TITLE[v.loginStep] ?? "Sign in with your own account")}
           </div>
           {token ? (
-            <NewPassword token={token} done={() => backToSignIn(true)} cancel={() => backToSignIn(false)} />
+            <NewPassword
+              token={token}
+              done={() => backToSignIn("Your password is changed. Sign in with the new one.")}
+              cancel={() => backToSignIn()}
+            />
+          ) : invited ? (
+            <AcceptInvitation
+              token={invited}
+              done={(username) => backToSignIn(`Your login is ready. Sign in as ${username}.`)}
+              cancel={() => backToSignIn()}
+            />
           ) : v.loginStep === "setUp" ? (
             <>
               <div style={{ fontSize: "14px" }}>
@@ -143,9 +160,9 @@ export function LoginView({ v }: ViewProps) {
             </form>
           ) : (
             <>
-              {changed ? (
+              {news ? (
                 <div role="status" style={{ textAlign: "center", fontSize: "14px" }}>
-                  Your password is changed. Sign in with the new one.
+                  {news}
                 </div>
               ) : null}
               <form onSubmit={v.submitSignIn} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
