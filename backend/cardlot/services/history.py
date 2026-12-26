@@ -92,6 +92,7 @@ WORDINGS = {
     "document.delete": Wording(DOCUMENTS, "Deleted the document"),
     "document.restore": Wording(DOCUMENTS, "Restored the document"),
     "xero.import": Wording(BOOKKEEPING, "Imported the Xero history:"),
+    "quickbooks.import": Wording(BOOKKEEPING, "Imported the QuickBooks history:"),
     "card.edit": Wording(INVENTORY, "Changed"),
     "card.one_spelling": Wording(INVENTORY, "Made one spelling of"),
     "card.photo": Wording(INVENTORY, "Added a photo:"),

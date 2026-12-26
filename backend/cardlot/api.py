@@ -87,6 +87,7 @@ from .routes import (
     periods,
     person_data,
     purchase_drafts,
+    quickbooks_history,
     receipts,
     reports,
     roles,
@@ -291,6 +292,7 @@ def create_app(
     app.include_router(purchase_drafts.router)
     app.include_router(setup.router)
     app.include_router(starting_balances.router)
+    app.include_router(quickbooks_history.router)
     app.include_router(statements.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)

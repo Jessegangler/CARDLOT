@@ -17,14 +17,14 @@ from sqlalchemy.orm import Session
 from ..errors import ImportRefused
 from ..imports.whatnot_payout import LedgerType, WeeklyRow, WeeklyType, read_files
 from ..imports.whatnot_payout_check import PayoutRow, WhatnotPayout, check_payouts
-from ..models import Channel, EntrySource, JournalEntry, JournalLine, MatchMethod, Payout, PayoutLine, User
+from ..models import HISTORY_SOURCES, Channel, JournalEntry, JournalLine, MatchMethod, Payout, PayoutLine, User
 from ..money import dollars
 from ..permissions import Permission, require
 from . import whatnot_matching
 from .ebay_payouts import DEPOSIT_LAG, FEE, LABEL, ORDER, REFUND, attach_cards, rebuild_entries
 
-# How far the bank's date of a payout in the Xero history can be from Whatnot's.
-XERO_WINDOW = timedelta(days=7)
+# How far the bank's date of a payout in the history from before CARDLOT can be from Whatnot's.
+HISTORY_WINDOW = timedelta(days=7)
 REVIEW_NO_ACCOUNT = "'{text}' has no account of its own yet: held in 9000 for the approver."
 FEE_NAMES = {
     "commission_fee_cents": "Commission",
@@ -88,12 +88,12 @@ def _refuse_booked(session: Session, payout: WhatnotPayout) -> None:
     if session.scalars(is_booked).first() is not None:
         raise ImportRefused("This payout is already booked.")
     paid_on = payout.payout.completed_at.date()
-    in_xero = (
+    in_history = (
         select(JournalEntry.id)
         .join(JournalLine)
         .where(
-            JournalEntry.source == EntrySource.XERO_HISTORY,
-            JournalEntry.entry_date.between(paid_on, paid_on + XERO_WINDOW),
+            JournalEntry.source.in_(HISTORY_SOURCES),
+            JournalEntry.entry_date.between(paid_on, paid_on + HISTORY_WINDOW),
             JournalLine.debit_cents == payout.amount_cents,
             or_(
                 func.lower(JournalEntry.reference).contains("whatnot"),
@@ -101,8 +101,8 @@ def _refuse_booked(session: Session, payout: WhatnotPayout) -> None:
             ),
         )
     )
-    if session.scalars(in_xero).first() is not None:
-        raise ImportRefused(f"A Whatnot payout of {dollars(payout.amount_cents)} is already in the Xero history.")
+    if session.scalars(in_history).first() is not None:
+        raise ImportRefused(f"A Whatnot payout of {dollars(payout.amount_cents)} is already in the history.")
 
 
 def _lines(row: PayoutRow) -> list[PayoutLine]:

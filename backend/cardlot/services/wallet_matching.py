@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from ..errors import BookkeepingError
 from ..imports.wallet import FEE, GROSS, LineRole
 from ..models import (
+    HISTORY_SOURCES,
     Account,
     Channel,
     EntrySource,
@@ -149,8 +150,8 @@ def require_right_accounts(session: Session, line: FeedLine, account_ids: Iterab
 
 
 def require_transfer_entries(session: Session, line: FeedLine, entries: Sequence[JournalEntry]) -> None:
-    """The Xero history stays as it was booked, so its journals can be matched whatever they are."""
-    booked_here = [entry for entry in entries if entry.source != EntrySource.XERO_HISTORY]
+    """The history from another program stays as it was booked, so its journals can be matched whatever they are."""
+    booked_here = [entry for entry in entries if entry.source not in HISTORY_SOURCES]
     if line.role == LineRole.TRANSFER:
         require_right_accounts(session, line, {booked.account_id for entry in booked_here for booked in entry.lines})
 
