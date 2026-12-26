@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from .. import audit
@@ -112,11 +112,15 @@ def undo(session: Session, user: User | None, pay_run_id: int) -> None:
 
 
 def runs_between(session: Session, first: date, last: date) -> list[PayRun]:
-    """The ones that stand, newest first, drafts too."""
+    """The ones that stand, newest first, drafts too. One with only one of its entries reversed by hand in the books is
+    among them, so that the other can be undone."""
     query = (
         select(PayRun)
         .join(PayRun.entry)
-        .where(JournalEntry.reversed_by_entry_id.is_(None), JournalEntry.entry_date.between(first, last))
+        .where(
+            or_(JournalEntry.reversed_by_entry_id.is_(None), PayRun.taxes_entry.has(reversed_by_entry_id=None)),
+            JournalEntry.entry_date.between(first, last),
+        )
         .options(joinedload(PayRun.entry), joinedload(PayRun.taxes_entry))
         .order_by(JournalEntry.entry_date.desc(), PayRun.id.desc())
     )
@@ -126,6 +130,15 @@ def runs_between(session: Session, first: date, last: date) -> list[PayRun]:
 def waits(run: PayRun) -> bool:
     """A part of it is still a draft."""
     return EntryStatus.DRAFT in {entry.status for entry in (run.entry, run.taxes_entry) if entry}
+
+
+def half_reversed(run: PayRun) -> bool:
+    return any(entry.reversed_by_entry_id for entry in (run.entry, run.taxes_entry) if entry)
+
+
+def counts(run: PayRun) -> bool:
+    """All of it is in the books."""
+    return not waits(run) and not half_reversed(run)
 
 
 def totals_of(runs: list[PayRun]) -> Totals:
