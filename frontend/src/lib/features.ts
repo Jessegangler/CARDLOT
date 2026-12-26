@@ -14,9 +14,10 @@ export type Feature =
   | "grading"
   | "consignment"
   | "low_value"
-  | "mileage";
+  | "mileage"
+  | "workers";
 
-/** Everything is on until the business turns it off. */
+/** Everything is on until the business turns it off. The server also lists what starts off, such as workers. */
 let off: ReadonlySet<string> = new Set();
 
 export function setFeaturesOff(features: readonly string[] | undefined): void {

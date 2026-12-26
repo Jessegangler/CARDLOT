@@ -2112,6 +2112,47 @@ class EbaySkippedListing(Base):
     ebay_item_id: Mapped[str] = mapped_column(String(30), unique=True)
 
 
+class WorkerKind(enum.StrEnum):
+    EMPLOYEE = "employee"
+    CONTRACTOR = "contractor"
+
+
+class Worker(Base):
+    """Someone who works for the business and doesn't own it (#434, services/workers.py). Never a Social Security or
+    tax ID number: only the day on which their W-9 came in."""
+
+    __tablename__ = "workers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[WorkerKind] = mapped_column(Enum(WorkerKind))
+    started_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    ended_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), unique=True, nullable=True)
+    w9_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # What they were paid in one year before it was logged here, so that year's total is right.
+    earlier_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    earlier_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class WorkerPayment(Base):
+    """A payment to a contractor. Its entry has the date and the amount, and a payment whose entry is gone or reversed
+    doesn't count any more."""
+
+    __tablename__ = "worker_payments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    worker_id: Mapped[int] = mapped_column(ForeignKey("workers.id"), index=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), unique=True)
+    what_for: Mapped[str] = mapped_column(String(80), default="")
+    paid_with: Mapped[str] = mapped_column(String(40))  # accounts.PaymentMethod
+    # Paid by card, PayPal or Venmo: that company reports it on a 1099-K, so we don't on a 1099-NEC.
+    reported_by_others: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    worker: Mapped[Worker] = relationship()
+    entry: Mapped[JournalEntry] = relationship()
+
+
 class MileageLeg(Base):
     """One one-way drive in the Mileage log (issue 76), shared by all partners. Once its month is posted for the
     driver (POST /api/bookkeeping/events/mileage with its id), ``entry_id`` is set, and it can't be posted twice or

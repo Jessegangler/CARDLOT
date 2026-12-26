@@ -101,13 +101,15 @@ WHERE = {
     "sticky_notes": "Note",
     "todos": "To-do",
     "waiting_sales": "Sale waiting for payment",
+    "worker_payments": "Payment to a contractor",
+    "workers": "Workers",
 }
 ANYWHERE_ELSE = "Somewhere else in CARDLOT"
 UPLOADED_FILE = "Uploaded file"
 OLD_LOT_NAME = "Old name of a lot"
 OLD_LOTS_KEY = "old-lot-names"
 # These are about people, never about what is on a card.
-ABOUT_PEOPLE = {"contacts", "feed_lines", "match_rules"}
+ABOUT_PEOPLE = {"contacts", "feed_lines", "match_rules", "workers"}
 
 
 @dataclass(frozen=True)

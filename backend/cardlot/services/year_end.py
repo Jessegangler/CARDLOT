@@ -63,6 +63,7 @@ from . import (
     stock_on_date,
     tax_files,
     tax_filing,
+    workers,
 )
 from .kept_files import kept_file
 from .receipts import RECEIPTS_FOLDER
@@ -73,6 +74,7 @@ from .uploads import UPLOADS_FOLDER
 SALES_TAX_FILE = "sales-tax.csv"
 COVER_SHEET = "READ-ME-FIRST.txt"
 PARTNER_SHARES = "partner-shares.csv"
+CONTRACTORS = "contractors.csv"
 # What each file in the package is for, in the order the cover sheet lists them.
 FILE_GUIDE = {
     tax_files.SCHEDULE_C: "The Profit and Loss by the lines of Schedule C.",
@@ -84,6 +86,7 @@ FILE_GUIDE = {
     "cost-of-goods-by-card.csv": "Each card sold: price, cost and profit.",
     "refunds-and-returns.csv": "Refunds, returns and cancelled sales by date, older sales included.",
     "unsold-inventory.csv": "Cards in stock on {last}, at cost.",
+    CONTRACTORS: "What each contractor was paid from Jan 1 to Dec 31, and who may need a 1099-NEC.",
     SALES_TAX_FILE: "Sales tax figures for each state and filing period.",
     PARTNER_SHARES: "Net profit and each partner's share (1065 and K-1s).",
     "platform-sales.csv": "{platforms} income, to check against their 1099-Ks.",
@@ -170,6 +173,9 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
         },
         "mileage-log.csv": mileage_file.log_table(session, year),
     }
+    contractors = workers.contractor_list(session, _calendar_year_in(first, last))
+    if contractors is not None:
+        tables[CONTRACTORS] = contractors
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as package:
         cover = _cover_sheet(
@@ -188,6 +194,11 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
         for stored_path, name in _receipts_of_year(session, files_dir, first, last):
             package.write(stored_path, f"{RECEIPTS_FOLDER}/{name}")
     return buffer.getvalue()
+
+
+def _calendar_year_in(first: date, last: date) -> int:
+    """The one whose December 31 is in this business year, because its 1099s are due next."""
+    return first.year if date(first.year, 12, 31) <= last else last.year
 
 
 def _general_ledger(session: Session, first: date, last: date) -> Table:

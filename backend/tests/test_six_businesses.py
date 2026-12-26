@@ -146,7 +146,6 @@ def test_the_accountant_sees_the_drive_and_the_refund(done):
     assert (sum(cents(row[7]) for row in changes), sum(cents(row[9]) for row in changes)) == (5500, 3000)
 
 
-@pytest.mark.xfail(strict=True, reason="#434: no list of contractors and what each was paid in the year")
 def test_the_contractor_of_the_shop_is_on_the_list_for_a_1099(done):
     """$1,800.00 before November and $450.00 in it is over the $2,000 of 2026."""
     tables = done("oregon_shop")[0].tables

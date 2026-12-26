@@ -14,12 +14,14 @@ export const operationsMethods = {
       opsMiles: o.tab === "miles",
       opsHistory: o.tab === "history",
       opsTrack: o.tab === "track",
+      opsWorkers: o.tab === "workers",
       openSaboWatches: () =>
         this.setState({ screen: "sabo", sabo: Object.assign({}, this.state.sabo, { tab: "watches" }) }),
       opsTab: o.tab,
       opsTabs: [
         ["miles", "Mileage log"],
         ["docs", "Documents"],
+        ["workers", "Workers"],
         ["history", "History"],
         ["track", "What we track"],
       ]

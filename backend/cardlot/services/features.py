@@ -33,6 +33,7 @@ from ..permissions import Permission, require
 from . import business_choices, consignments, low_value_cards, waiting_sales
 
 FEATURES_OFF = "features_off"
+FEATURES_ON = "features_on"  # of the ones that start off
 
 
 def _counted(number: int, one: str, more: str) -> list[str]:
@@ -115,7 +116,10 @@ FEATURES: dict[str, tuple[str, Callable[[Session], list[str]]]] = {
     "youtube": ("YouTube", _nothing),
     "mileage": ("Mileage", _nothing),
     "todos": ("To-dos and sticky notes", _todos),
+    "workers": ("Workers and contractors", _nothing),
 }
+# Most businesses have none, so nobody sees these until the owner turns them on.
+OFF_AT_FIRST = ("workers",)
 
 
 @dataclass(frozen=True)
@@ -127,7 +131,12 @@ class Feature:
 
 
 def turned_off(session: Session) -> list[str]:
-    row = session.get(BusinessChoice, FEATURES_OFF)
+    turned_on = _saved(session, FEATURES_ON)
+    return [*_saved(session, FEATURES_OFF), *(key for key in OFF_AT_FIRST if key not in turned_on)]
+
+
+def _saved(session: Session, choice: str) -> list[str]:
+    row = session.get(BusinessChoice, choice)
     return row.value if row else []
 
 
@@ -140,6 +149,7 @@ def switch(session: Session, user: User | None, key: str, on: bool) -> None:
     require(user, "change what the business uses", Permission.BUSINESS)
     if key not in FEATURES:
         raise BookkeepingError("CARDLOT has no such part to turn on or off.")
-    off = [each for each in turned_off(session) if each != key] + ([] if on else [key])
+    choice, listed = (FEATURES_ON, on) if key in OFF_AT_FIRST else (FEATURES_OFF, not on)
+    keys = [each for each in _saved(session, choice) if each != key] + ([key] if listed else [])
     said = f"list of what we use: {FEATURES[key][0]} is {'on' if on else 'off'}"
-    business_choices.save(session, user, FEATURES_OFF, off, said)
+    business_choices.save(session, user, choice, keys, said)
