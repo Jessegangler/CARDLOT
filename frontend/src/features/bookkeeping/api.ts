@@ -582,6 +582,56 @@ export interface FetchedPayouts {
   problems: string[];
 }
 
+interface StatementLines {
+  count: number;
+  money_in_cents: number;
+  money_out_cents: number;
+  /** The first ones. */
+  lines: { row: number; line_date: string; description: string; amount_cents: number }[];
+}
+
+/** How CARDLOT reads a statement: backend/cardlot/routes/statements.py. */
+export interface StatementPreview {
+  /** PayPal, Venmo or the business bank's own file: it goes to `upload`, and nothing else here counts. */
+  has_own_importer: boolean;
+  /** What a column can be, and the words for it. */
+  choices: Record<string, string>;
+  columns: { index: number; heading: string; column: string | null; samples: string[] }[];
+  /** What no column was found for, in words. */
+  missing: string[];
+  asks_day_first: boolean;
+  asks_plus_is_out: boolean;
+  day_first: boolean | null;
+  plus_is_out: boolean | null;
+  /** Nothing is left to ask. */
+  is_clear: boolean;
+  new: StatementLines | null;
+  /** The same day and amount is in already, in other words. */
+  maybe_in: StatementLines | null;
+  already_in: number;
+  left_out: { row: number; reason: string; text: string }[];
+  left_out_count: number;
+  warnings: string[];
+  seen: string;
+}
+
+/** What a person said about a statement. Left out: CARDLOT works it out, or asks. */
+export interface StatementAnswers {
+  columns: Record<number, string | null>;
+  dayFirst?: boolean;
+  plusIsOut?: boolean;
+}
+
+function statementForm(file: File, accountId: number, answers: StatementAnswers): FormData {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("account_id", String(accountId));
+  form.append("columns", JSON.stringify(answers.columns));
+  if (answers.dayFirst !== undefined) form.append("day_first", String(answers.dayFirst));
+  if (answers.plusIsOut !== undefined) form.append("plus_is_out", String(answers.plusIsOut));
+  return form;
+}
+
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
   dashboard: () => getJson<DashboardFigures>(`${BOOKS}/dashboard`),
@@ -661,6 +711,22 @@ export const booksApi = {
       if (expected.accountName) form.append("account_name", expected.accountName);
     }
     return postForm<UploadResult[]>(`${BOOKS}/uploads`, form);
+  },
+
+  /** How a statement of any bank, credit card or app is read (#432). Saves nothing. */
+  previewStatement: (file: File, accountId: number, answers: StatementAnswers) =>
+    postForm<StatementPreview>(`${BOOKS}/statements/preview`, statementForm(file, accountId, answers)),
+  /** `seen` is of the preview, so what is saved is what was looked at. */
+  importStatement: (
+    file: File,
+    accountId: number,
+    answers: StatementAnswers,
+    agreed: { seen: string; bringInDoubts: boolean },
+  ) => {
+    const form = statementForm(file, accountId, answers);
+    form.append("seen", agreed.seen);
+    form.append("bring_in_doubts", String(agreed.bringInDoubts));
+    return postForm<{ added: number; already_in: number }>(`${BOOKS}/statements`, form);
   },
 
   startingBalances: () => getJson<StartingBalances>(`${BOOKS}/starting-balances`),
