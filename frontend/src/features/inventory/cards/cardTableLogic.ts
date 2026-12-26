@@ -25,6 +25,7 @@ export const STATUS_LABELS: Record<CardStatus, string> = {
   sold: "Sold",
   lost: "Lost / gone",
   given_away: "Given away",
+  opened: "Opened",
 };
 
 /**
@@ -56,7 +57,7 @@ export const VIEWS: { key: string; label: string; statuses: CardStatus[] }[] = [
   { key: "at_grader", label: "At grader", statuses: ["at_grader"] },
   { key: "with_seller", label: "With a seller", statuses: ["with_seller"] },
   { key: "sold", label: "Sold", statuses: ["sold"] },
-  { key: "lost", label: "Lost / gone", statuses: ["lost", "given_away"] },
+  { key: "lost", label: "Lost / gone", statuses: ["lost", "given_away", "opened"] },
   { key: "all", label: "All", statuses: [] },
 ];
 
@@ -68,9 +69,9 @@ export const viewsToPick = (open: string) =>
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Sold, lost or given away: no longer ours. */
+/** Sold, lost, given away or opened: not in stock any more. */
 export function isGone(card: { status: CardStatus }): boolean {
-  return card.status === "sold" || card.status === "lost" || card.status === "given_away";
+  return ["sold", "lost", "given_away", "opened"].includes(card.status);
 }
 
 /** Days since the card was bought, for cards still on hand. Sold or lost cards, or no purchase date: null. */

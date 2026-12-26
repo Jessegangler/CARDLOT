@@ -433,6 +433,7 @@
   font-weight: 700;
 }
 .card-status-given_away,
+.card-status-opened,
 .card-status-lost {
   color: var(--danger);
 }

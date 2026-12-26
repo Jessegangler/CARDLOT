@@ -245,6 +245,7 @@ _ROUTES: dict[Permission, str] = {
         G /inventory/contents
         G /inventory/cards/{card_id}
         G /inventory/cards/by-serial/{serial}
+        G /inventory/cards/{card_id}/openings
         G /inventory/imports
         G /inventory/low-value
         G /inventory/low-value/count
@@ -292,6 +293,8 @@ _ROUTES: dict[Permission, str] = {
         U /consignments/{consignment_id}
         P /consignments/{consignment_id}/back
         U /inventory/cards/{card_id}
+        P /inventory/cards/{card_id}/open
+        D /inventory/openings/{opening_id}
         P /inventory/low-value/back
         P /inventory/low-value/binders
         P /inventory/low-value/cards

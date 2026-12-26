@@ -11,6 +11,7 @@ STATUS_WORDS = (
     (CardStatus.HOLD, r"unsold|unlisted|not (?:yet )?(?:sold|listed|for sale)|to (?:be )?list|need(?:s)? list\w*"),
     (CardStatus.GIVEN_AWAY, r"given? away|giveaway|gift\w*|donated"),
     (CardStatus.LOST, r"lost|missing|stolen|destroyed"),
+    (CardStatus.OPENED, r"opened|ripped"),
     (CardStatus.SOLD, r"sold|traded|shipped|delivered"),
     (CardStatus.WITH_SELLER, r"consign\w*"),
     (

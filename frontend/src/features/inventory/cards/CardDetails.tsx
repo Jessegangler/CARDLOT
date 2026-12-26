@@ -36,13 +36,16 @@ import {
 } from "./cardEditLogic";
 import { FLAG_FIELDS, NOT_APPLICABLE, TEXT_FACT_FIELDS, notApplicable, type TextFact } from "./cardFacts";
 import { flyBack, growFrom, type Spot } from "./cardMotion";
-import { KIND_WORDS, asksKind, hasFact, hasSport, offeredKinds, sportLabel, type CardKind } from "./kinds";
+import { KIND_WORDS, asksKind, hasFact, hasSport, isSealed, offeredKinds, sportLabel, type CardKind } from "./kinds";
 import { CardMoney } from "./CardMoney";
 import { CardPictures } from "./CardPictures";
 import { TeamBox } from "./TeamBox";
 import { loadTeams, wrongSport } from "./teams";
 import { EbayListing } from "./EbayListing";
 import { SeeOnEbay } from "./SeeOnEbay";
+import { OpenSealedModal } from "./OpenSealedModal";
+import { Openings } from "./Openings";
+import { canOpen } from "./openingLogic";
 import { dayLabel } from "../../performance/dateRange";
 import { SoldOnEbay } from "./SoldOnEbay";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
@@ -75,6 +78,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
   const [shown, setShown] = useState<CardRecord | null>(null);
   const [draft, setDraft] = useState<CardDraft | null>(null);
   const [flash, setFlash] = useState<{ fields: EditableField[]; run: number }>({ fields: [], run: 0 });
+  const [opening, setOpening] = useState(false);
   const [player, setPlayer] = useState("");
   const teams = useLoad(loadTeams);
   const [pickingSport, setPickingSport] = useState(false);
@@ -187,6 +191,15 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
     </select>
   );
 
+  if (opening) {
+    const done = (box: CardRecord, problem: string) => {
+      showChange(box);
+      setOpening(false);
+      setError(problem || null);
+    };
+    return <OpenSealedModal box={card} onOpened={done} onClose={() => setOpening(false)} />;
+  }
+
   return (
     <Overlay label={`Card ${card.serial}`} ref={overlayRef} onClickBeside={close}>
       <div className={card.photos.length ? "card purchase-card with-photos" : "card purchase-card"} ref={cardRef}>
@@ -235,6 +248,11 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
               </button>
             ) : (
               <>
+                {canOpen(card) && can("edit_cards") ? (
+                  <button className="btn2" onClick={() => setOpening(true)}>
+                    Open it
+                  </button>
+                ) : null}
                 {onLeaving && canWriteOff(card) && can("bulk_change") ? (
                   <button className="btn2" onClick={() => onLeaving(card)}>
                     Lost or given away
@@ -327,7 +345,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             <span className="lbl">Total cost (changes only through bookkeeping)</span>
             <span className="card-field-value">
               {formatCents(card.cost_cents)}
-              {card.group_count > 1 ? ` for ${card.group_count} cards` : ""}
+              {card.group_count > 1 ? ` for ${card.group_count}${isSealed(kind) ? "" : " cards"}` : ""}
             </span>
           </div>
           <CardMoney card={card} />
@@ -343,6 +361,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             <>
               <EbayListing card={card} onListed={showChange} />
               <SoldOnEbay card={card} onChanged={showChange} />
+              {isSealed(kind) ? <Openings card={card} onChanged={showChange} /> : null}
             </>
           )}
           {uses("ebay") && card.ebay_search_url && card.ebay_sold_search_url ? (

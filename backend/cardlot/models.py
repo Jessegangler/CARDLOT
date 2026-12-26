@@ -373,7 +373,8 @@ class SellingPlace(Base):
 
 
 class CardStatus(enum.StrEnum):
-    """B1: Hold, Listed, At grader, With a seller (#294), Sold, Lost / gone, Given away. The bundle box is Hold with
+    """B1: Hold, Listed, At grader, With a seller (#294), Sold, Lost / gone, Given away, and Opened for a sealed box
+    or pack whose cards came out (#436). The bundle box is Hold with
     location 'Bundle box'. A card of someone else that we gave back is Lost / gone too."""
 
     HOLD = "hold"
@@ -383,6 +384,7 @@ class CardStatus(enum.StrEnum):
     SOLD = "sold"
     LOST = "lost"
     GIVEN_AWAY = "given_away"
+    OPENED = "opened"
 
 
 class CardKind(enum.StrEnum):
@@ -1146,6 +1148,28 @@ class LowValuePile(Base):
     import_fingerprint: Mapped[str] = mapped_column(String(64), default="", server_default="")
 
     consignment: Mapped[Consignment | None] = relationship(back_populates="piles")
+
+
+class SealedOpening(Base):
+    """One sealed box or pack that was opened (#436, services/opening.py). Its cost went to the cards that came out,
+    which are in ``SealedOpeningCard``. Putting it back together deletes the rows."""
+
+    __tablename__ = "sealed_openings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"), index=True)
+    opened_on: Mapped[date] = mapped_column(Date)
+    cost_cents: Mapped[int] = mapped_column(Integer)
+
+
+class SealedOpeningCard(Base):
+    """A card (or a group of them) that came out. Its ``import_fingerprint`` is what it was then."""
+
+    __tablename__ = "sealed_opening_cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    opening_id: Mapped[int] = mapped_column(ForeignKey("sealed_openings.id", ondelete="CASCADE"), index=True)
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), unique=True)
 
 
 class LowValueMove(Base):

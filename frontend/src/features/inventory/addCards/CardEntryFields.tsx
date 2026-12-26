@@ -17,6 +17,7 @@ import {
   type TextFactField,
 } from "../cards/cardFacts";
 import {
+  isSealed,
   KIND_WORDS,
   asksKind,
   hasFact,
@@ -124,7 +125,7 @@ export function CardBasics({ entry, name, change, askCount, priceLabel }: Basics
         />
       </Box>
       {askCount ? (
-        <Box label="How many cards">
+        <Box label={isSealed(entry.kind) ? "How many" : "How many cards"}>
           <input
             className="in"
             inputMode="numeric"
