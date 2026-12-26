@@ -213,6 +213,15 @@ def test_a_tax_estimate_only_with_their_own_rate_and_only_for_them(session, book
         assert (shown.owners[0].tax_cents, "corporation" in shown.note) == (tax, True)
 
 
+def test_taking_a_login_off_an_owner_doesnt_show_their_rate(session, books, approver, ann):
+    owners_money.set_tax_rate(session, get_user(session, "test-partner"), ann.id, 2450)
+    owners.edit_owner(session, approver, ann.id, "Ann", ann.user_id)
+    assert ann.tax_rate == 2450
+    owners.edit_owner(session, approver, ann.id, "Ann", None)
+    shown = page(session, approver).owners[0]
+    assert (shown.is_theirs, shown.tax_rate) == (True, None)
+
+
 def test_hours_are_off_to_start_and_only_your_own(session, books, approver, ann):
     partner = get_user(session, "test-partner")
     with pytest.raises(BookkeepingError, match="turned off"):
