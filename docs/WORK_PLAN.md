@@ -45,13 +45,13 @@ The first five, in order. Each is one or more small PRs, and each ends with its 
 After these five: year-end package and profit split (B8 C), the remaining reports and PDF/xlsx export, the
 nightly problems job, Xero history and opening-balance import (B10 D), and the Whatnot import.
 
-**Whatnot payout import (still to build, after the first real Whatnot files).** The after-show results (PR 51)
-mark a sold card Sold, channel Whatnot, before any money arrives; its cost stays in 1290 until the payout books
-the sale and its cost of goods. So the import must accept cards already Sold on Whatnot (match them by show and
-card, from `whatnot_show_cards`), not refuse them as "already sold". Until a show's payout is booked, the
-"unsold cost vs 1290" checks (month-end `inventory_matches`, the go-live inventory check, the year-end unsold
-inventory) show a gap equal to those cards' cost; that gap is expected, and the payout clears it.
-Cards sold for someone else must be split with `consigned_sales.share_price` there, as eBay payouts are.
+**Whatnot payout import (#139): done, not tried with a real file yet.** Drop the Ledger and the weekly reports
+together in Reconcile. The after-show results mark a sold card Sold on Whatnot before any money arrives; its cost
+stays in 1290 until the payout books the sale and its cost of goods. The import finds such a card by the show, the
+price and the title, and asks when that isn't certain. Until a show's payout is booked, the "unsold cost vs 1290"
+checks (month-end `inventory_matches`, the go-live inventory check, the year-end unsold inventory) show a gap equal
+to those cards' cost; that gap is expected, and the payout clears it. Tips and other lines without an account wait in
+9000. Jesse checks the first real payout himself: the layouts come from Whatnot's help pages.
 
 ## 2. Frontend (history)
 
