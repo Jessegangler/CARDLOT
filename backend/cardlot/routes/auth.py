@@ -12,6 +12,7 @@ from ..deps import (
     CurrentUser,
     DbSession,
     SessionToken,
+    account_of,
     device_of,
     forget_session,
     from_this_pc,
@@ -70,13 +71,16 @@ class UserOut(BaseModel):
 
 
 class SignedInOut(UserOut):
-    """``permissions``: what they may do, so the screens leave out the rest (#437). The server asks again each time."""
+    """``permissions``: what they may do, so the screens leave out the rest (#437). The server asks again each time.
+    ``account``: see deps.account_of."""
 
     permissions: list[Permission]
+    account: str
 
     @classmethod
-    def of(cls, user: User) -> SignedInOut:
-        return cls(**UserOut.of(user).model_dump(), permissions=sorted(permissions_of(user)))
+    def for_browser(cls, request: Request, user: User) -> SignedInOut:
+        account = account_of(request, user)
+        return cls(**UserOut.of(user).model_dump(), permissions=sorted(permissions_of(user)), account=account)
 
 
 class MeOut(SignedInOut):
@@ -130,7 +134,9 @@ def sign_in(
         _tell(request, afterwards, user.email, user, f"A sign-in from a new device ({signed_in_from.browser})")
     keep_signed_in(request, response, token)
     keep_device(request, response, device)
-    return SignInResponse(user=SignedInOut.of(user), second_step_missing=second_step_missing(request, session, user))
+    return SignInResponse(
+        user=SignedInOut.for_browser(request, user), second_step_missing=second_step_missing(request, session, user)
+    )
 
 
 @router.post("/auto-sign-in")
@@ -142,7 +148,7 @@ def auto_sign_in(request: Request, response: Response, session: DbSession) -> Si
     token, user = auth.auto_sign_in(session, _signed_in_from(request))
     session.commit()
     keep_signed_in(request, response, token)
-    return SignInResponse(user=SignedInOut.of(user))
+    return SignInResponse(user=SignedInOut.for_browser(request, user))
 
 
 @router.post("/sign-out")
@@ -350,7 +356,7 @@ def sign_out_others(user: CurrentUser, session: DbSession, token: SessionToken) 
 @router.get("/me")
 def me(request: Request, user: CurrentUser, session: DbSession) -> MeOut:
     return MeOut(
-        **SignedInOut.of(user).model_dump(),
+        **SignedInOut.for_browser(request, user).model_dump(),
         sign_in_on=bool(request.app.state.sign_in_required),
         second_step_missing=second_step_missing(request, session, user),
     )

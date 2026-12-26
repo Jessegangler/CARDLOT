@@ -41,3 +41,19 @@ it("sets a new password from the link, then shows the sign-in form", async () =>
   expect(screen.getByLabelText("Username")).toBeInTheDocument();
   expect(window.location.hash).toBe("");
 });
+
+it("makes a login from an invitation, then shows the sign-in form", async () => {
+  window.location.hash = "#/invitation/test-token";
+  const page = { name: "TEST Sam", email: "sam@example.com", business: "TEST Cards", role: "partner" };
+  fetched.mockImplementation(async (path: string) =>
+    Response.json(path === "/api/auth/invitation" ? page : { username: "test-sam" }),
+  );
+  render(<LoginView v={{}} />);
+  expect(await screen.findByText(/Welcome, TEST Sam/)).toHaveTextContent("TEST Cards");
+  type(/Pick a username/, "Test-Sam");
+  type(/Pick a password/, "a-new-password-456");
+  type(/same password again/, "a-new-password-456");
+  fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Sign in as test-sam");
+  expect(window.location.hash).toBe("");
+});

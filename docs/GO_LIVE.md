@@ -35,6 +35,9 @@ python -m cardlot.manage add-user jaren partner --name Jaren
 python -m cardlot.manage add-user accountant accountant     # read-only, for the year-end review
 ```
 
+Only the first login needs a command. The approver can invite everyone else under **Settings › Users and roles**, and
+switch a login off or hand CARDLOT over there too.
+
 Each command asks for that person's password: 15 characters or more, such as a few words in a row, and not one from a
 known break-in. Passwords made before this rule keep working. After 5 wrong tries the next one has to wait, a minute at
 first and 15 at most.
