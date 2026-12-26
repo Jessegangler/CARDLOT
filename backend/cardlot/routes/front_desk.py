@@ -3,7 +3,7 @@ request from outside through to these: they aren't under /api, and only the desk
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
@@ -17,7 +17,15 @@ from ..ebay_limits import Others
 from ..ebay_notices import Notice
 from ..errors import PermissionDenied
 from ..front_desk.headers import FROM_DESK
-from ..services import business, closed_ebay_accounts, desk_people, invitations, new_business, second_step
+from ..services import (
+    account_closing,
+    business,
+    closed_ebay_accounts,
+    desk_people,
+    invitations,
+    new_business,
+    second_step,
+)
 from .auth import InvitationIn, InvitationPageOut, SignedInOut, read_invitation
 
 
@@ -52,6 +60,17 @@ class EnteredOut(BaseModel):
     user: SignedInOut
     name: str
     needs_second_step: bool
+
+
+class OwnerIn(BaseModel):
+    desk_key: str
+
+
+class ClosingOut(BaseModel):
+    """``owners``: the email addresses that hear of it."""
+
+    delete_on: date
+    owners: list[str]
 
 
 class JoinIn(BaseModel):
@@ -172,3 +191,19 @@ def ebay_notices(body: NoticesIn, request: Request) -> dict[str, list[int]]:
     page = closed_ebay_accounts.HandedOver([Notice(**vars(each)) for each in body.notices], body.problem)
     closed_ebay_accounts.look(state.session_factory, state.ebay, page, state.files_dir)
     return {"done": page.done}
+
+
+@router.post("/close-account")
+def close_account(body: OwnerIn, request: Request, session: DbSession) -> ClosingOut:
+    start_transaction(session)
+    delete_on = account_closing.close(session, body.desk_key, request.app.state.plaid)
+    session.commit()
+    return ClosingOut(delete_on=delete_on, owners=account_closing.owners_emails(session))
+
+
+@router.post("/keep-account")
+def keep_account(body: OwnerIn, session: DbSession) -> dict[str, list[str]]:
+    start_transaction(session)
+    account_closing.keep(session, body.desk_key)
+    session.commit()
+    return {"owners": account_closing.owners_emails(session)}

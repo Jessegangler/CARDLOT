@@ -8,6 +8,7 @@ import { loadOwners } from "../features/settings/ownersApi";
 import { loadWorkerNames } from "../features/operations/workers/workersApi";
 import { ApiError, deleteJson, getJson, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
 import { setSignedInId } from "../lib/owners";
+import { openRightVersion } from "../lib/version";
 
 const NOT_SIGNED_IN = 401;
 const NO_BUSINESS_YET = 403;
@@ -96,6 +97,7 @@ async function withBusiness(user: SignedInUser): Promise<SignedInUser> {
     loadOwners().catch(() => null),
     loadWorkerNames().catch(() => null),
   ]);
+  if (openRightVersion()) await new Promise(() => {}); // nothing shows until the page is there again
   return user;
 }
 
