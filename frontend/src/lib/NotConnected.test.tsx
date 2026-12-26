@@ -32,7 +32,7 @@ describe("Not connected yet (#211)", () => {
     const notes = Object.entries(sources)
       .filter(([file]) => !file.includes(".test."))
       .flatMap(([file, code]) => (code.match(/<NotConnected\b[\s\S]*?\/>/g) ?? []).map((note) => ({ file, note })));
-    expect(notes.length).toBeGreaterThan(10);
+    expect(notes.length).toBeGreaterThan(5); // the search works; each note that gets built leaves
     const goesTo = (note: string) => (note.includes('kind="connect"') ? /\bneeds=\{/ : /\bplan=\{\d+\}/);
     expect(notes.filter(({ note }) => !goesTo(note).test(note))).toEqual([]);
   });

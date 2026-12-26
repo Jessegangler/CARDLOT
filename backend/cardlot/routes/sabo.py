@@ -35,6 +35,7 @@ from ..services import (
     sat_too_long,
     shipping,
     still_live,
+    table_prices,
 )
 from ..services.kept_files import AS_IT_SAYS, shown_type
 from .events import CardOut
@@ -69,6 +70,11 @@ class ListingSettingsIn(BaseModel):
 
 class PriceCheckIn(BaseModel):
     card_ids: list[int] = Field(min_length=1, max_length=price_check.MAX_CARDS_PER_CHECK)
+
+
+class BuyCheckIn(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    asked_cents: int = Field(gt=0)
 
 
 class SeenSoldIn(BaseModel):
@@ -204,6 +210,19 @@ def check_prices(body: PriceCheckIn, request: Request, session: DbSession, _user
     for check in results["checks"]:
         check["photos"] = [side for card_id, side in photos if card_id == check["card_id"]]
     return results
+
+
+@router.post("/buy-check")
+def check_buy(body: BuyCheckIn, session: DbSession, _user: CurrentUser) -> table_prices.BuyCheck:
+    """Whether to buy a card at what they ask for it at the table (#153). Saves nothing."""
+    return table_prices.check_buy(session, body.title, body.asked_cents)
+
+
+@router.post("/table-prices")
+def show_table_prices(body: PriceCheckIn, session: DbSession, _user: CurrentUser) -> list[table_prices.TablePrice]:
+    """What to ask for each card at a show, and the lowest to take (#153)."""
+    cards = session.scalars(select(Card).where(Card.id.in_(body.card_ids))).all()
+    return table_prices.table_prices(session, cards)
 
 
 @router.put("/cards/{card_id}/seen-sold")
