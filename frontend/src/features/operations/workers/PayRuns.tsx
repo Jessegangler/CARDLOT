@@ -106,6 +106,7 @@ function Row({ run, mayUndo, busy, undo }: { run: PayRun; mayUndo: boolean; busy
     <tr>
       <td className="memo">
         {run.paid_on} {run.waits ? <span className="chip">Draft for the approver</span> : null}
+        {run.half_reversed ? <span className="chip">Partly reversed in the books: undo the rest</span> : null}
       </td>
       <Amounts of={run} />
       <td className="amount">

@@ -171,7 +171,7 @@ def owner_pay(session: Session, first: date, last: date) -> Table:
 
 def payroll(session: Session, first: date, last: date) -> Table | None:
     """The pay runs of the business year (#434), next to what the books say. None without any."""
-    runs = [run for run in reversed(pay_runs.runs_between(session, first, last)) if not pay_runs.waits(run)]
+    runs = [run for run in reversed(pay_runs.runs_between(session, first, last)) if pay_runs.counts(run)]
     if not runs:
         return None
 
