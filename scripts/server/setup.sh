@@ -8,13 +8,13 @@
 set -euo pipefail
 
 CODE_DIR=/opt/cardlot
-DATA_DIR=/var/lib/cardlot
-KEY_DIR=/var/lib/cardlot-key # cardlot.service makes it, and no backup of CARDLOT's has it
+DATA_DIR=/var/lib/cardlot # each business gets a folder of its own in it (cardlot@.service)
+DESK_DIR=/var/lib/cardlot-desk
 SETTINGS_FILE=/etc/cardlot/settings.env
 SERVER_FILES="$CODE_DIR/scripts/server"
 SWAP_FILE=/swapfile
 SWAP_SIZE=2G # building the screens needs more memory than the smallest server has
-HEALTH_URL=http://127.0.0.1:8000/api/health
+HEALTH_URL=http://127.0.0.1:8000/health # says ok once every business is open
 START_WAIT_SECONDS=60
 
 stop() {
@@ -44,7 +44,7 @@ add_swap() {
 install_programs() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
-  apt-get install -qy curl git gnupg nodejs npm python3-venv
+  apt-get install -qy curl git gnupg nodejs npm polkitd python3-venv
   # Caddy's own packages (https://caddyserver.com/docs/install): Ubuntu's is years old, and this one faces the internet.
   curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key |
     gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -54,8 +54,9 @@ install_programs() {
   apt-get install -qy caddy
 }
 
-add_cardlot_user() {
+add_cardlot_users() {
   id cardlot &>/dev/null || useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin cardlot
+  id cardlot-desk &>/dev/null || useradd --system --home-dir "$DESK_DIR" --shell /usr/sbin/nologin cardlot-desk
   # The code belongs to root, so CARDLOT can't change it. Git then wants to hear that reading it is fine.
   grep -qxF "$CODE_DIR" <<<"$(git config --system --get-all safe.directory)" ||
     git config --system --add safe.directory "$CODE_DIR"
@@ -68,12 +69,10 @@ write_settings() {
     umask 077
     cat >"$SETTINGS_FILE" <<SETTINGS
 # CARDLOT's settings on this server. backend/cardlot/config.py says what each one does. The keys for eBay, the bank and
-# the others go here too. After a change: systemctl restart cardlot
+# the others go here too. Every business on this server gets them. After a change: systemctl restart cardlot
 CARDLOT_ONLINE=on
 CARDLOT_SIGN_IN=on
 CARDLOT_ADDRESS=https://$1
-CARDLOT_DATA_DIR=$DATA_DIR
-CARDLOT_KEY_DIR=$KEY_DIR
 SETTINGS
   )
 }
@@ -90,8 +89,9 @@ build_cardlot() {
 }
 
 start_cardlot() {
-  install -m 644 "$SERVER_FILES/cardlot.service" /etc/systemd/system/cardlot.service
-  install -m 755 "$SERVER_FILES/cardlot-manage" "$SERVER_FILES/cardlot-update" /usr/local/bin/
+  install -m 644 "$SERVER_FILES"/*.service /etc/systemd/system/
+  install -m 644 "$SERVER_FILES/cardlot-desk.rules" /etc/polkit-1/rules.d/
+  install -m 755 "$SERVER_FILES"/cardlot-{desk,manage,update} /usr/local/bin/
   systemctl daemon-reload
   systemctl enable --quiet cardlot
   systemctl restart cardlot
@@ -111,7 +111,7 @@ umask 022
 timedatectl set-timezone "$2" # CARDLOT takes "today" from the server's clock
 add_swap
 install_programs
-add_cardlot_user
+add_cardlot_users
 write_settings "$1"
 build_cardlot
 start_cardlot
@@ -119,4 +119,4 @@ open_to_the_internet "$1" # last, so nothing is on the internet before it works
 
 echo
 echo "CARDLOT runs at https://$1. The first visit can take a minute, while the certificate is made."
-echo "Make the first login with: cardlot-manage add-user <username> approver --name \"<Name>\""
+echo "Make the first business with: cardlot-desk add \"<Business name>\" <owner's username> --name \"<Owner's Name>\""

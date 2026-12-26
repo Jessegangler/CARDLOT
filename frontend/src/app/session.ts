@@ -19,6 +19,8 @@ export interface SignedInUser {
   business_role?: string | null;
   /** What they may do (lib/whoIsIn.ts). */
   permissions?: string[];
+  /** This person at this business (lib/account.ts). */
+  account?: string;
   /** Their profile picture, for signed-in people only; null shows the first letter. */
   picture_url?: string | null;
 }

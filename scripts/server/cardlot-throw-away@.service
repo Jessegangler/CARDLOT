@@ -1,0 +1,16 @@
+# Deletes business %i after making it stopped halfway (docs/ONLINE.md). The front desk starts this. It refuses once
+# somebody has a password at that business. setup.sh copies this to /etc/systemd/system.
+[Unit]
+Description=Delete the half-made CARDLOT business %i
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/cardlot/backend
+ExecStart=/opt/cardlot/backend/.venv/bin/python -m cardlot.front_desk.throw_away %i
+ReadWritePaths=-/var/lib/cardlot -/var/lib/cardlot-key
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
