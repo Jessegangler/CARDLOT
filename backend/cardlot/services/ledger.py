@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,6 +23,7 @@ from ..models import (
     HISTORY_SOURCES,
     Account,
     Channel,
+    Document,
     EntrySource,
     EntryStatus,
     JournalEntry,
@@ -196,6 +197,8 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> No
         raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}: reverse it instead of deleting it.")
     audit.log(session, user, "entry.delete_draft", "journal_entry", entry.id, entry.reference)
     session.execute(delete(Receipt).where(Receipt.entry_id == entry.id))
+    # SQLite gives a deleted entry's number to the next one, which would then count as what the renewal cost.
+    session.execute(update(Document).where(Document.cost_entry_id == entry.id).values(cost_entry_id=None))
     session.delete(entry)
     try:
         session.flush()

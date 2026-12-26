@@ -186,6 +186,27 @@ def test_paid_from_an_owners_pocket_counts_once(client, approver, partner):
     )
 
 
+def test_a_deleted_draft_never_counts_as_the_payment(client, approver):
+    """In books from before this column SQLite doesn't clear it by itself, as with its foreign keys off."""
+    document = renewed(client, approver)
+    line = {"entry_date": "2026-12-20", "reference": "TEST", "category": "unknown", "amount_cents": 5000}
+    expense = line | {"payment": {"method": "bank"}}
+    log = "/api/bookkeeping/events/expense"
+    entry_id = client.post(log, json=expense, headers=approver).json()["entry"]["id"]
+    client.put(f"/api/documents/{document['id']}/cost", json={"entry_id": entry_id}, headers=approver)
+    assert paper(client, approver, document["id"])["cost_state"] == "booked"
+    with client.app.state.session_factory() as session:
+        connection = session.connection().connection.driver_connection
+        connection.rollback()
+        connection.execute("PRAGMA foreign_keys=OFF")
+        user = session.scalar(select(User).where(User.username == "test-jesse"))
+        ledger.delete_draft(session, user, session.get(JournalEntry, entry_id))
+        session.commit()
+        connection.execute("PRAGMA foreign_keys=ON")
+    assert client.post(log, json=expense, headers=approver).json()["entry"]["id"] == entry_id  # the number again
+    assert paper(client, approver, document["id"])["cost_state"] == "waiting"
+
+
 def test_paid_another_way_can_be_taken_back(client, approver):
     cost = f"/api/documents/{renewed(client, approver)['id']}/cost"
     bank(client, ("12/22/2026", "STATE OF TEST", "-$50.00"))
