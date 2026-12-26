@@ -246,7 +246,7 @@ class Business:
 
     def list_the_workers(self) -> None:
         """Who isn't an owner, with what a contractor was paid earlier in the year."""
-        people = [each for each in self.about.get("people", []) if "kind" in each]
+        people = [each for each in self.about.get("people", []) if each.get("kind") in ("employee", "contractor")]
         if people:
             self.ask("PUT", "/api/business/features/workers", {"on": True})
         for person in people:
