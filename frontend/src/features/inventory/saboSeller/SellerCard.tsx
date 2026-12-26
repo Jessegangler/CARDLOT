@@ -7,6 +7,7 @@ import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { costLabel } from "../cards/cardTableLogic";
 import { ownerNote } from "../consignment/consignmentLogic";
 import type { CardRow } from "../cards/cardsApi";
+import { isSealed } from "../cards/kinds";
 import { SeeOnEbay } from "../cards/SeeOnEbay";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { CardPhotoSlot } from "./CardPhotoSlot";
@@ -24,7 +25,7 @@ import {
   type NewListing,
   type PriceCheck,
 } from "./saboSellerApi";
-import { CONDITIONS, advice, isGraded, listingBlock, textToCopy } from "./saboSellerLogic";
+import { CONDITIONS, advice, conditionsFor, isGraded, listingBlock, textToCopy } from "./saboSellerLogic";
 
 interface SellerCardProps {
   card: CardRow;
@@ -155,12 +156,16 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
   // Asked again when a photo is added, so what is missing stays right.
   const preview = useLoad(() => loadListingPreview(card.id), `${card.id}-${check.photos.join(",")}`);
   const condition = pickedCondition ?? savedCondition(preview.data?.condition);
+  const kind = preview.data?.kind ?? "sports";
+  const conditions = conditionsFor(kind);
   const graded = preview.data ? preview.data.graded : isGraded(card.description);
   const priceCents = parseDollarsToCents(price);
   const block = listingBlock(card, check, status, price);
   const policies = choices?.shipping ?? [];
   const shipping = policies.find((policy) => policy.id === (shippingId || choices?.usual_shipping_id))?.name;
-  const conditionLabel = CONDITIONS.find((each) => each.value === condition)?.label ?? "";
+  const conditionLabel = isSealed(kind)
+    ? "New, sealed"
+    : (conditions.find((each) => each.value === condition)?.label ?? "");
   // Not connected, or eBay just refused or didn't answer: then the way by hand is there at once.
   const byHand =
     card.group_count === 1 && (wantsByHand || Boolean(error) || (status !== null && !status.ready_to_list));
@@ -199,16 +204,16 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
         shipping={shipping ?? "Our usual eBay shipping policy, from eBay set-up."}
         toFill={
           can("edit_cards") ? (
-            <FillDetails cardId={card.id} toFill={preview.data?.to_fill ?? []} onSaved={preview.reload} />
+            <FillDetails cardId={card.id} kind={kind} toFill={preview.data?.to_fill ?? []} onSaved={preview.reload} />
           ) : null
         }
         photos={photoSlots}
       />
-      {graded ? null : (
+      {graded || isSealed(kind) ? null : (
         <label>
           <span className="lbl">Condition</span>
           <select className="in" value={condition} onChange={(e) => setPickedCondition(e.target.value as Condition)}>
-            {CONDITIONS.map((each) => (
+            {conditions.map((each) => (
               <option key={each.value} value={each.value}>
                 {each.label}
               </option>

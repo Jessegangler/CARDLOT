@@ -8,6 +8,8 @@ insert_name,Insert,text,insert; insert name; insert set; subset
 card_number,Card number,text,card number; number on card; card no number; number; card id number
 variation,Parallel,text,parallel; variation; variant; parallel variation; variation parallel; color; colour; refractor; variance
 sport,Sport,words,sport; sports; league
+kind,"Kind, such as sports card or sealed box",words,kind; kind of item
+language,Language,words,language; card language; lang
 team,Team,words,team; team name; club
 print_run,Serial number (like 20/25),print_run,print run; serial number; serial; serial numbered; numbered; numbered to; numbering; serial number run
 numbered_answer,"Serial numbered, yes or no",yes_no,is numbered; is it numbered; numbered yes number; numbered y n; serial numbered yes number; serial numbered y n; numbered; serial numbered

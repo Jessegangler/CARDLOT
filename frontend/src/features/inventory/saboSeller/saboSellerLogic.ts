@@ -3,6 +3,7 @@
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NO_CHOICES, NO_FILTERS } from "../cards/cardTableLogic";
 import type { CardFilters, CardRow, FilterChoices } from "../cards/cardsApi";
+import type { CardKind } from "../cards/kinds";
 import type { CheckResults, Condition, EbayStatus, ListingPreview, PriceCheck, SourceState } from "./saboSellerApi";
 
 /** How many cards Sabo checks at the press of the button. */
@@ -27,6 +28,13 @@ export const CONDITIONS: { value: Condition; label: string }[] = [
   { value: "very_good", label: "Very good" },
   { value: "poor", label: "Poor" },
 ];
+
+/** eBay asks for the condition of a game card in other words. */
+export function conditionsFor(kind: CardKind = "sports"): { value: Condition; label: string }[] {
+  if (kind !== "game") return CONDITIONS;
+  const words = ["Near mint or better", "Lightly played", "Moderately played", "Heavily played"];
+  return CONDITIONS.map(({ value }, index) => ({ value, label: words[index] }));
+}
 
 /** Sabo's advice for one card, in a sentence. Only from our own sales away from eBay (#265). */
 export function advice(check: PriceCheck): string {

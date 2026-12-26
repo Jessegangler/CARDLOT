@@ -1,5 +1,6 @@
 /** Sabo's selling assistant on the server: /api/sabo (backend/cardlot/routes/sabo.py). */
 
+import type { CardKind } from "../cards/kinds";
 import { fetchBlob, getJson, postJson, putForm, putJson } from "../../../lib/apiClient";
 
 /** Whether a price source could be read: `not_connected` is no eBay keys on the server yet. */
@@ -89,6 +90,9 @@ export interface ListingPreview {
   /** Longer than eBay's 80 characters, so cut at a word. */
   title_was_cut: boolean;
   category_id: string;
+  /** The category's name, and the item's kind (#436). Left out: a sports card. */
+  category?: string;
+  kind?: CardKind;
   graded: boolean;
   /** As eBay is told it, such as "BGS" for Beckett; "" when ungraded. */
   grader: string;

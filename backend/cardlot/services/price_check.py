@@ -24,6 +24,7 @@ from .card_details import price_facts
 from .card_match import CardFacts, read_title, same_card, search_words
 from .cards import cost_per_card_cents
 from .completed_sales import CompletedSale, completed_sales
+from .ebay_kinds import category_of
 
 # Jesse's rule: sell when we paid at least this much less than what the card goes for.
 SELL_WHEN_PAID_PERCENT_LESS = 35
@@ -130,8 +131,8 @@ def advise(card: Card, facts: CardFacts, own: OwnSale | None) -> PriceCheck:
         suggested_price_cents=suggested,
         reason=reason,
         title_too_vague=not facts.clear_enough,
-        sold_search_url=search_url(card.description, facts, sold=True),
-        listed_search_url=search_url(card.description, facts, sold=False),
+        sold_search_url=search_url(card.description, facts, sold=True, category_id=category_of(card).id),
+        listed_search_url=search_url(card.description, facts, sold=False, category_id=category_of(card).id),
     )
 
 
@@ -140,10 +141,10 @@ def suggested_price(market_cents: Cents) -> Cents:
     return max(LOWEST_PRICE_CENTS, (market_cents + 1) // 100 * 100 - 1)
 
 
-def search_url(title: str, facts: CardFacts, *, sold: bool) -> str:
+def search_url(title: str, facts: CardFacts, *, sold: bool, category_id: str = SPORTS_CARD_SINGLES_CATEGORY) -> str:
     """eBay's own search for this card, for a person to look at. Uses no eBay data, so it works without eBay."""
     words = search_words(facts) if facts.clear_enough else title
-    query = {"_nkw": words, "_sacat": SPORTS_CARD_SINGLES_CATEGORY}
+    query = {"_nkw": words, "_sacat": category_id}
     if sold:
         query |= {"LH_Sold": "1", "LH_Complete": "1", "_sop": "13"}
     return f"https://www.ebay.com/sch/i.html?{urllib.parse.urlencode(query)}"
@@ -152,7 +153,9 @@ def search_url(title: str, facts: CardFacts, *, sold: bool) -> str:
 def ebay_pages(card: Card) -> tuple[str, str]:
     """eBay's own search for this card: the ones for sale now, and the sold ones."""
     facts = price_facts(card)
-    return search_url(card.description, facts, sold=False), search_url(card.description, facts, sold=True)
+    return search_url(card.description, facts, sold=False, category_id=category_of(card).id), search_url(
+        card.description, facts, sold=True, category_id=category_of(card).id
+    )
 
 
 class OwnSales:
