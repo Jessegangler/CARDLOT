@@ -200,6 +200,8 @@ _ROUTES: dict[Permission, str] = {
         G /business/logo
         G /business/home-links
         G /bookkeeping/expense-kinds
+        G /business/sales-tax
+        G /business/sales-tax/on/{day}
         G /notifications
         P /notifications/read
     """,
@@ -311,6 +313,7 @@ _ROUTES: dict[Permission, str] = {
         P /card-shows
         P /card-shows/plan
         U /card-shows/{show_id}
+        U /card-shows/{show_id}/tax-place
         D /card-shows/{show_id}
         P /card-shows/{show_id}/start
         P /card-shows/{show_id}/sales
@@ -541,6 +544,7 @@ _ROUTES: dict[Permission, str] = {
         U /business/sports
         U /business/home-links
         U /business/price-groups
+        U /business/sales-tax
         G /business/features
         U /business/features/{key}
         U /show-jobs

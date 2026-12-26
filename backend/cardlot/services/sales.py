@@ -8,7 +8,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.orm import Session
 
@@ -17,26 +16,10 @@ from ..models import Channel, Consignment, EntrySource, JournalEntry, Sale, Sale
 from ..money import split_proportional
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import consigned_sales
+from . import consigned_sales, sales_tax
 from .booking import book
 from .cards import card_leaving, check_lowest_price, load_sellable_card, take_one_sold
 from .ledger import LineInput
-
-MICHIGAN = "MI"
-MICHIGAN_SALES_TAX_RATE = Decimal("0.06")
-
-
-def michigan_sales_tax_cents(taxable_cents: int, buyer_state: str) -> int:
-    """B4 C: 6% of the card price for a Michigan buyer; shipping on its own line is never taxed."""
-    if buyer_state.upper() != MICHIGAN:
-        return 0
-    return int((Decimal(taxable_cents) * MICHIGAN_SALES_TAX_RATE).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-
-
-def take_tax_out(total_cents: int) -> tuple[int, int]:
-    """The price and the Michigan sales tax inside what a buyer paid at a show (#233): $10.00 is $9.43 and $0.57."""
-    price = (Decimal(total_cents) / (1 + MICHIGAN_SALES_TAX_RATE)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-    return int(price), total_cents - int(price)
 
 
 @dataclass(frozen=True)
@@ -63,7 +46,7 @@ class ShowSale:
     card_id: int
     price_cents: int
     payment_method: acct.PaymentMethod
-    buyer_state: str = MICHIGAN
+    buyer_state: str = ""  # empty: the business's own state
 
 
 def record_direct_sale(
@@ -91,6 +74,7 @@ def record_direct_sale(
     if not cards and not from_pile:
         raise BookkeepingError("A sale needs at least one card.")
     price_cents = sum(sold.price_cents for sold in [*cards, *from_pile])
+    tax = sales_tax.rule(session, buyer_state, entry_date)
     sale = Sale(
         channel=Channel.DIRECT,
         sale_date=entry_date,
@@ -98,12 +82,13 @@ def record_direct_sale(
         buyer_state=buyer_state.upper(),
         payment_method=payment_method.value,
         shipping_cents=shipping_cents,
-        tax_cents=michigan_sales_tax_cents(price_cents, buyer_state),
+        tax_cents=tax.direct_sale(price_cents, shipping_cents),
+        shipping_taxed=tax.taxes_shipping(shipping_cents),
     )
     lines = _sold_card_lines(session, user, sale, cards) + _pile_lines(session, sale, from_pile)
     lines += [
         LineInput(acct.account_id(session, acct.EBAY_SHIPPING_INCOME), credit_cents=shipping_cents),
-        LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=sale.tax_cents),
+        tax_line(session, sale),
         LineInput(
             acct.payment_account_id(session, payment_method),
             debit_cents=price_cents + shipping_cents + sale.tax_cents,
@@ -113,6 +98,10 @@ def record_direct_sale(
         lines += _fee_lines(session, sale, fee_cents)
     sale.entry_id = _book_sale(session, user, entry_date, reference, Channel.DIRECT, lines, buyer_id, post_now).id
     return sale
+
+
+def tax_line(session: Session, sale: Sale) -> LineInput:
+    return LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=sale.tax_cents, tax_state=sale.buyer_state)
 
 
 def _fee_lines(session: Session, sale: Sale, fee_cents: int) -> list[LineInput]:
@@ -172,24 +161,26 @@ def record_show_sale(
     show_date: date,
     reference: str,
     cards: list[SoldCard],
+    tax_state: str,
     tax_cents: int,
     payment_method: acct.PaymentMethod,
     from_pile: Sequence[SoldFromPile] = (),
     post_now: bool = False,
 ) -> JournalEntry:
-    """One buyer at a show, booked when they pay (#233). The prices are without ``tax_cents``."""
+    """One buyer at a show, booked when they pay (#233). The prices are without ``tax_cents``, which is for
+    ``tax_state``, where the show is."""
     require(user, "record show sales", Permission.SELL)
     _check_payment_method(session, payment_method)
     sale = Sale(
         channel=Channel.IN_PERSON,
         sale_date=show_date,
-        buyer_state=MICHIGAN,
+        buyer_state=tax_state,
         payment_method=payment_method.value,
         tax_cents=tax_cents,
     )
     lines = _sold_card_lines(session, user, sale, cards) + _pile_lines(session, sale, from_pile)
     lines += [
-        LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=tax_cents),
+        tax_line(session, sale),
         LineInput(
             acct.payment_account_id(session, payment_method),
             debit_cents=sum(sold.price_cents for sold in [*cards, *from_pile]) + tax_cents,
@@ -223,17 +214,18 @@ def record_show_sales(
     show_sale_records: list[Sale] = []
     for show_sale in sales:
         _check_payment_method(session, show_sale.payment_method)
+        tax = sales_tax.rule(session, show_sale.buyer_state or sales_tax.home_state(session), show_date)
         sale = Sale(
             channel=Channel.IN_PERSON,
             sale_date=show_date,
-            buyer_state=show_sale.buyer_state.upper(),
+            buyer_state=tax.state,
             payment_method=show_sale.payment_method.value,
-            tax_cents=michigan_sales_tax_cents(show_sale.price_cents, show_sale.buyer_state),
+            tax_cents=tax.on_top(show_sale.price_cents),
         )
         show_sale_records.append(sale)
         lines += _sold_card_lines(session, user, sale, [SoldCard(show_sale.card_id, show_sale.price_cents)])
         lines += [
-            LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=sale.tax_cents),
+            tax_line(session, sale),
             LineInput(
                 acct.payment_account_id(session, show_sale.payment_method),
                 debit_cents=show_sale.price_cents + sale.tax_cents,
