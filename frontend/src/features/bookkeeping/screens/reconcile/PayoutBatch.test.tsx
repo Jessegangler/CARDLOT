@@ -50,7 +50,7 @@ const FILES = [new File(["a"], "a.csv"), new File(["b"], "b.csv")];
 
 function drop(onBooked = vi.fn()) {
   render(<PayoutBatch onBooked={onBooked} onOpenPayout={vi.fn()} />);
-  fireEvent.change(screen.getByLabelText("eBay payout files"), { target: { files: FILES } });
+  fireEvent.change(screen.getByLabelText("Payout files"), { target: { files: FILES } });
   return onBooked;
 }
 
