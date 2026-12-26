@@ -17,6 +17,7 @@ import { SalesTaxCard } from "./SalesTaxCard";
 import { ShowJobs } from "./ShowJobs";
 import { Sports } from "./Sports";
 import { STATES } from "./states";
+import { UsualFees } from "./UsualFees";
 import { WhatWeUse } from "./WhatWeUse";
 
 const ZONES = [
@@ -99,6 +100,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />
       {isApprover ? <Owners say={say} /> : null}
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
+      {isApprover ? <UsualFees say={say} reload={business.reload} /> : null}
       <SalesTaxCard isApprover={isApprover} say={say} />
       {uses("todos") ? <NoteSubjects isApprover={isApprover} /> : null}
       {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}

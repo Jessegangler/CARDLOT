@@ -51,6 +51,8 @@ export interface ShowSale {
   /** What the buyer handed over, the tax included. */
   total_cents: number;
   tax_cents: number;
+  /** What the card reader or app kept (#493), or null. */
+  fee_cents?: number | null;
   lines: ShowSaleLine[];
 }
 

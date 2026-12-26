@@ -163,6 +163,7 @@ class SoldForIn(BaseModel):
     buyer_state: str
     reference: str = Field(max_length=120)
     post_now: bool = False
+    fee_cents: int | None = None
 
 
 class PullOutIn(FromPile):
@@ -386,6 +387,7 @@ def pull_out(body: PullOutIn, session: DbSession, user: CurrentUser) -> PulledOu
             payment_method=body.sale.payment_method,
             buyer_state=body.sale.buyer_state,
             post_now=body.sale.post_now,
+            fee_cents=body.sale.fee_cents,
         )
     session.commit()
     return PulledOut(move=MoveOut.of(move), card_id=move.card.id, serial=move.card.serial)

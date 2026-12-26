@@ -142,6 +142,7 @@ export interface PullOutRequest {
     buyer_state: string;
     reference: string;
     post_now: boolean;
+    fee_cents: number | null;
   } | null;
 }
 

@@ -62,10 +62,13 @@ class SaleIn(BaseModel):
     total_cents: int
     cards: list[CardIn]
     buyer: str = Field(default="", max_length=120)
+    fee_cents: int | None = None
 
     def to_service(self) -> card_shows.NewSale:
         cards = [card_shows.CardToSell(**card.model_dump()) for card in self.cards]
-        return card_shows.NewSale(self.client_id, self.payment_method, self.total_cents, cards, self.buyer)
+        return card_shows.NewSale(
+            self.client_id, self.payment_method, self.total_cents, cards, self.buyer, self.fee_cents
+        )
 
 
 class LoggedSaleIn(BaseModel):
@@ -210,6 +213,7 @@ class SaleOut(BaseModel):
     payment_method: str
     total_cents: int
     tax_cents: int
+    fee_cents: int | None
     lines: list[LineOut]
     changes: list[ChangeOut]
     entry_id: int | None
@@ -237,6 +241,7 @@ class SaleOut(BaseModel):
             payment_method=sale.payment_method,
             total_cents=card_shows.sale_total_cents(sale),
             tax_cents=card_shows.sale_tax_cents(sale),
+            fee_cents=sale.fee_cents,
             lines=lines,
         )
 

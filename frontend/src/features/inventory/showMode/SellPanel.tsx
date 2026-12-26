@@ -3,6 +3,7 @@
 
 import { accountsToBePaidInto, paymentName } from "../../../lib/moneyAccounts";
 import { useEffect, useRef } from "react";
+import { hasUsualFee } from "../../../lib/usualFees";
 import { showTax, type TaxRule } from "../../../lib/salesTax";
 import { cardLinkAtShow } from "../cards/cardLink";
 import { CardPicker } from "../cards/CardPicker";
@@ -11,7 +12,7 @@ import { ownerNote, splitNote } from "../consignment/consignmentLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { PileForm } from "./PileForm";
-import { checkSale, isBelowCost, lineName, saleCard, usedUp, type Draft } from "./saleLogic";
+import { checkSale, feeAtShow, isBelowCost, lineName, saleCard, usedUp, type Draft } from "./saleLogic";
 import { SHOW_PAYMENT_LABELS, type ShowPayment } from "./showModeLogic";
 
 const PAYMENTS: ShowPayment[] = ["show_cash", "venmo", "paypal", "zelle"];
@@ -156,7 +157,7 @@ export function SellPanel(props: SellPanelProps) {
             key={each}
             className={draft.payment === each ? "btn show-mode-big" : "btn2 show-mode-big"}
             aria-pressed={draft.payment === each}
-            onClick={() => setDraft({ payment: each })}
+            onClick={() => setDraft({ payment: each, fee: null })}
           >
             {paymentName(each, SHOW_PAYMENT_LABELS)}
           </button>
@@ -182,6 +183,18 @@ export function SellPanel(props: SellPanelProps) {
                 : `Change ${formatCents(handed - buyerPaysCents)}`}
           </strong>
         </div>
+      ) : null}
+
+      {hasUsualFee(draft.payment) && !hideCosts ? (
+        <label>
+          <span className="lbl">Fee they keep</span>
+          <input
+            className="in"
+            value={feeAtShow(draft, buyerPaysCents).text}
+            onChange={(e) => setDraft({ fee: e.target.value })}
+            inputMode="decimal"
+          />
+        </label>
       ) : null}
 
       <NameBox

@@ -5,6 +5,7 @@ import { setFirstMonth } from "../../lib/businessYear";
 import { setPriceGroups } from "../../lib/priceGroups";
 import { setFeaturesOff } from "../../lib/features";
 import { setCollectsSalesTax } from "../../lib/salesTax";
+import { setUsualFees, type UsualFee } from "../../lib/usualFees";
 import { setPaymentAccounts, type PaymentAccount } from "../../lib/moneyAccounts";
 import { deleteJson, fetchBlob, getJson, putForm, putJson } from "../../lib/apiClient";
 
@@ -46,6 +47,8 @@ export interface Business {
   collects_sales_tax?: boolean;
   /** To pay with or be paid into, beside bank, cash, PayPal and Venmo (#432). */
   payment_accounts?: PaymentAccount[];
+  /** By way to pay: what it usually keeps (#493). */
+  usual_fees?: Record<string, UsualFee>;
 }
 
 /** Shown until the owner has typed a name. */
@@ -59,6 +62,7 @@ function keep(business: Business): Business {
   setSportChoices(business.sports);
   setCollectsSalesTax(business.collects_sales_tax);
   setPaymentAccounts(business.payment_accounts);
+  setUsualFees(business.usual_fees);
   return business;
 }
 
@@ -69,6 +73,10 @@ export const loadBusiness = () => getJson<Business>("/api/business").then(keep);
 export const refreshPaymentAccounts = () => void loadBusiness().catch(() => undefined);
 
 export const saveBusiness = (details: Business) => putJson<Business>("/api/business", details).then(keep);
+
+/** The whole list. A fee of nothing takes it off. */
+export const saveUsualFees = (fees: Record<string, UsualFee>) =>
+  putJson<Business>("/api/business/usual-fees", fees).then(keep);
 
 export const loadLogo = () => fetchBlob("/api/business/logo");
 

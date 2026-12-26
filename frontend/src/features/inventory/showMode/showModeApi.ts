@@ -27,6 +27,8 @@ export interface SaleIn {
   total_cents: number;
   cards: SaleLineIn[];
   buyer: string;
+  /** What the card reader or app keeps, or null. */
+  fee_cents: number | null;
 }
 
 /** A sale an older CARDLOT kept in the browser, with the tax on top of its price. */
