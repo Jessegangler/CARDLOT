@@ -272,6 +272,7 @@ _ROUTES: dict[Permission, str] = {
     Permission.SEE_COST: """
         G /purchase-draft
         P /sabo/price-checks
+        P /sabo/table-prices
         G /card-shows/{show_id}/booking
         G /card-shows/{show_id}/results
         G /card-shows/{show_id}/table-fees
@@ -382,6 +383,7 @@ _ROUTES: dict[Permission, str] = {
         D /inventory/lots/changes/{change_id}
     """,
     Permission.BUY: """
+        P /sabo/buy-check
         U /inventory/low-value/lots
         P /consignments/payments
         U /inventory/low-value/moves/{move_id}
