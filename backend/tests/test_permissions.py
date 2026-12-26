@@ -138,6 +138,8 @@ APPROVER_ONLY = """
     GET /backups/restore
     POST /backups/restore/cards/{row_id}/settle
     DELETE /backups/restore/ebay-hold
+    POST /support
+    DELETE /support
     GET /download-everything
     POST /download-everything
     GET /download-everything/{name}

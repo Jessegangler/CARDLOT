@@ -16,7 +16,7 @@ from sqlalchemy import delete
 from .. import audit, db_steps
 from ..db import init_db, make_engine, make_session_factory, session_scope
 from ..errors import BookkeepingError
-from ..models import AuthToken, Invitation, PasswordLink
+from ..models import AuthToken, Invitation, PasswordLink, SupportVisit
 from . import desk_people
 from .backup_zip import unpack
 from .backups import (
@@ -121,7 +121,8 @@ def _save_as_it_is(database: Path, backups_dir: Path) -> Path:
 
 
 def _sign_everyone_out(db_url: str, backup: Path, desk_keys: list[desk_people.DeskKey]) -> None:
-    """A backup can hold a session, password link or invitation that ended since. It must not let anyone in again."""
+    """A backup can hold a session, password link, invitation or visit of support that ended since. It must not let
+    anyone in again."""
     engine = make_engine(db_url)
     try:
         init_db(engine)  # the backup may be from before the newest columns
@@ -129,6 +130,7 @@ def _sign_everyone_out(db_url: str, backup: Path, desk_keys: list[desk_people.De
             session.execute(delete(AuthToken))
             session.execute(delete(PasswordLink))
             session.execute(delete(Invitation))
+            session.execute(delete(SupportVisit))
             desk_people.keep_keys(session, desk_keys)
             audit.log(session, None, "backup.restore", detail=backup.name)
     finally:

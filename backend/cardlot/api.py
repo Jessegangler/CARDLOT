@@ -90,6 +90,7 @@ from .routes import (
     show_jobs,
     starting_balances,
     statements,
+    support,
     tasks,
     todos,
     updates,
@@ -319,6 +320,7 @@ def create_app(
     app.include_router(xero_comparison.router)
     app.include_router(search.router)
     app.include_router(updates.router)
+    app.include_router(support.router)
     add_error_answers(app)
 
     if business_id:

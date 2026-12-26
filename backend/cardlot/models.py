@@ -121,6 +121,16 @@ class Invitation(Base):
     invited_by: Mapped[User] = relationship()
 
 
+class SupportVisit(Base):
+    """An owner let CARDLOT support look inside (services/support.py). The newest one counts."""
+
+    __tablename__ = "support_visits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    let_in_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class AuthToken(Base):
     """A signed-in session. Only a hash of the token is stored, so a leaked database cannot sign anyone in."""
 

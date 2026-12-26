@@ -190,6 +190,7 @@ _ROUTES: dict[Permission, str] = {
         P /auth/second-step/off
         P /auth/password-again
         G /papers/to-agree
+        G /support
         G /users
         G /users/me/views/{view}
         U /users/me/views/{view}
@@ -591,6 +592,8 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.ACCOUNT: """
         P /papers/agree
+        P /support
+        D /support
         G /papers/agreements
         G /backups/{name}/download
         G /backups/zips/{name}/download

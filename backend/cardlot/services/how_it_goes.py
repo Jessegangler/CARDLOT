@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import Account, AuditLog, BankConnection, Card, User, as_utc
-from . import backups, ebay_health
+from . import backups, ebay_health, support
 
 OWNER, CHART, FIRST_CARD = "the owner signs in", "a chart of accounts", "a first card"
 
@@ -22,6 +22,7 @@ class HowItGoes:
     backed_up_at: datetime | None
     broken_connections: list[str]
     still_to_set_up: list[str]
+    support_until: datetime | None  # the owner let support in
 
 
 def look(session: Session, backups_dir: Path | None) -> HowItGoes:
@@ -32,6 +33,7 @@ def look(session: Session, backups_dir: Path | None) -> HowItGoes:
         backed_up_at=newest.made_at if newest else None,
         broken_connections=_broken(session),
         still_to_set_up=_still_to_set_up(session),
+        support_until=support.until(session),
     )
 
 

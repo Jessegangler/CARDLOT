@@ -36,7 +36,7 @@ from ..troubles import Troubles
 from . import accounts, closing, sign_in
 from .businesses import DESK_DIR, Business, Businesses, DeskProblem
 from .ebay_for_all import EbayForAll
-from .headers import DESK_ONLY, MORE_BUSINESSES, PASSWORD_AT, PERSON, SECOND_STEP, YES
+from .headers import DESK_ONLY, MORE_BUSINESSES, PASSWORD_AT, PERSON, SECOND_STEP, SUPPORT, YES
 from .keep_backed_up import keep_backed_up
 from .server import ThisServer, open_all, socket_of
 from .versions import COOKIE, HEADER, Versions
@@ -102,16 +102,21 @@ class FrontDesk:
             person = auth.user_for_token(session, token)
             picked = accounts.picked(session, token)
             mine = {each.business_number: each.desk_key for each in accounts.memberships(session, person)}
-            open_ones = [each for each in self.businesses.open_ones() if each.number in mine]
-            business = next((each for each in open_ones if picked and each.number == picked.business_number), None)
+            everyone = self.businesses.open_ones()
+            open_ones = [each for each in everyone if each.number in mine]
+            helps = accounts.is_helper(session, person) and second_step.is_on(session, person)
+            may_ask = everyone if helps else open_ones
+            business = next((each for each in may_ask if picked and each.number == picked.business_number), None)
             if business is None:
                 raise NoBusiness
+            # Whether support is let in, is for the business to say, at each request.
+            who = {PERSON: mine[business.number]} if business in open_ones else {SUPPORT: YES}
             row = accounts.session_row(session, token)
             typed_at = row.password_at or row.started_at
-            headers = {PERSON: mine[business.number], PASSWORD_AT: str(as_utc(typed_at).timestamp())}
+            headers = {**who, PASSWORD_AT: str(as_utc(typed_at).timestamp())}
             if second_step.is_on(session, person):
                 headers[SECOND_STEP] = YES
-            if len(open_ones) > 1 or accounts.is_operator(session, person):
+            if len(open_ones) > 1 or helps or accounts.is_operator(session, person):
                 headers[MORE_BUSINESSES] = YES
             return Visit(business, headers)
 

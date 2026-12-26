@@ -37,6 +37,7 @@ import { DoubleSaleAlert } from "../features/sabo/DoubleSaleAlert";
 import { SaboView } from "../features/sabo/SaboView";
 import { SettingsView } from "../features/settings/SettingsView";
 import { UpdateNote } from "../features/update/UpdateNote";
+import { SupportBanner } from "../features/support/SupportBanner";
 import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
 import { TurnedOff } from "./TurnedOff";
@@ -52,6 +53,7 @@ export function AppView({ v }: ViewProps) {
       >
         {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome ? <ClosingBanner /> : null}
+        {v.showChrome ? <SupportBanner key={v.meId} /> : null}
         {v.showChrome ? <AppHeader v={v} /> : null}
         {v.showChrome ? <UpdateNote canUpdate={can("update")} /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
