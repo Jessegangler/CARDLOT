@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { uses, type Feature } from "../../lib/features";
+import { boardIds } from "../../lib/owners";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
-import { PARTNERS } from "../home/todosApi";
 import { isUsed, loadShowJobs, saveShowJobs, type ShowJobInput } from "../sabo/showJobsApi";
 
 const MOST_DAYS = 30;
@@ -64,7 +64,7 @@ export function ShowJobs({ isApprover, say }: { isApprover: boolean; say: (text:
               onChange={(e) => change(index, { owner: e.target.value })}
             >
               <option value="">Pick for each show</option>
-              {[...new Set([...PARTNERS, job.owner])].filter(Boolean).map((name) => (
+              {[...new Set([...boardIds(), job.owner])].filter(Boolean).map((name) => (
                 <option key={name}>{name}</option>
               ))}
             </select>

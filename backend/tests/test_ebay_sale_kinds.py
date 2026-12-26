@@ -4,13 +4,37 @@ worked out by hand."""
 from datetime import date
 
 import pytest
-from conftest import get_user, lines_by_account
+from conftest import get_user, lines_by_account, sign_in
 from sqlalchemy import select
 
+from cardlot.db import session_scope
 from cardlot.errors import BookkeepingError, ImportRefused
-from cardlot.models import CardStatus, Channel, EbayConnection, JournalEntry, Notification, PayoutStatus, SaleItem
-from cardlot.services import cards, double_sales, ebay_account, ebay_orders, ebay_payouts, problems, purchases
+from cardlot.models import (
+    CardStatus,
+    Channel,
+    EbayConnection,
+    JournalEntry,
+    Notification,
+    PayoutStatus,
+    SaleItem,
+    SalePileItem,
+)
+from cardlot.services import (
+    cards,
+    consignments,
+    double_sales,
+    ebay_account,
+    ebay_orders,
+    ebay_payouts,
+    low_value_cards,
+    named_piles,
+    payout_fetch,
+    problems,
+    purchases,
+    sale_changes,
+)
 from cardlot.services.accounts import PaymentMethod
+from cardlot.services.ebay_matching import FromPile
 
 COLUMNS = [
     "Transaction creation date",
@@ -327,3 +351,261 @@ def test_a_lot_with_part_of_a_group_and_a_card_that_comes_back(session, approver
         session, approver, sale_item_id=items[0].id, condition_ok=True, entry_date=date(2026, 12, 20)
     )
     assert (single.status, single.cost_cents, group.group_count) == (CardStatus.HOLD, 500, 7)
+
+
+# Pick your card: one listing with many choices
+
+
+def test_a_listing_with_choices_sells_only_the_card_that_was_chosen(session, approver, ebay, lot):
+    """eBay gives each choice its own Custom Label. All of them have the listing's item number."""
+    first, second, third = lot
+    chosen = [{"sku": card.serial, "legacyItemId": "110000000001", "quantity": 1} for card in (first, third)]
+    check(session, ebay, order(*chosen))
+    assert [card.ebay_order_id for card in lot] == [ORDER_ID, "", ORDER_ID]
+    rows = [
+        sale_row(first.serial, item="60.00", shipping="5.00", fee="-8.00", net="57.00", **{"Item ID": "110000000001"}),
+        sale_row(third.serial, item="150.00", shipping="0.00", fee="-19.00", net="131.00"),
+    ]
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_file(*rows))
+    check(session, ebay, order(*chosen))
+    assert payout.status == PayoutStatus.POSTED and second.status == CardStatus.HOLD
+    items = session.scalars(select(SaleItem).order_by(SaleItem.id)).all()
+    assert [(item.card_id, item.net_after_fees_cents - item.cost_cents) for item in items] == [
+        (first.id, 5700 - 1000),
+        (third.id, 13100 - 3000),
+    ]
+    assert len(titles(session)) == 1
+
+
+# Low-value cards, counted out of their pile
+
+
+@pytest.fixture
+def box(session, approver):
+    """A Dollar box with 200 cards that cost $20.00."""
+    pile = named_piles.save_pile(session, approver, "Dollar box", 100)
+    low_value_cards.add_cards(
+        session, approver, move_date=date(2026, 11, 1), cards=200, cost_cents=2000, pile_id=pile.id
+    )
+    return pile
+
+
+def left_in(session, pile):
+    left = low_value_cards.pool(session, pile_id=pile.id)
+    return left.cards, left.cost_cents
+
+
+BULK = {"item": "30.00", "shipping": "5.00", "fee": "-5.00", "net": "30.00"}
+BULK_BOOKED = [
+    {"4000": -3000, "4110": -500, "6041": 500, "JLJCARDLOT LLC": 3000},
+    {"5000": 1000, "1290": -1000},
+]
+
+
+def test_a_bulk_lot_is_counted_out_of_its_pile_once(session, approver, ebay, box):
+    sold = order({"sku": "Dollar box x100", "quantity": 1})
+    check(session, ebay, sold)
+    file = payout_file(sale_row("Dollar box x100", **BULK))
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, file)
+    check(session, ebay, sold)
+    with pytest.raises(ImportRefused, match="already booked"):
+        ebay_payouts.import_ebay_file(session, approver, file)
+    assert payout.status == PayoutStatus.POSTED and booked(session, payout) == BULK_BOOKED
+    assert left_in(session, box) == (100, 1000)
+    item = session.scalars(select(SalePileItem)).one()
+    assert (item.count, item.cost_cents, item.net_after_fees_cents) == (100, 1000, 3000)
+
+
+def test_a_pile_without_a_number_asks_and_a_draft_made_again_takes_the_cards_once(session, approver, box):
+    rows = [sale_row("Dollar box", **BULK), sale_row("Dollar box x50", item="5.00", shipping="0", fee="0", net="5.00")]
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_file(*rows))
+    line = payout.lines[0]
+    assert payout.status == PayoutStatus.DRAFT and "doesn't say how many" in line.review_reason
+    assert left_in(session, box) == (150, 1500)
+    with pytest.raises(BookkeepingError, match="has 150 left"):
+        ebay_payouts.match_line_to_pile(session, approver, payout, line.id, FromPile(box.id, 151))
+    ebay_payouts.match_line_to_pile(session, approver, payout, line.id, FromPile(box.id, 100))
+    assert payout.status == PayoutStatus.POSTED and left_in(session, box) == (50, 500)
+
+
+def test_two_lines_of_one_file_never_take_more_than_the_pile_has(session, approver, box):
+    rows = [sale_row("Dollar box x150", **BULK), sale_row("Dollar box x60", **BULK)]
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_file(*rows))
+    assert payout.lines[0].pile_item_id and "has 50 left" in payout.lines[1].review_reason
+    assert left_in(session, box) == (50, 500)
+
+
+def test_a_pile_name_on_a_logged_card_is_only_where_it_is_kept(session, approver, box):
+    card = stock(session, approver, 500)
+    card.ebay_item_id = "110000000002"
+    row = sale_row("Dollar box", **BULK, **{"Item ID": "110000000002"})
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_file(row))
+    assert payout.lines[0].card_id == card.id and left_in(session, box) == (200, 2000)
+
+
+def test_pile_cards_that_come_back_bring_their_cost(session, approver, box):
+    ebay_payouts.import_ebay_file(session, approver, payout_file(sale_row("Dollar box x100", **BULK)))
+    refund = {"Type": "Refund", "Item subtotal": "-7.50", "Net amount": "-7.50"}
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_file(refund, ref="TEST-PAYOUT-2"))
+    assert booked(session, payout) == [{"4000": 750, "JLJCARDLOT LLC": -750}]
+    item = session.scalars(select(SalePileItem)).one()
+    day = date(2026, 12, 20)
+    with pytest.raises(BookkeepingError, match="Between 1 and 100"):
+        problems.pile_cards_returned(session, approver, pile_item_id=item.id, cards_back=101, entry_date=day)
+    entry = problems.pile_cards_returned(session, approver, pile_item_id=item.id, cards_back=25, entry_date=day)
+    assert lines_by_account(entry) == {"1290": 250, "5000": -250}
+    assert left_in(session, box) == (125, 1250) and (item.returned, item.refunded_cents) == (25, 750)
+    (change,) = sale_changes.sale_changes(session)
+    assert (change.day, change.refunded_cents, change.cards_back, change.cost_back_cents) == (day, 750, 25, 250)
+
+
+def test_someone_elses_pile_owes_its_owner_until_the_cards_come_back(session, approver):
+    terms = consignments.Terms(due_date=None, fee_basis_points=2000, fee_per_card_cents=None)
+    deal = consignments.take_in(
+        session,
+        approver,
+        owner="TEST Owner",
+        reach="",
+        start_date=date(2026, 11, 1),
+        terms=terms,
+        cards=[],
+        piles=[consignments.NewPile("Their box", 100)],
+    )
+    pile = deal.piles[0]
+    ebay_payouts.import_ebay_file(session, approver, payout_file(sale_row("Their box x100", **BULK)))
+    item = session.scalars(select(SalePileItem)).one()
+    assert (item.owner_cents, item.cost_cents, left_in(session, pile)) == (2400, 0, (0, 0))
+    refund = {"Type": "Refund", "Item subtotal": "-30.00", "Net amount": "-30.00"}
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_file(refund, ref="TEST-PAYOUT-2"))
+    assert booked(session, payout) == [{"9000": 3000, "JLJCARDLOT LLC": -3000}]
+    entry = problems.pile_cards_returned(
+        session, approver, pile_item_id=item.id, cards_back=100, entry_date=date(2026, 12, 20)
+    )
+    assert lines_by_account(entry) == {"2240": 2400, "4010": 600, "9000": -3000}
+    assert item.owner_cents == 0 and left_in(session, pile) == (100, 0)
+
+
+def test_the_screens_pick_a_lot_and_a_pile_and_take_pile_cards_back(client):
+    """The same through the API: what the Payouts and the Returns screens send and read."""
+    headers = sign_in(client, "test-approver")
+    factory = client.app.state.session_factory
+    with session_scope(factory) as session:
+        user = get_user(session, "test-approver")
+        ids = [stock(session, user, cost).id for cost in (300, 100)]
+        low_value_cards.add_cards(session, user, move_date=date(2026, 11, 1), cards=200, cost_cents=2000)
+        rows = [sale_row(), sale_row(**BULK)]
+        (payout,) = ebay_payouts.import_ebay_file(session, user, payout_file(*rows))
+        base = f"/api/bookkeeping/payouts/{payout.id}/lines"
+        lot_line, pile_line = [line.id for line in payout.lines]
+    picked = {"cards": [{"card_id": card_id} for card_id in ids]}
+    assert client.post(f"{base}/{lot_line}/match", json=picked, headers=headers).status_code == 200
+    pile = {"pile": {"pile_id": None, "count": 100}}
+    payout = client.post(f"{base}/{pile_line}/match", json=pile, headers=headers).json()
+    lot, bulk = payout["lines"]
+    assert payout["status"] == "posted"
+    assert (len(lot["serials"]), lot["cards_sold"], lot["profit_cents"]) == (2, 2, 870 - 400)
+    assert (bulk["pile"], bulk["cards_sold"], bulk["profit_cents"]) == ("100 x Low-value cards", 100, 3000 - 1000)
+    (sale,) = client.get("/api/bookkeeping/sale-records", headers=headers).json()
+    back = f"/api/bookkeeping/events/sale-pile-items/{sale['pile_items'][0]['id']}/returned"
+    body = {"entry_date": "2026-12-20", "cards_back": 10, "post_now": True}
+    assert client.post(back, json=body, headers=headers).json()["entry"]["status"] == "posted"
+
+
+# Auctions, accepted offers, several listings in one order, and the fees that come with them
+
+
+@pytest.mark.parametrize("asking_cents", [100, 12000], ids=["auction from $1.00", "offer below $120.00"])
+def test_the_price_really_paid_counts_and_not_the_one_on_the_listing(session, approver, ebay, asking_cents):
+    card = stock(session, approver, 2000)
+    card.listed_price_cents = asking_cents
+    check(session, ebay, order({"sku": card.serial, "quantity": 1, "lineItemCost": {"value": "71.00"}}))
+    row = sale_row(card.serial, item="71.00", shipping="4.00", fee="-10.00", net="65.00")
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_file(row))
+    assert booked(session, payout) == [
+        {"4000": -7100, "4110": -400, "6041": 1000, "JLJCARDLOT LLC": 6500},
+        {"5000": 2000, "1290": -2000},
+    ]
+    item = session.scalars(select(SaleItem)).one()
+    assert (item.price_cents, item.net_after_fees_cents - item.cost_cents) == (7100, 4500)
+
+
+def test_an_auction_nobody_paid_for_gives_the_card_back_when_it_is_cancelled(session, approver, ebay):
+    card = stock(session, approver, 2000)
+    won = {"sku": card.serial, "quantity": 1}
+    check(session, ebay, order(won))
+    with pytest.raises(BookkeepingError, match="waiting for payout"):
+        cards.card_leaving(session, [card], Channel.DIRECT)
+    check(session, ebay, order(won, cancelled=True))
+    check(session, ebay, order(won, cancelled=True))
+    assert (card.status, card.ebay_order_id, card.cost_cents) == (CardStatus.HOLD, "", 2000)
+    check(session, ebay, order(won, order_id="TEST-ORDER-2"))  # the next buyer
+    assert card.ebay_order_id == "TEST-ORDER-2"
+
+
+class OrderOfTwo(FakeEbay):
+    """One order abroad for two listings, $60.00 and $20.00, as eBay answers it. The label cost $8.00."""
+
+    def __init__(self, serials):
+        super().__init__()
+        self.serials = serials
+
+    def order(self, _token, _order_id):
+        lines = [
+            {
+                "lineItemId": serial,
+                "sku": serial,
+                "quantity": 1,
+                "lineItemCost": {"value": price},
+                "deliveryCost": {"shippingCost": {"value": "2.00"}},
+            }
+            for serial, price in zip(self.serials, ("60.00", "20.00"), strict=True)
+        ]
+        return {"orderId": ORDER_ID, "lineItems": lines}
+
+    def payout_transactions(self, _token, _payout_id):
+        fees = [
+            [("FINAL_VALUE_FEE", "8.00"), ("AD_FEE", "3.00"), ("INTERNATIONAL_FEE", "1.00")],
+            [("FINAL_VALUE_FEE", "3.00"), ("SUBTITLE_FEE", "1.00")],
+        ]
+        charged = [
+            {
+                "lineItemId": serial,
+                "marketplaceFees": [{"feeType": kind, "amount": {"value": value}} for kind, value in of_line],
+            }
+            for serial, of_line in zip(self.serials, fees, strict=True)
+        ]
+        shared = {"orderId": ORDER_ID, "transactionDate": "2026-12-10T17:00:00.000Z"}
+        return [
+            {
+                **shared,
+                "transactionType": "SALE",
+                "bookingEntry": "CREDIT",
+                "amount": {"value": "68.00"},
+                "orderLineItems": charged,
+            },
+            {**shared, "transactionType": "SHIPPING_LABEL", "bookingEntry": "DEBIT", "amount": {"value": "8.00"}},
+        ]
+
+
+def test_two_listings_in_one_order_share_the_label_and_every_fee_has_an_account(session, approver):
+    first, second = stock(session, approver, 1000), stock(session, approver, 500)
+    ebay = OrderOfTwo([first.serial, second.serial])
+    sent = {"payoutId": "TEST-PAYOUT-1", "payoutDate": "2026-12-15T17:00:00.000Z", "amount": {"value": "60.00"}}
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_fetch.as_file(ebay, "TEST", sent))
+    assert payout.status == PayoutStatus.POSTED
+    assert booked(session, payout) == [
+        {"4000": -8000, "4110": -400, "6041": 1600, "5300": 800, "JLJCARDLOT LLC": 6000},
+        {"5000": 1500, "1290": -1500},
+    ]
+    items = session.scalars(select(SaleItem).order_by(SaleItem.id)).all()
+    assert len({item.sale_id for item in items}) == 1
+    # $60 + $2 - $12 in fees - $6 of the label, and $20 + $2 - $4 - $2.
+    assert [item.net_after_fees_cents for item in items] == [4400, 1600]
+
+
+@pytest.mark.parametrize("what", ["Promoted Listings - General fee", "Insertion fee", "Reserve price fee"])
+def test_a_fee_on_a_line_of_its_own_is_a_fee_and_not_in_clearing(session, approver, what):
+    row = {"Type": "Other fee", "Net amount": "-2.50", "Description": what}
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_file(row))
+    assert payout.status == PayoutStatus.POSTED
+    assert booked(session, payout) == [{"6041": 250, "JLJCARDLOT LLC": -250}]

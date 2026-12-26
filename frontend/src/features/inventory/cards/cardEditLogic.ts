@@ -4,6 +4,7 @@
  * Pure functions.
  */
 
+import { placesToSell } from "../../../lib/places";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
 import {
   FLAG_FIELDS,
@@ -59,6 +60,8 @@ export interface CardRecord extends CardFacts {
   /** eBay's own search pages for this card, for a person to look at (#265). */
   ebay_search_url?: string;
   ebay_sold_search_url?: string;
+  /** The day the eBay buyer said it hasn't arrived, until that has ended. */
+  not_received_on?: string | null;
   /** Null when the card is not sold, or its sale is not recorded. */
   sale: CardSale | null;
   /** The sides that have a picture. */
@@ -142,8 +145,14 @@ export function sportIcon(sport: string): string {
   if (choices.added.includes(sport)) return OWN_SPORT_ICON;
   return SPORTS.find((each) => each.name === sport)?.icon ?? "❔";
 }
-/** Where a card is meant to sell. "" is not assigned yet. */
-export const ASSIGNED_TO = ["", "eBay", "Whatnot", "Card show inventory"];
+/** Where a card is meant to sell, the business's own places (#493) last. "" is not assigned yet. */
+export const placesToAssign = (): string[] => [
+  "",
+  "eBay",
+  "Whatnot",
+  "Card show inventory",
+  ...placesToSell().map((place) => place.name),
+];
 
 /** A blank listed price means "no price" (null), not $0.00. */
 function listedCents(text: string): number | null {

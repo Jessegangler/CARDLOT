@@ -21,6 +21,7 @@ import {
   type UsualMonth,
 } from "./keptLogic";
 import { Problem, type PageProps } from "./page";
+import { PeriodStepper } from "./PeriodStepper";
 import { loadBesideProfit, type MonthBeside } from "./performanceApi";
 import { money } from "./salesLogic";
 
@@ -54,29 +55,16 @@ export function KeptPage({ openBooks, openPage }: PageProps) {
     setMonth(next > thisMonth ? thisMonth : next);
   };
   const atTheEnd = wholeYear ? thisYear : month === thisMonth;
-  const unit = wholeYear ? "year" : "month";
   return (
     <>
-      <div className="kept-pick">
-        <span className="kept-switch" role="group" aria-label="Show">
-          <button className={wholeYear ? "btn2" : "btn"} aria-pressed={!wholeYear} onClick={() => setWholeYear(false)}>
-            Month
-          </button>
-          <button className={wholeYear ? "btn" : "btn2"} aria-pressed={wholeYear} onClick={() => setWholeYear(true)}>
-            Year
-          </button>
-        </span>
-        <span className="kept-step">
-          <button className="btn2" aria-label={`The ${unit} before`} onClick={() => step(-1)}>
-            ‹
-          </button>
-          <b className="kept-shown">{wholeYear ? yearNumber : `${monthName(month)} ${month.slice(0, 4)}`}</b>
-          <button className="btn2" aria-label={`The ${unit} after`} disabled={atTheEnd} onClick={() => step(1)}>
-            ›
-          </button>
-        </span>
-        {atTheEnd ? <span className="perf-note">so far</span> : null}
-      </div>
+      <PeriodStepper
+        units={["month", "year"]}
+        unit={wholeYear ? "year" : "month"}
+        change={(unit) => setWholeYear(unit === "year")}
+        shown={wholeYear ? String(yearNumber) : `${monthName(month)} ${month.slice(0, 4)}`}
+        atTheEnd={atTheEnd}
+        step={step}
+      />
       <Problem error={loaded.error} />
       {loaded.loading ? <div className="lbl">Loading…</div> : null}
       {loaded.data && !loaded.loading && !loaded.error ? (

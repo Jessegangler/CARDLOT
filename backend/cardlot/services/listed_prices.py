@@ -51,7 +51,7 @@ def listed_prices(session: Session, today: date) -> ListedPrices:
     low, high = (number_of(session, watch) for watch in ("listed_too_low", "listed_too_high"))
     too_low, too_high, unknown = [], [], []
     for card in listed:
-        own = own_sales.newest_match(card, price_facts(card))
+        own = own_sales.newest(price_facts(card), besides=card.id)
         if own is None:
             unknown.append(card)
             continue

@@ -3,13 +3,9 @@
 
 import { accountsToPayWith, paymentName } from "../../../lib/moneyAccounts";
 import { useEffect, useRef } from "react";
-import {
-  formatCents,
-  PARTNER_LABELS,
-  type PartnerName,
-  type PaymentMethod,
-  type PersonalPaymentChoice,
-} from "../purchase/purchaseLogic";
+import { currentOwners, ownerWord } from "../../../lib/owners";
+import { OwnerSelect } from "../purchase/WhichOwner";
+import { formatCents, type PaymentMethod, type PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import { BUY_PAYMENT_LABELS, checkBuy, type BuyCard, type BuyDraft } from "./buyLogic";
 
@@ -145,18 +141,13 @@ export function BuyPanel({ draft, setDraft, suggestedLot, busy, onBook, changing
       </div>
       {draft.payment === "partner_personal" ? (
         <div className="show-mode-row">
-          <select
-            className="in"
-            aria-label="Which partner paid"
-            value={draft.partner}
-            onChange={(e) => setDraft({ partner: e.target.value as PartnerName })}
-          >
-            {Object.entries(PARTNER_LABELS).map(([partner, name]) => (
-              <option key={partner} value={partner}>
-                {name}
-              </option>
-            ))}
-          </select>
+          {currentOwners().length === 1 ? null : (
+            <OwnerSelect
+              label={`Which ${ownerWord()} paid`}
+              value={draft.partner}
+              onChange={(partner) => setDraft({ partner })}
+            />
+          )}
           <select
             className="in"
             aria-label="Pay back, or add to capital?"

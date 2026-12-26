@@ -247,7 +247,7 @@ def test_their_own_receipts_and_drives_only(client, approver):
         url = f"/api/bookkeeping/entries/{entry.json()['entry']['id']}/receipt"
         assert client.post(url, files=photo, headers=seller).status_code == wanted
 
-    driver = client.app.openapi()["components"]["schemas"]["Partner"]["enum"][0]
+    driver = client.get("/api/business/owners", headers=approver).json()[0]["key"]
     leg = {"trip_date": "2026-11-02", "driver": driver, "from_place": "TEST a", "to_place": "TEST b", "miles": "10"}
     for headers, wanted in ((approver, 403), (seller, 200)):
         made = client.post("/api/mileage/legs", json=leg, headers=headers).json()["id"]

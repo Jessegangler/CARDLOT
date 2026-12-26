@@ -3,6 +3,8 @@
 GET  /api/bookkeeping/accounts                 every account with its YTD and whether it can be deleted
 GET  /api/bookkeeping/accounts/options         account types and tax rates for the forms
 GET  /api/bookkeeping/accounts/posting-rule-check   accounts the posting rules need that the chart lacks
+GET  /api/bookkeeping/accounts/uses            what CARDLOT books, and the account of this chart each goes to
+PUT  /api/bookkeeping/accounts/uses            {accounts: {"1290": account id, or null for a new one}}
 POST /api/bookkeeping/accounts/recommended     {posting_rule_accounts_only}  fill from the recommended chart
 POST /api/bookkeeping/accounts                 Add account (or Add bank account: type "Bank", code optional)
 PUT  /api/bookkeeping/accounts/:id             edit one account
@@ -28,7 +30,7 @@ from sqlalchemy.orm import object_session
 from ..deps import CurrentUser, DbSession
 from ..models import Account, AccountKind
 from ..services import accounts as acct
-from ..services import business, chart_admin, chart_files
+from ..services import business, chart_admin, chart_files, chart_matching
 from ..services.chart import KIND_BY_XERO_TYPE, TAX_EXEMPT
 
 router = APIRouter(prefix="/api/bookkeeping/accounts", tags=["chart of accounts"])
@@ -40,6 +42,7 @@ PDF_MEDIA_TYPE = "application/pdf"
 class AccountOut(BaseModel):
     id: int
     code: str | None
+    books_as: str  # our own code for what is booked here, whatever code this chart gives it
     name: str
     kind: str
     xero_type: str
@@ -89,6 +92,21 @@ class PostingRuleCheckOut(BaseModel):
     missing: list[str]
 
 
+class UseOut(BaseModel):
+    """One thing CARDLOT books, and which account of this chart it goes to."""
+
+    code: str
+    name: str
+    kind: str
+    account_id: int | None
+    suggested_account_id: int | None
+    is_fixed: bool
+
+
+class MatchIn(BaseModel):
+    accounts: dict[str, int | None]  # our code -> their account; null makes a new one
+
+
 class ImportOut(BaseModel):
     added: list[str]
     updated: list[str]
@@ -116,6 +134,18 @@ def options(session: DbSession, _user: CurrentUser) -> OptionsOut:
 @router.get("/posting-rule-check")
 def posting_rule_check(session: DbSession, _user: CurrentUser) -> PostingRuleCheckOut:
     return PostingRuleCheckOut(missing=chart_admin.missing_posting_rule_accounts(session))
+
+
+@router.get("/uses")
+def account_uses(session: DbSession, _user: CurrentUser) -> list[UseOut]:
+    return [_use_out(use) for use in chart_matching.uses(session)]
+
+
+@router.put("/uses")
+def match_accounts(body: MatchIn, session: DbSession, user: CurrentUser) -> list[UseOut]:
+    uses = chart_matching.match(session, user, body.accounts)
+    session.commit()
+    return [_use_out(use) for use in uses]
 
 
 @router.post("/recommended")
@@ -203,6 +233,7 @@ def _out(account: Account, ytd: dict[int, int], in_use: set[int]) -> AccountOut:
     return AccountOut(
         id=account.id,
         code=account.code,
+        books_as=account.books_as,
         name=account.name,
         kind=account.kind.value,
         xero_type=account.xero_type,
@@ -224,4 +255,15 @@ def _download(content: str | bytes, media_type: str, file_name: str) -> Response
         content=content,
         media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
+    )
+
+
+def _use_out(use: chart_matching.Use) -> UseOut:
+    return UseOut(
+        code=use.code,
+        name=use.name,
+        kind=use.kind.value,
+        account_id=use.account.id if use.account else None,
+        suggested_account_id=use.suggested.id if use.suggested else None,
+        is_fixed=use.is_fixed,
     )

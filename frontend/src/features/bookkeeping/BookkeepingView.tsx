@@ -3,6 +3,7 @@
 // the app shell only passes who is signed in and which screen to open (other areas can open a screen, e.g. Sabo
 // opens Payouts).
 
+import { OwnerWord } from "../../lib/owners";
 import { loadBusiness, NO_NAME } from "../settings/businessApi";
 import "./bookkeeping.css";
 import type { ViewProps } from "../../app/types";
@@ -58,7 +59,7 @@ export function BookkeepingView({ v }: ViewProps) {
         <TopMenu organisation={organisation} current={tab} go={go} onSignOut={v.signInOn ? v.goLogin : undefined} />
         <span className="xGap"></span>
         <button className="xBack xPartner" onClick={v.openPartnerMoney}>
-          Partner money
+          {OwnerWord()} money
         </button>
         <span className="xWho">
           {v.meName}

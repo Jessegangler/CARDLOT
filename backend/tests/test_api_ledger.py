@@ -296,7 +296,7 @@ def test_reports_and_close_over_http(client):
             )
         )
     assert client.post("/api/bookkeeping/periods/2026-12/lock", headers=headers).json()["status"] == "locked"
-    assert client.get("/api/bookkeeping/tax-quarters/2026-Q4", headers=headers).json()["tax_owed_cents"] == 0
+    assert client.get("/api/bookkeeping/sales-tax/MI/2026-Q4", headers=headers).json()["tax_owed_cents"] == 0
     assert client.get("/api/bookkeeping/periods/2026-13/close-checks", headers=headers).status_code == 400
     package = client.get("/api/bookkeeping/year-end/2026/package", headers=headers)
     assert package.headers["content-type"] == "application/zip"

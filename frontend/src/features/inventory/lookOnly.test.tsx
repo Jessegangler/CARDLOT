@@ -1,6 +1,7 @@
 // Someone who may look but not sell, such as the accountant, still reads the sales that wait for payment or a fee and
 // the Whatnot show being planned (#437), and nothing is saved by looking. Every name and card is made up.
 
+import { MICHIGAN_ON_DAY } from "../../test/michiganTax";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setPermissions } from "../../lib/whoIsIn";
@@ -48,7 +49,10 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (path: string, init: RequestInit = {}) => {
       if ((init.method ?? "GET") !== "GET") changes.push(path);
-      return new Response(JSON.stringify(ANSWERS[path] ?? []), { status: 200 });
+      return new Response(
+        JSON.stringify(path.startsWith("/api/business/sales-tax/on/") ? MICHIGAN_ON_DAY : (ANSWERS[path] ?? [])),
+        { status: 200 },
+      );
     }),
   );
 });

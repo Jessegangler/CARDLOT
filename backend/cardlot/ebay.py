@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
-from .ebay_limits import LISTING_SEARCH, SLOW_DOWN, CallLimits
+from .ebay_limits import LISTING_SEARCH, ORDER_REQUESTS, SLOW_DOWN, SWITCHED_OFF, CallLimits
 from .errors import BookkeepingError
 
 MARKETPLACE = "EBAY_US"
@@ -99,6 +99,32 @@ LISTINGS_FOUND = "SellerListings"
 LISTINGS_PER_PAGE = 200  # eBay's most
 LISTING_PAGES = 200  # eBay's most
 
+# Buyers who say an item never arrived (#318), from the Order Inquiry API, in the same schema. Nothing about the buyer
+# is asked for, nor what they wrote.
+NOT_RECEIVED_REQUESTS = """
+query NotReceivedRequests($input: SellerOrderInquiriesInput!) {
+  sellerOrderInquiries(input: $input) {
+    __typename
+    ... on SellerOrderInquiries {
+      orderInquiries {
+        inquiryId
+        createdAt
+        status { code }
+        lineItems { orderLineItem { orderReference { orderId } } }
+      }
+      pagination { nextCursor }
+    }
+    ... on BusinessError { errorCode errorMessage }
+  }
+}
+"""
+REQUESTS_FOUND = "SellerOrderInquiries"
+# eBay gives one of these groups at a time. Together they are every request.
+REQUEST_GROUPS = ("AWAITING_ACTION_FROM_SELLER", "AWAITING_ACTION_FROM_EBAY", "CLOSED")
+REQUEST_CLOSED = "CLOSED"
+REQUESTS_PER_PAGE = 25
+REQUEST_PAGES = 40
+
 REQUEST_TIMEOUT_SECONDS = 30
 RESULTS_PER_SEARCH = 200
 FINANCES_PAGE_SIZE = 200
@@ -111,10 +137,12 @@ CONNECTION_FAILED = "CONNECTION_FAILED"
 HTTP_TOO_MANY_REQUESTS = 429
 NOT_APPROVED = "invalid_scope"
 SIGN_IN_AGAIN = "invalid_grant"
+EBAY_OFF = "EBAY_OFF"  # whoever runs the server cut this business off (#444)
 NO_CANCELLING_HERE = "NO_CANCELLING_HERE"
 CANCEL_NOT_UNDERSTOOD = "CANCEL_NOT_UNDERSTOOD"
 NO_LISTINGS_HERE = "NO_LISTINGS_HERE"
 LISTINGS_NOT_UNDERSTOOD = "LISTINGS_NOT_UNDERSTOOD"
+REQUESTS_NOT_UNDERSTOOD = "REQUESTS_NOT_UNDERSTOOD"
 HTTP_FORBIDDEN = 403
 NO_SUCH_KEY = (400, 404)
 
@@ -165,6 +193,17 @@ class OwnListing:
     title: str
     skus: tuple[str, ...]
     has_choices: bool
+
+
+@dataclass(frozen=True)
+class NotReceivedRequest:
+    """A buyer says an item never arrived. eBay closes it with a refund, or because it did arrive: only the order says
+    which."""
+
+    inquiry_id: str
+    order_id: str
+    opened_at: datetime
+    is_closed: bool
 
 
 class EbayError(BookkeepingError):
@@ -393,6 +432,30 @@ class EbayClient:
     def order(self, token: str, order_id: str) -> dict[str, Any]:
         return self._seller_call("GET", f"/sell/fulfillment/v1/order/{urllib.parse.quote(order_id)}", token)
 
+    def not_received_requests(self, token: str, since: datetime) -> list[NotReceivedRequest]:
+        """Each "item not received" request opened since then, open or closed. ``token`` needs SCOPE_CLAIMS and
+        SCOPE_ORDERS. None on the pretend site, which has no such API."""
+        if not self._addresses.graphql:
+            return []
+        between = {"startDateTime": _utc_text(since), "endDateTime": _utc_text(datetime.now(UTC))}
+        found: dict[str, NotReceivedRequest] = {}
+        for group in REQUEST_GROUPS:
+            wanted: dict[str, Any] = {
+                "initialPage": {"filter": {"presets": group, "createdBetween": between}, "sort": {}},
+            }
+            for _page in range(REQUEST_PAGES):
+                answer = self._graphql(token, NOT_RECEIVED_REQUESTS, {"input": wanted}, counted_as=ORDER_REQUESTS)
+                result = (answer.get("data") or {}).get("sellerOrderInquiries") or {}
+                if answer.get("errors") or result.get("__typename") != REQUESTS_FOUND:
+                    raise self._graphql_refusal(answer, result, REQUESTS_NOT_UNDERSTOOD, ORDER_REQUESTS)
+                for each in result.get("orderInquiries") or []:
+                    found[each["inquiryId"]] = _not_received_request(each)
+                cursor = (result.get("pagination") or {}).get("nextCursor")
+                if not cursor:
+                    break
+                wanted = {"pageInfo": {"maxPageSize": REQUESTS_PER_PAGE, "pageCursor": cursor}}
+        return list(found.values())
+
     @property
     def can_cancel_orders(self) -> bool:
         return bool(self._addresses.graphql)
@@ -512,6 +575,8 @@ class EbayClient:
         """``counted_as``: the name its calls are counted under, when that isn't the address (ebay_limits.LIMITS)."""
         path = counted_as or urllib.parse.urlparse(url).path
         refused = self.limits.before_call(path)
+        if refused == SWITCHED_OFF:
+            raise EbayError(EBAY_OFF, refused)
         if refused:
             raise EbayError(SLOW_DOWN, refused, HTTP_TOO_MANY_REQUESTS)
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
@@ -537,6 +602,20 @@ def _own_listing(found: dict[str, Any]) -> OwnListing:
         skus=tuple(item["sku"].strip() for item in items if (item.get("sku") or "").strip()),
         has_choices=len(items) > 1,
     )
+
+
+def _not_received_request(found: dict[str, Any]) -> NotReceivedRequest:
+    orders = [(line["orderLineItem"].get("orderReference") or {}).get("orderId") for line in found["lineItems"]]
+    return NotReceivedRequest(
+        inquiry_id=found["inquiryId"],
+        order_id=next(filter(None, orders), ""),
+        opened_at=datetime.fromisoformat(found["createdAt"]),
+        is_closed=found["status"]["code"] == REQUEST_CLOSED,
+    )
+
+
+def _utc_text(moment: datetime) -> str:
+    return f"{moment.astimezone(UTC):%Y-%m-%dT%H:%M:%S.000Z}"
 
 
 def _refusal(error: urllib.error.HTTPError) -> EbayError:

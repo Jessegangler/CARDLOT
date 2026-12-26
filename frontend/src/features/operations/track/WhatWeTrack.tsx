@@ -65,9 +65,7 @@ function ThisWeek() {
   return (
     <section className="card" aria-label="This week">
       <h2 className="h2">"This week" on Home</h2>
-      <p className="lbl">
-        Steps the partners took, from History. Leave every area unticked to show all of them but System.
-      </p>
+      <p className="lbl">Steps people took, from History. Leave every area unticked to show all of them but System.</p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
         {loaded.data.choices.map((area) => (
           <label key={area}>
@@ -100,14 +98,14 @@ function KeepingUp() {
   return (
     <section className="card" aria-label="Who's keeping up">
       <h2 className="h2">Who's keeping up</h2>
-      <p className="lbl">Each partner's to-dos due this month: done early, on time, late, or not done and past due.</p>
+      <p className="lbl">Each person's to-dos due this month: done early, on time, late, or not done and past due.</p>
       {board.error ? <div>{board.error}</div> : null}
       {board.data && board.data.length === 0 ? <div>No to-do is due this month yet.</div> : null}
       {board.data?.length ? (
         <table className="purchase-lines">
           <thead>
             <tr>
-              <th>Partner</th>
+              <th>Who</th>
               <th>Early</th>
               <th>On time</th>
               <th>Late</th>
@@ -168,8 +166,8 @@ function Achievements() {
     <section className="card" aria-label="Achievements">
       <h2 className="h2">Achievements</h2>
       <p className="lbl">
-        A number of one step in a day, week or month. Each partner's own steps count, once each; everyone hears it in
-        the bell when someone gets there, once per period.
+        A number of one step in a day, week or month. Each person's own steps count, once each; everyone hears it in the
+        bell when someone gets there, once per period.
       </p>
       {list.data?.length === 0 ? <div>No achievements yet. Add the first below.</div> : null}
       {list.data?.map((each) => {

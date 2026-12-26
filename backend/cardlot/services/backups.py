@@ -22,6 +22,7 @@ from ..errors import BookkeepingError
 
 SQLITE_URL_PREFIX = "sqlite:///"
 CHECKED_PREFIX = "cardlot-checked-"
+BEFORE_UPDATE = "cardlot-before-update.db"
 STAMP_FORMAT = "%Y%m%d-%H%M%S"
 FILES_FOLDER = "files"
 UNFINISHED_SUFFIX = ".cardlot-part"
@@ -100,6 +101,16 @@ def back_up(plan: BackupPlan) -> Backup:
     with _plain_reasons("The backup was made, but the old ones could not be deleted"):
         _remove_old(plan.backups_dir)
     return Backup(target, made_at.replace(microsecond=0))
+
+
+def keep_until_next_update(backup: Path) -> Path:
+    """The way back of an update (server_updater.py), under a name that the clean-up of old backups leaves alone. It is
+    the same file, not a copy, so it takes no extra room."""
+    kept = backup.with_name(BEFORE_UPDATE)
+    with _plain_reasons("The backup was made, but could not be kept for the update"):
+        kept.unlink(missing_ok=True)
+        os.link(backup, kept)
+    return kept
 
 
 def copy_to_second_folder(plan: BackupPlan) -> None:

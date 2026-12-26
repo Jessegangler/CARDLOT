@@ -13,6 +13,7 @@ import { RunsOutSoon } from "./documents/RunsOutSoon";
 import { BusinessHistory } from "./history/BusinessHistory";
 import { MileageLog } from "./mileage/MileageLog";
 import { WhatWeTrack } from "./track/WhatWeTrack";
+import { WorkersTab } from "./workers/WorkersTab";
 
 export function OperationsView({ v }: ViewProps) {
   /** The paper opened from "Runs out soon"; `times` opens Documents afresh, also for the same paper. */
@@ -63,6 +64,7 @@ export function OperationsView({ v }: ViewProps) {
           />
         ) : null}
         {v.opsMiles ? <MileageLog v={v} /> : null}
+        {v.opsWorkers ? <WorkersTab say={v.sayMileage} /> : null}
         {v.opsHistory ? <BusinessHistory v={v} /> : null}
         {v.opsTrack ? <WhatWeTrack openSaboWatches={v.openSaboWatches} /> : null}
       </main>

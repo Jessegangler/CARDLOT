@@ -35,6 +35,7 @@ TABLE = """
     buy                 x   x   -   x   -   -   -
     goals               x   x   -   x   -   -   -
     see_books           x   x   x   -   -   -   -
+    see_owners          x   x   x   -   -   -   -
     keep_books          x   x   -   -   -   -   -
     set_up_books        x   -   -   -   -   -   -
     post                x   -   -   -   -   -   -
@@ -71,10 +72,18 @@ APPROVER_ONLY = """
     DELETE /business/logo
     PUT /business/sports
     PUT /business/home-links
+    PUT /business/usual-fees
+    POST /business/selling-places
+    PUT /business/selling-places/{place_id}
+    PUT /business/selling-places/{place_id}/on
     PUT /business/price-groups
+    PUT /business/sales-tax
     GET /business/features
     PUT /business/features/{key}
+    PUT /performance/owners/who-sees
+    PUT /performance/owners/log-hours
     POST /bookkeeping/accounts/recommended
+    PUT /bookkeeping/accounts/uses
     POST /bookkeeping/accounts
     PUT /bookkeeping/accounts/{account_id}
     POST /bookkeeping/accounts/archive
@@ -82,9 +91,14 @@ APPROVER_ONLY = """
     POST /bookkeeping/accounts/delete
     POST /bookkeeping/accounts/tax-rate
     POST /bookkeeping/accounts/import
+    GET /bookkeeping/expense-kinds/accounts
+    POST /bookkeeping/expense-kinds
+    PATCH /bookkeeping/expense-kinds/{key}
     POST /bookkeeping/starting-balances
     POST /bookkeeping/starting-balances/preview
     POST /bookkeeping/starting-balances/undo
+    POST /bookkeeping/quickbooks-history
+    POST /bookkeeping/quickbooks-history/preview
     POST /note-subjects
     PUT /note-subjects/order
     PATCH /note-subjects/{subject_id}
@@ -111,7 +125,7 @@ APPROVER_ONLY = """
     DELETE /bookkeeping/bank-connections/{connection_id}
     POST /bookkeeping/periods/{month}/lock
     POST /bookkeeping/periods/{month}/unlock
-    POST /bookkeeping/tax-quarters/{quarter}/payment
+    POST /bookkeeping/sales-tax/{state}/{period}/payment
     POST /bookkeeping/year-end/{year}/profit-split
     GET /backups
     PUT /backups/second-folder
@@ -127,6 +141,8 @@ APPROVER_ONLY = """
     GET /backups/restore
     POST /backups/restore/cards/{row_id}/settle
     DELETE /backups/restore/ebay-hold
+    POST /support
+    DELETE /support
     GET /download-everything
     POST /download-everything
     GET /download-everything/{name}
@@ -144,6 +160,12 @@ APPROVER_ONLY = """
     PUT /sabo/ebay-auto-end
     POST /bookkeeping/xero-comparison
     GET /connections/ebay-notices
+    PUT /business/tax-changes/{from_day}
+    DELETE /business/tax-changes/{from_day}
+    GET /business/owners/shares
+    PUT /business/owners/shares
+    DELETE /business/owners/shares
+    PUT /business/owners/{owner_id}
     GET /roles
     POST /roles
     PUT /roles/{role_id}
@@ -156,6 +178,7 @@ APPROVER_ONLY = """
     DELETE /people/invitations/{invitation_id}
     POST /people/{user_id}/switch-off
     POST /people/{user_id}/switch-on
+    PUT /people/{user_id}/last-day
     POST /people/{user_id}/hand-over
 """
 # Not reading, and the accountant could do it too.
@@ -177,6 +200,7 @@ FOR_ALL_THREE = """
     POST /notifications/read
     DELETE /purchase-draft/{client_id}
     POST /sabo/price-checks
+    POST /sabo/table-prices
 """
 
 

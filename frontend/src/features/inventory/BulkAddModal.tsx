@@ -3,13 +3,14 @@
 // The view only renders; every value and handler comes from the view model (v).
 
 import { useRef } from "react";
+import { WhichOwner } from "./purchase/WhichOwner";
 import type { ViewProps } from "../../app/types";
 import { useEscape } from "../../lib/useEscape";
 import { useKeepFocus } from "../../lib/useKeepFocus";
 import "./inventory.css";
 import { AssignedToPicker, SportPicker } from "./addCards/CardEntryFields";
 import { CardEntryList } from "./addCards/CardEntryList";
-import { PARTNER_LABELS, purchaseChannels, waysToPay } from "./purchase/purchaseLogic";
+import { purchaseChannels, waysToPay } from "./purchase/purchaseLogic";
 import { NameBox } from "./suggest/FormBoxes";
 
 export function BulkAddModal({ v }: ViewProps) {
@@ -146,16 +147,7 @@ export function BulkAddModal({ v }: ViewProps) {
                 </label>
                 {v.bPartnerPaid ? (
                   <>
-                    <label>
-                      <span className="lbl">Which partner paid *</span>
-                      <select className="in" value={v.bPartner} onChange={v.bSetPartner}>
-                        {Object.entries(PARTNER_LABELS).map(([partner, label]) => (
-                          <option key={partner} value={partner}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <WhichOwner value={v.bPartner} onChange={v.bSetPartner} />
                     <label>
                       <span className="lbl">Pay back, or add to capital? *</span>
                       <select className="in" value={v.bChoice} onChange={v.bSetChoice}>

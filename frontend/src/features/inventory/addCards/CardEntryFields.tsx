@@ -2,7 +2,7 @@
 // in groups that fold away. Boxes the scan was not sure about are marked until someone changes them.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ASSIGNED_TO, offeredSports } from "../cards/cardEditLogic";
+import { offeredSports, placesToAssign } from "../cards/cardEditLogic";
 import {
   FLAG_FIELDS,
   GRADING_FIELDS,
@@ -246,7 +246,7 @@ export function AssignedToPicker(props: { label: string; value: string; onPick: 
       value={props.value}
       onChange={(event) => props.onPick(event.target.value)}
     >
-      {ASSIGNED_TO.map((choice) => (
+      {placesToAssign().map((choice) => (
         <option key={choice} value={choice}>
           {choice || "Not decided yet"}
         </option>

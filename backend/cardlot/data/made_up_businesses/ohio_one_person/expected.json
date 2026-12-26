@@ -1,8 +1,8 @@
 {
   "inventory_file": {"cards": 16, "cost_cents": 219675, "already_sold": 2, "in_stock": 14},
   "month": {"cards_bought": 4, "bought_cost_cents": 7800, "cards_sold": 6, "sales_cents": 95500, "shipping_charged_cents": 2000, "commission_cents": 0, "cost_of_sold_cents": 68100, "fees_cents": 13167, "expenses_cents": 4139, "profit_cents": 12094, "sales_tax_cents": 0},
-  "end_of_month": {"cards_left": 12, "cost_left_cents": 147375},
+  "end_of_month": {"cards_left": 12, "cost_left_cents": 149875},
   "owner_shares_cents": {"Olive TEST": 12094},
-  "statement": {"lines": 8, "money_in_cents": 25000, "money_out_cents": 26250, "closing_cents": 26250},
+  "statement": {"lines": 9, "money_in_cents": 25000, "money_out_cents": 28750, "closing_cents": 28750},
   "statement_note": "credit card: closing is what is owed"
 }

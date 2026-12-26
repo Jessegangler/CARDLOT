@@ -3,7 +3,7 @@
 // happened on (operations/history/historyLinks.ts). Pauses while the pointer is over it; dots and arrows jump.
 
 import { useEffect, useState } from "react";
-import { PARTNER_COLORS } from "../../lib/partnerColors";
+import { ownerColor } from "../../lib/owners";
 import { areaInfo, linkFor, type AppLink } from "../operations/history/historyLinks";
 import "./home.css";
 import { useWeekSlides, whatOf, whenOf } from "./useWeekSlides";
@@ -37,7 +37,7 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
   }
   const at = shown % count;
   const slide = slides[at];
-  const color = slide.who === "CARDLOT" ? "#6b7486" : PARTNER_COLORS[slide.who];
+  const color = slide.who === "CARDLOT" ? "#6b7486" : ownerColor(slide.who);
   const info = areaInfo(slide.cat);
   const { cardShowId } = slide.events[0];
   const step = (by: number) => setShown((at + by + count) % count);

@@ -57,6 +57,7 @@ PDF_MARK = b"%PDF-"
 PDF_MARK_WITHIN = 1024  # some banks' PDFs have a few stray bytes before the mark
 UTF16_MARKS = (b"\xff\xfe", b"\xfe\xff")
 EXPIRY_COLUMNS = ("expires_on", "renews_every_months", "renewal_cost_cents", "renew_at", "reminded_days_before")
+COST_COLUMNS = ("cost_account_id", "renewed_on", "cost_entry_id", "cost_paid_another_way", "cost_asked")
 ALLOWED_EXTENSIONS = (".pdf", *PICTURE_EXTENSIONS, *OLD_OFFICE_TYPES, *NEW_OFFICE_TYPES, ".csv", ".zip")
 
 
@@ -142,7 +143,7 @@ def put_in_place(
     require(user, "replace documents", Permission.DOCUMENTS)
     old = document_to_change(session, document_id)
     new = _store(session, user, old.folder, file_name, data, files_dir, replaces=old)
-    for kept in EXPIRY_COLUMNS:
+    for kept in EXPIRY_COLUMNS + COST_COLUMNS:
         setattr(new, kept, getattr(old, kept))
     return old, new
 

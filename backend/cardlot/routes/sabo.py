@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from ..deps import CurrentUser, DbSession
+from ..deps import CurrentUser, DbSession, is_online
 from ..ebay import EbayClient
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide, User
@@ -35,18 +35,22 @@ from ..services import (
     sat_too_long,
     shipping,
     still_live,
+    table_prices,
 )
+from ..services.kept_files import AS_IT_SAYS, shown_type
 from .events import CardOut
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
 
 
 class EbayStatusOut(BaseModel):
-    """``environment`` is empty until the eBay keys are set on the server."""
+    """``environment`` is empty until the eBay keys are set on the server. ``comes_back``: after the sign-in eBay sends
+    the browser to CARDLOT itself, so nobody has to paste an address."""
 
     environment: str
     connected: bool
     ready_to_list: bool
+    comes_back: bool
 
 
 class SignInOut(BaseModel):
@@ -66,6 +70,11 @@ class ListingSettingsIn(BaseModel):
 
 class PriceCheckIn(BaseModel):
     card_ids: list[int] = Field(min_length=1, max_length=price_check.MAX_CARDS_PER_CHECK)
+
+
+class BuyCheckIn(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    asked_cents: int = Field(gt=0)
 
 
 class SeenSoldIn(BaseModel):
@@ -90,6 +99,7 @@ def ebay_status(request: Request, session: DbSession, _user: CurrentUser) -> Eba
         environment=ebay.environment if ebay else "",
         connected=connected is not None,
         ready_to_list=ebay_account.is_ready(connected),
+        comes_back=is_online(request),
     )
 
 
@@ -104,10 +114,11 @@ class SignInIn(BaseModel):
 
 
 @router.post("/ebay/sign-in")
-def start_sign_in(request: Request, user: CurrentUser, body: SignInIn | None = None) -> SignInOut:
+def start_sign_in(request: Request, session: DbSession, user: CurrentUser, body: SignInIn | None = None) -> SignInOut:
     """eBay's page to open. Jesse only. It asks for every permission at once, so Jesse signs in only once."""
     asked = body or SignInIn()
-    url = ebay_account.sign_in_url(_ebay(request), user, **asked.model_dump())
+    url = ebay_account.sign_in_url(session, _ebay(request), user, **asked.model_dump())
+    session.commit()
     return SignInOut(url=url)
 
 
@@ -201,6 +212,19 @@ def check_prices(body: PriceCheckIn, request: Request, session: DbSession, _user
     return results
 
 
+@router.post("/buy-check")
+def check_buy(body: BuyCheckIn, session: DbSession, _user: CurrentUser) -> table_prices.BuyCheck:
+    """Whether to buy a card at what they ask for it at the table (#153). Saves nothing."""
+    return table_prices.check_buy(session, body.title, body.asked_cents)
+
+
+@router.post("/table-prices")
+def show_table_prices(body: PriceCheckIn, session: DbSession, _user: CurrentUser) -> list[table_prices.TablePrice]:
+    """What to ask for each card at a show, and the lowest to take (#153)."""
+    cards = session.scalars(select(Card).where(Card.id.in_(body.card_ids))).all()
+    return table_prices.table_prices(session, cards)
+
+
 @router.put("/cards/{card_id}/seen-sold")
 def save_seen_sold(card_id: int, body: SeenSoldIn, session: DbSession, user: CurrentUser) -> dict:
     """The sold price a person looked up on eBay. Check the card again to see the advice change."""
@@ -228,7 +252,8 @@ def get_photo(card_id: int, side: PhotoSide, request: Request, session: DbSessio
     photo = card_photos.photos_of(session, card_id).get(side)
     if photo is None:
         raise NotFound(f"Card {card_id} has no {side.value} photo.")
-    return FileResponse(card_photos.photo_path(photo, request.app.state.files_dir), media_type=photo.content_type)
+    path = card_photos.photo_path(photo, request.app.state.files_dir)
+    return FileResponse(path, media_type=shown_type(photo.content_type), headers=AS_IT_SAYS)
 
 
 @router.post("/listings", status_code=201)
@@ -464,6 +489,7 @@ class EbayHealthOut(BaseModel):
     payouts_checked_at: datetime | None  # when eBay last answered about payouts (#229)
     problem: EbayProblemOut | None
     sign_in_helps: bool  # connecting eBay again is the fix
+    comes_back: bool  # as in EbayStatusOut
     at_risk: list[LiveCardOut]
 
 
@@ -480,6 +506,7 @@ def get_ebay_health(request: Request, session: DbSession, _user: CurrentUser) ->
         if problem
         else None,
         sign_in_helps=problem is not None and problem.kind in ebay_health.NEEDS_JESSE,
+        comes_back=is_online(request),
         at_risk=[LiveCardOut(**vars(still_live.live_card(card))) for card in ebay_health.cards_at_risk(session)]
         if problem and problem.kind not in (ebay_health.LISTING, *ebay_health.LISTINGS_ARE_FINE)
         else [],

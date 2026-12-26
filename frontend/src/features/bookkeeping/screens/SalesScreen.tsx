@@ -7,7 +7,7 @@ import { useState } from "react";
 import { businessYear, yearStart } from "../../../lib/businessYear";
 import { booksApi } from "../api";
 import { money, todayIso } from "../format";
-import type { ScreenProps } from "../navigation";
+import { payoutPlatforms, type ScreenProps } from "../navigation";
 import { Card, LoadState } from "../ui";
 import { useLoad } from "../useLoad";
 import { SalesByChannel } from "./dashboard/DashboardWidgets";
@@ -49,13 +49,15 @@ export function SalesScreen({ go }: ScreenProps) {
           </>
         ) : null}
       </LoadState>
-      <p className="bkMuted">
-        Each sale's money comes in through{" "}
-        <button className="acctLink" onClick={() => go("payouts")}>
-          Payouts
-        </button>
-        .
-      </p>
+      {payoutPlatforms().length ? (
+        <p className="bkMuted">
+          Each sale's money comes in through{" "}
+          <button className="acctLink" onClick={() => go("payouts")}>
+            Payouts
+          </button>
+          .
+        </p>
+      ) : null}
     </Card>
   );
 }

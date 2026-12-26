@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 
@@ -251,17 +251,25 @@ def _amounts(cells: list[object], columns: _Columns, number: int, file_name: str
 
 
 def _with_plain_names(rows: list[BalanceRow]) -> Iterator[BalanceRow]:
-    """The number taken off the front of the name, and "Expenses:Rent" as "Rent" where only one account ends so."""
-    in_front = sum(bool(NUMBER_IN_FRONT.fullmatch(_last_level(row.name))) for row in rows)
-    numbered = in_front * 2 > len(rows)
+    for row, (number, name) in zip(rows, plain_names([row.name for row in rows]), strict=True):
+        yield replace(row, number=row.number or number, name=name)
+
+
+def plain_names(names: Sequence[str]) -> list[tuple[str, str]]:
+    """Each account's number and name: the number taken off the front of the name, and "Expenses:Rent" as "Rent" where
+    only one account ends so."""
+    in_front = sum(bool(NUMBER_IN_FRONT.fullmatch(_last_level(name))) for name in names)
+    numbered = in_front * 2 > len(names)
     split = []
-    for row in rows:
-        last = _last_level(row.name)
+    for name in names:
+        last = _last_level(name)
         found = NUMBER_AND_DOT.fullmatch(last) or (NUMBER_IN_FRONT.fullmatch(last) if numbered else None)
-        split.append((row.number or (found.group(1) if found else ""), found.group(2) if found else last))
+        split.append((found.group(1), found.group(2)) if found else ("", last))
     times = Counter(name.casefold() for _, name in split)
-    for row, (number, name) in zip(rows, split, strict=True):
-        yield replace(row, number=number, name=name if times[name.casefold()] == 1 else row.name)
+    return [
+        (number, name if times[name.casefold()] == 1 else whole)
+        for whole, (number, name) in zip(names, split, strict=True)
+    ]
 
 
 def _last_level(name: str) -> str:

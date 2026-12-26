@@ -2,10 +2,19 @@
 
 import { setSportChoices, type SportChoices } from "../inventory/cards/cardEditLogic";
 import { setFirstMonth } from "../../lib/businessYear";
+import { setPlaces, type SellingPlace } from "../../lib/places";
 import { setPriceGroups } from "../../lib/priceGroups";
 import { setFeaturesOff } from "../../lib/features";
+import { setFilesAsCorporation } from "../../lib/filesTaxes";
+import { setCollectsSalesTax } from "../../lib/salesTax";
+import { setUsualFees, type UsualFee } from "../../lib/usualFees";
 import { setPaymentAccounts, type PaymentAccount } from "../../lib/moneyAccounts";
-import { deleteJson, fetchBlob, getJson, putForm, putJson } from "../../lib/apiClient";
+import { deleteJson, fetchBlob, getJson, postJson, putForm, putJson } from "../../lib/apiClient";
+
+export interface TaxChange {
+  from_day: string;
+  treatment: string;
+}
 
 export interface Business {
   legal_name: string;
@@ -32,12 +41,27 @@ export interface Business {
   sports?: SportChoices;
   /** Where each price group ends, in cents, lowest first. */
   price_group_tops?: number[];
+  /** What the business is, and how it files its federal taxes: two answers (#429). "" until answered. */
+  legal_structure?: string;
+  tax_treatment?: string;
+  /** Why those can't change any more; "" while they can. "Not sure" can always get an answer. */
+  type_fixed_because?: string;
+  /** It files its taxes another way from these days on, oldest first (#514). */
+  tax_changes?: TaxChange[];
+  /** Today: what an owner takes out isn't their pay. */
+  files_as_corporation?: boolean;
   /** Changes with every new logo; "" for none. */
   logo_name?: string;
   /** What the business doesn't use (#492). */
   features_off?: string[];
+  /** False: it collects no sales tax anywhere, so no screen mentions it (#431). */
+  collects_sales_tax?: boolean;
   /** To pay with or be paid into, beside bank, cash, PayPal and Venmo (#432). */
   payment_accounts?: PaymentAccount[];
+  /** Its own places to sell (#493). */
+  places?: SellingPlace[];
+  /** By way to pay: what it usually keeps (#493). */
+  usual_fees?: Record<string, UsualFee>;
 }
 
 /** Shown until the owner has typed a name. */
@@ -49,7 +73,13 @@ function keep(business: Business): Business {
   setPriceGroups(business.price_group_tops);
   setFeaturesOff(business.features_off);
   setSportChoices(business.sports);
+  setCollectsSalesTax(business.collects_sales_tax);
   setPaymentAccounts(business.payment_accounts);
+  setPlaces(business.places);
+  // A place to sell fills in its fee the way PayPal does, under its own channel.
+  const ofPlaces = (business.places ?? []).map((place) => [place.channel, place.fee]);
+  setUsualFees({ ...business.usual_fees, ...Object.fromEntries(ofPlaces) });
+  setFilesAsCorporation(business.files_as_corporation);
   return business;
 }
 
@@ -60,6 +90,24 @@ export const loadBusiness = () => getJson<Business>("/api/business").then(keep);
 export const refreshPaymentAccounts = () => void loadBusiness().catch(() => undefined);
 
 export const saveBusiness = (details: Business) => putJson<Business>("/api/business", details).then(keep);
+
+/** The whole list. A fee of nothing takes it off. */
+export const saveUsualFees = (fees: Record<string, UsualFee>) =>
+  putJson<Business>("/api/business/usual-fees", fees).then(keep);
+export const saveTaxChange = ({ from_day, treatment }: TaxChange) =>
+  putJson<Business>(`/api/business/tax-changes/${from_day}`, { treatment }).then(keep);
+
+export const removeTaxChange = (day: string) => deleteJson<Business>(`/api/business/tax-changes/${day}`).then(keep);
+
+const PLACES = "/api/business/selling-places";
+
+export type PlaceDetails = Pick<SellingPlace, "name" | "payment_method" | "collects_tax" | "fee">;
+
+/** A new place to sell, or with its id a change to one. */
+export const savePlace = (id: number | null, details: PlaceDetails) =>
+  (id === null ? postJson<Business>(PLACES, details) : putJson<Business>(`${PLACES}/${id}`, details)).then(keep);
+
+export const showPlace = (id: number, on: boolean) => putJson<Business>(`${PLACES}/${id}/on`, { on }).then(keep);
 
 export const loadLogo = () => fetchBlob("/api/business/logo");
 

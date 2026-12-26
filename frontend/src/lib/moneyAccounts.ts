@@ -30,6 +30,10 @@ export const accountsToBePaidInto = (): AccountPayment[] =>
     .filter((account) => !account.is_credit_card)
     .map((account) => account.payment);
 
+/** Whether the way to pay is a credit card of the business. */
+export const isCreditCard = (payment: string): boolean =>
+  accounts.some((account) => account.payment === payment && account.is_credit_card);
+
 const isAccount = (payment: string): payment is AccountPayment => payment.startsWith("account:");
 
 /** The words for a way to pay: those of the form, or the account's own name. */

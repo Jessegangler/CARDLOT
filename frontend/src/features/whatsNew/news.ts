@@ -1,0 +1,35 @@
+// What changed in CARDLOT, for the people who work with it (#445): in the account menu, under "What's new". Newest day
+// first. When you change something they will notice, add a line: what they can do now, in their words. No names from
+// the code, no issue numbers, and nothing that isn't merged.
+
+export interface News {
+  /** YYYY-MM-DD: the day it was finished. */
+  day: string;
+  lines: string[];
+}
+
+export const NEWS: News[] = [
+  {
+    day: "2026-12-26",
+    lines: [
+      "See what's new in CARDLOT, here.",
+      "Give your accountant a login that can only look, and that ends by itself on a day you pick.",
+      "Type in your sales tax rates by state, and see what each state is owed for each period.",
+      "Keep a list of the owners and their shares. When a share changes, say from which day.",
+      "Add your own kinds of expenses.",
+      "Look at a bank statement before you bring it in.",
+      "Bring in every past entry from QuickBooks.",
+    ],
+  },
+  {
+    day: "2026-12-25",
+    lines: [
+      "Sign in with a code from your phone too, so that a stolen password isn't enough.",
+      "Invite people by link, and switch off someone who leaves.",
+      "Match the listings you already have on eBay to your cards.",
+      "Turn off the parts of CARDLOT you don't use, and they are gone from every menu.",
+      "Pick the sports and the price groups that fit your shop.",
+      "Bookkeeping fits on a phone and a tablet.",
+    ],
+  },
+];

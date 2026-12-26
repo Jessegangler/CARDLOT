@@ -7,7 +7,8 @@ CARDLOT does (issue #462). The privacy policy (#448) is written from this page, 
 
 ## How it works
 
-eBay sends the notice to the [receiver](../receiver/README.md). CARDLOT picks notices up when it starts and every hour,
+eBay sends the notice to the [receiver](../receiver/README.md). On a server with several businesses the front desk picks
+it up and hands it to each of them. CARDLOT picks notices up when it starts and every hour,
 checks eBay's signature, does what is below, and has the receiver delete the notice. A notice that eBay didn't sign is
 thrown away and changes nothing. When picking up fails for a day, everyone gets a notice under the bell.
 
@@ -25,13 +26,13 @@ The owner deletes those when the person asks: [DELETE_A_PERSON.md](DELETE_A_PERS
 
 ## The seller whose account is connected
 
-| Goes, in their business only | Stays |
-| --- | --- |
-| The eBay sign-in | The books: payouts, sales, fees, order numbers and the payout files, which tax law makes them keep |
-| eBay's id for the account | The cards, their cost, photos and asking prices |
-| The payment, return and shipping policies and ship-from place picked for listing | The item number of a card eBay sold whose payout isn't booked yet, so that the sale can still be booked |
-| eBay's item and offer numbers on the cards, and those of listings skipped when matching | The history of who did what, which can name an item number |
-| | The settings that aren't about the account |
+| Goes, in their business only                                                            | Stays                                                                                                   |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| The eBay sign-in                                                                        | The books: payouts, sales, fees, order numbers and the payout files, which tax law makes them keep      |
+| eBay's id for the account                                                               | The cards, their cost, photos and asking prices                                                         |
+| The payment, return and shipping policies and ship-from place picked for listing        | The item number of a card eBay sold whose payout isn't booked yet, so that the sale can still be booked |
+| eBay's item and offer numbers on the cards, and those of listings skipped when matching | The history of who did what, which can name an item number                                              |
+|                                                                                         | The settings that aren't about the account                                                              |
 
 Cards that were Listed go back to Hold, because their listings went with the account. Everyone gets a notice.
 
