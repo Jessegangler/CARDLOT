@@ -45,11 +45,12 @@ from ..models import (
     WhatnotShow,
     WhatnotShowCard,
     Worker,
+    WorkerDebt,
     WorkerPayment,
     as_utc,
 )
 from ..us_time import local
-from . import business, selling_places
+from . import business, selling_places, worker_debts
 from .accounts import payment_accounts
 from .completed_sales import CompletedSale, completed_sales
 from .named_piles import every_pile
@@ -403,14 +404,22 @@ def workers(session: Session) -> list[Sheet]:
         Column("W-9 on file since", lambda worker: worker.w9_on),
         Column("Year paid before CARDLOT", lambda worker: worker.earlier_year),
         Column("Paid before CARDLOT", lambda worker: worker.earlier_cents, is_money=True),
+        Column("Commission (%)", lambda worker: worker.commission_basis_points / 100),
     ]
-    query = select(*_of(Worker, "name kind started_on ended_on w9_on earlier_year earlier_cents id"))
+    query = select(
+        *_of(Worker, "name kind started_on ended_on w9_on earlier_year earlier_cents commission_basis_points id")
+    )
     payment_columns = [
         Column("Name", lambda payment: payment.name),
         Column("What for", lambda payment: payment.what_for),
         Column("Reported by a card company, PayPal or Venmo", lambda payment: payment.reported_by_others),
         Column("Entry", lambda payment: payment.entry_id),
     ]
+    debt_columns = [
+        Column("Name", lambda debt: debt.name),
+        Column("Entry", lambda debt: debt.entry_id),
+    ]
+    debts = select(Worker.name, *_of(WorkerDebt, "entry_id id")).join(Worker)
     run_columns = [
         Column("Gross pay", lambda run: run.gross_cents, is_money=True),
         Column("Held back", lambda run: run.held_back_cents, is_money=True),
@@ -423,14 +432,16 @@ def workers(session: Session) -> list[Sheet]:
     return [
         Sheet("Workers", columns, _stream(session, query.order_by(Worker.name))),
         Sheet("Payments", payment_columns, _stream(session, payments.order_by(WorkerPayment.id))),
+        Sheet("Owed and paid back", debt_columns, _stream(session, debts.order_by(WorkerDebt.id))),
         Sheet("Pay runs", run_columns, _stream(session, runs.order_by(PayRun.id))),
     ]
 
 
 def mileage(session: Session) -> list[Sheet]:
+    names = worker_debts.names(session)
     columns = [
         Column("Date", lambda leg: leg.trip_date),
-        Column("Driver", lambda leg: leg.driver),
+        Column("Driver", lambda leg: names.get(leg.driver, leg.driver)),
         Column("From", lambda leg: leg.from_place),
         Column("To", lambda leg: leg.to_place),
         Column("Miles", lambda leg: leg.miles_tenths / 10),

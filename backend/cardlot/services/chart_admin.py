@@ -23,7 +23,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import Account, CardShowBuy, CardShowSale, FeedLine, JournalLine, MatchRule, Sale, User, WaitingSale
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, expense_kinds, expenses, features, owner_accounts, partners, pay_runs, reports
+from . import business, expense_kinds, expenses, features, owner_accounts, partners, pay_runs, reports, worker_debts
 from .chart import (
     KIND_BY_XERO_TYPE,
     MONEY_ACCOUNT_TYPES,
@@ -45,6 +45,8 @@ PAYMENT_COLUMNS = (
 )
 # What the recommended chart's bank account is called in a business that hasn't picked its own.
 FIRST_BANK = "Business Checking"
+# Only a business with workers needs these, and gets them when it does (#434).
+FOR_WORKERS = pay_runs.ACCOUNTS | worker_debts.ACCOUNTS
 LONGEST_TAX_RATE = Account.tax_rate.type.length
 
 
@@ -93,7 +95,7 @@ def posting_rule_accounts(session: Session) -> frozenset[str]:
             acct.ACCOUNTS_RECEIVABLE,
             acct.COMMISSIONS_PAID,
             *ADDED_WHEN_NEEDED,
-            *(() if "workers" in features.turned_off(session) else pay_runs.ACCOUNTS),
+            *(() if "workers" in features.turned_off(session) else FOR_WORKERS),
             reports.RETAINED_EARNINGS,
             *owner_accounts.codes(session),
             *expense_kinds.accounts_in_use(session),
@@ -107,7 +109,7 @@ def posting_rule_accounts(session: Session) -> frozenset[str]:
 def missing_posting_rule_accounts(session: Session) -> list[str]:
     """Accounts the posting rules book to that the chart lacks (say, after importing a chart from Xero, which has
     no Venmo or Whatnot accounts). Events that need one are refused until it is added."""
-    missing = _missing(session, posting_rule_accounts(session) - ADDED_WHEN_NEEDED - pay_runs.ACCOUNTS)
+    missing = _missing(session, posting_rule_accounts(session) - ADDED_WHEN_NEEDED - FOR_WORKERS)
     names = [f"{row.code} {row.name}" if row.code else row.name for row in missing]
     return [FIRST_BANK if name == acct.BUSINESS_BANK else name for name in names]
 

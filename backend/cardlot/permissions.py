@@ -206,6 +206,7 @@ _ROUTES: dict[Permission, str] = {
         G /business/sales-tax
         G /business/sales-tax/on/{day}
         G /business/owners
+        G /workers/names
         G /notifications
         P /notifications/read
     """,
@@ -404,6 +405,7 @@ _ROUTES: dict[Permission, str] = {
         G /performance/beside-profit
         G /workers
         G /workers/pay-runs
+        G /workers/commission
         G /bookkeeping/accounts/pdf
         G /bookkeeping/accounts/export
         G /bookkeeping/year-end/{year}/package
@@ -452,6 +454,7 @@ _ROUTES: dict[Permission, str] = {
         D /workers/{worker_id}
         P /workers/{worker_id}/payments
         D /workers/payments/{payment_id}
+        P /workers/{worker_id}/pay-back
         P /workers/pay-runs
         P /workers/pay-runs/file
         D /workers/pay-runs/{pay_run_id}

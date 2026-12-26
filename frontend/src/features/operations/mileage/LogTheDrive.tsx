@@ -4,7 +4,7 @@
 // Home and the Mileage log remind everyone of it (ShowsWithoutDrive.tsx) until it is saved, or there was no trip.
 
 import { useState } from "react";
-import { currentOwners, ownerName } from "../../../lib/owners";
+import { currentOwners, currentWorkers, ownerName } from "../../../lib/owners";
 import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
@@ -195,7 +195,7 @@ function DriveForm({ show, legs, saved }: { show: ShowWithoutDrive; legs: Leg[];
     <div className="mileage-form">
       <div className="mileage-routes" role="group" aria-label="Who drove">
         <span className="lbl">Who drove</span>
-        {currentOwners().map(({ key: partner, name }) => (
+        {[...currentOwners(), ...currentWorkers()].map(({ key: partner, name }) => (
           <button
             key={partner}
             className={partner === driver ? "btn2 drive-pick on" : "btn2 drive-pick"}

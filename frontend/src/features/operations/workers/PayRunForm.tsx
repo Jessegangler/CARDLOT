@@ -74,8 +74,8 @@ export function PayRunForm({ onSaved, onClose }: { onSaved: () => void; onClose:
       }}
     >
       <b>New pay run</b>
-      <label>
-        <span className="lbl">
+      <label className="workers-file">
+        <span className="workers-note">
           Fill it in from the payroll company&apos;s CSV or Excel file. The file isn&apos;t kept.
         </span>
         <input

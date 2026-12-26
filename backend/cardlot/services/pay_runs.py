@@ -21,7 +21,7 @@ from ..money import dollars
 from ..permissions import Permission, require
 from . import accounts as acct
 from .booking import book
-from .chart import add_for_posting
+from .chart import account_id_to_book
 from .ledger import LineInput
 from .replace_entry import take_back
 
@@ -62,12 +62,14 @@ def log(
     one amount for the pay and the taxes together."""
     require(user, WORDS, Permission.KEEP_BOOKS)
     _check(session, totals, paid_on, payment_method)
+    wages_id, taxes_id = (account_id_to_book(session, code) for code in (acct.WAGES, acct.PAYROLL_TAXES))
+    paid_from_id = acct.payment_account_id(session, payment_method)
 
     def booked(day: date, words: str, wages: int, taxes: int) -> JournalEntry:
         lines = [
-            LineInput(_account_id(session, acct.WAGES), debit_cents=wages, description=words),
-            LineInput(_account_id(session, acct.PAYROLL_TAXES), debit_cents=taxes, description="Employer's taxes"),
-            LineInput(acct.payment_account_id(session, payment_method), credit_cents=wages + taxes, description=words),
+            LineInput(wages_id, debit_cents=wages, description=words),
+            LineInput(taxes_id, debit_cents=taxes, description="Employer's taxes"),
+            LineInput(paid_from_id, credit_cents=wages + taxes, description=words),
         ]
         reference = f"Pay run {paid_on.isoformat()}: {words.lower()}"
         return book(
@@ -148,9 +150,3 @@ def _check(session: Session, totals: Totals, paid_on: date, payment_method: acct
     for run in runs_between(session, paid_on, paid_on):
         if totals_of([run]) == totals:
             raise BookkeepingError(f"The pay run of {paid_on.isoformat()} with these amounts is logged already.")
-
-
-def _account_id(session: Session, code: str) -> int:
-    if acct.find_account_id(session, code) is None:
-        add_for_posting(session, code)
-    return acct.account_id(session, code)

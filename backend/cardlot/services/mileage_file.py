@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..models import MileageLeg
 from ..money import fmt
-from . import mileage_legs, owner_accounts
+from . import mileage_legs, worker_debts
 from .expenses import Trip
 from .report_files import Table
 
@@ -32,7 +32,7 @@ def rate_for(day: date) -> Decimal:
 def log_table(session: Session, year: int) -> Table:
     """Every drive of the calendar year, then each driver's totals."""
     legs = mileage_legs.legs_in_year(session, year)
-    names = {owner.key: owner.name for owner in owner_accounts.all_owners(session)}
+    names = worker_debts.names(session)
     table = [[f"Mileage log, Jan 1 to Dec 31, {year}"]]
     table.append(
         ["Date", "Driver", "Category", "Event", "From", "To", "Miles", "Miles from", "Purpose"]

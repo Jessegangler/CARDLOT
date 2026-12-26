@@ -10,7 +10,7 @@
 
 import { usesChannel } from "../../../lib/features";
 import { accountsToPayWith, paymentName, type AccountPayment } from "../../../lib/moneyAccounts";
-import { allOwners, OwnerWord } from "../../../lib/owners";
+import { allOwners, isWorker, OwnerWord } from "../../../lib/owners";
 import type { CardFacts } from "../cards/cardFacts";
 
 /** The values the backend accepts (backend/cardlot/services/accounts.py, `PaymentMethod`). Zelle lands in the bank. */
@@ -160,6 +160,7 @@ export function creditAccount(input: Pick<PurchaseInput, "payment" | "partner" |
   if (input.payment === "partner_personal" && input.personalChoice === "add_to_capital") {
     return allOwners().find((owner) => owner.key === input.partner)?.capital_account ?? "Capital Account";
   }
+  if (input.payment === "partner_personal" && isWorker(input.partner)) return "2000 Accounts Payable";
   return paymentName(input.payment, PAYMENT_ACCOUNTS);
 }
 

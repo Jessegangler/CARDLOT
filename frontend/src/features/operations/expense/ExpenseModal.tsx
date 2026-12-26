@@ -6,7 +6,7 @@
 // The vendor is typed as text, so `vendor_id` stays null.
 
 import { useEffect, useMemo, useState } from "react";
-import { firstPick } from "../../../lib/owners";
+import { currentWorkers, firstPerson, isWorker, OwnerWord } from "../../../lib/owners";
 import { WhichOwner } from "../../inventory/purchase/WhichOwner";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
@@ -48,7 +48,7 @@ export function ExpenseModal({ v }: ViewProps) {
   const [amount, setAmount] = useState(start?.amount ?? "");
   const [salesTax, setSalesTax] = useState("");
   const [payment, setPayment] = useState<PaymentMethod>(start ? "partner_personal" : "bank");
-  const [partner, setPartner] = useState(firstPick);
+  const [partner, setPartner] = useState(() => firstPerson());
   const [personalChoice, setPersonalChoice] = useState<PersonalPaymentChoice>(null);
   const [note, setNote] = useState(start?.note ?? "");
   const [receipt, setReceipt] = useState<File | null>(null);
@@ -65,7 +65,12 @@ export function ExpenseModal({ v }: ViewProps) {
     return () => URL.revokeObjectURL(receiptUrl);
   }, [receiptUrl]);
 
-  const input = { category, amount, salesTax, payment, partner, personalChoice, hasReceipt: receipt !== null };
+  // A worker has no capital to add to: they are always paid back.
+  const paidByWorker = payment === "partner_personal" && isWorker(partner);
+  const input = {
+    ...{ category, amount, salesTax, payment, partner, hasReceipt: receipt !== null },
+    personalChoice: paidByWorker ? ("pay_back" as const) : personalChoice,
+  };
   const preview = buildExpensePreview(input, shownKinds);
 
   const save = async () => {
@@ -148,26 +153,28 @@ export function ExpenseModal({ v }: ViewProps) {
             <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as PaymentMethod)}>
               {waysToPay().map(([method, label]) => (
                 <option key={method} value={method}>
-                  {label}
+                  {method === "partner_personal" && currentWorkers().length ? `${OwnerWord()} or worker paid` : label}
                 </option>
               ))}
             </select>
           </label>
           {payment === "partner_personal" ? (
             <>
-              <WhichOwner value={partner} onChange={setPartner} />
-              <label>
-                <span className="lbl">Pay back, or add to capital? *</span>
-                <select
-                  className="in"
-                  value={personalChoice ?? ""}
-                  onChange={(e) => setPersonalChoice((e.target.value || null) as PersonalPaymentChoice)}
-                >
-                  <option value="">Pick one</option>
-                  <option value="pay_back">Pay them back</option>
-                  <option value="add_to_capital">Add to their capital</option>
-                </select>
-              </label>
+              <WhichOwner orWorker value={partner} onChange={setPartner} />
+              {paidByWorker ? null : (
+                <label>
+                  <span className="lbl">Pay back, or add to capital? *</span>
+                  <select
+                    className="in"
+                    value={personalChoice ?? ""}
+                    onChange={(e) => setPersonalChoice((e.target.value || null) as PersonalPaymentChoice)}
+                  >
+                    <option value="">Pick one</option>
+                    <option value="pay_back">Pay them back</option>
+                    <option value="add_to_capital">Add to their capital</option>
+                  </select>
+                </label>
+              )}
             </>
           ) : null}
           <label>
