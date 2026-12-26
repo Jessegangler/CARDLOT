@@ -1,9 +1,10 @@
 """The open card show, kept on the server so any device can pick it up (#220, flowchart B1 C and B4 B).
 
 Each buy and each sale gets its entry at once, as a draft, whoever is signed in: the cards leave or enter the inventory,
-but the books wait for one OK after the show (show_booking.py, #273). The price a buyer pays has the sales tax in it.
-Closing the show drafts the cash count too, and any sale that was logged before sales had an entry of their own: those
-have their tax on top. Every show, sale and buy has an id made on the device, so the same one sent twice counts once.
+but the books wait for one OK after the show (show_booking.py, #273). The price a buyer pays has the sales tax in it, or
+on top where the business said so (sales_tax.py). Closing the show drafts the cash count too, and any sale that was
+logged before sales had an entry of their own: those have their tax on top. Every show, sale and buy has
+an id made on the device, so the same one sent twice counts once.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
@@ -33,7 +34,17 @@ from ..models import (
 )
 from ..money import split_proportional
 from ..permissions import Permission, require
-from . import ebay_ending, entry_undo, low_value_cards, notifications, sales, show_drives, show_posting, show_prices
+from . import (
+    ebay_ending,
+    entry_undo,
+    low_value_cards,
+    notifications,
+    sales,
+    sales_tax,
+    show_drives,
+    show_posting,
+    show_prices,
+)
 from .accounts import CARD_INVENTORY, CLEARING, SALE_OF_GOODS, SALES_TAX, PaymentMethod
 from .cards import back_with_us, card_leaving, load_sellable_card
 from .ledger import post_entry
@@ -58,7 +69,8 @@ class CardToSell:
 
 @dataclass(frozen=True)
 class NewSale:
-    """One buyer: what they hand over, tax included, for one card or several."""
+    """One buyer, for one card or several: what they hand over, tax included. Where the tax comes on top at a show,
+    every amount here is without it."""
 
     client_id: str
     payment_method: PaymentMethod
@@ -196,6 +208,19 @@ def change_plan(
     session.flush()
 
 
+def set_tax_place(session: Session, user: User | None, show: CardShow, state: str, place: str) -> None:
+    """``state`` empty is the business's own. In a state where we don't collect, nothing is taxed."""
+    require(user, "say where a card show is", Permission.SELL, Permission.TEAM)
+    if show.closed_at is not None or standing_sales(show) or any(traded_cards(each) for each in standing_buys(show)):
+        raise BookkeepingError("Something was sold or traded at this show already, so its sales tax can't change.")
+    state, place = state.strip().upper(), " ".join(place.split())
+    if not sales_tax.has_place(session, state, place):
+        raise BookkeepingError("Pick a place from the list in Settings, under Sales tax.")
+    show.tax_state, show.tax_place = state, place
+    audit.log(session, user, "card_show.tax_place", "card_show", show.id, f"{show.name}: {place or state or 'home'}")
+    session.flush()
+
+
 def start_show(session: Session, user: User | None, show: CardShow, start_cash_cents: int | None) -> None:
     """Without ``start_cash_cents`` it has no cash box: we only go there to shop."""
     require(user, "open card shows", Permission.SELL)
@@ -260,7 +285,8 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
         )
         for each in sale.cards
     ]
-    prices, tax_cents = show_prices.split_total(sale.total_cents, parts)
+    tax = sales_tax.show_rule(session, show)
+    prices, tax_cents = show_prices.split_total(sale.total_cents, parts, tax)
     listed = {card.id for card in card_leaving(session, list(cards.values()), Channel.IN_PERSON)}
     lines = [
         CardShowSaleLine(
@@ -285,6 +311,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
             sales.SoldFromPile(line.count, line.description, line.price_cents, cost)
             for line, (_, cost) in zip(from_pile, taken, strict=True)
         ],
+        tax_state=tax.state,
         tax_cents=tax_cents,
         payment_method=sale.payment_method,
     )
@@ -403,7 +430,7 @@ def buy(session: Session, user: User | None, show: CardShow, new: NewBuy, *, cor
 
 def trade(session: Session, user: User | None, show: CardShow, new: NewTrade, *, correcting: bool = False) -> None:
     """Draft the entry of a trade, as Trade does outside a show. The cash part comes out of the box, or goes into it.
-    Everyone at a show counts as a collector, so every trade has the sales tax in it."""
+    Everyone at a show counts as a collector, so every trade has the sales tax of the show in it."""
     if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == new.client_id)).first():
         return
     if not correcting:
@@ -425,6 +452,7 @@ def trade(session: Session, user: User | None, show: CardShow, new: NewTrade, *,
         cash_received_cents=new.cash_received_cents,
         cash_method=PaymentMethod.SHOW_CASH,
         lot=new.lot.strip(),
+        tax=sales_tax.show_rule(session, show),
     )
     count = len(new.cards_in)
     show.buys.append(
@@ -500,7 +528,8 @@ def standing_sales(show: CardShow) -> list[CardShowSale]:
 def sale_tax_cents(sale: CardShowSale) -> int:
     if sale.tax_cents is not None:
         return sale.tax_cents
-    return sum(sales.michigan_sales_tax_cents(line.price_cents, sales.MICHIGAN) for line in sale.lines)
+    tax = sales_tax.show_rule(object_session(sale), sale.show)
+    return sum(tax.on_top(line.price_cents) for line in sale.lines)
 
 
 def sale_total_cents(sale: CardShowSale) -> int:
@@ -528,7 +557,7 @@ def close(session: Session, user: User | None, show: CardShow, counted_cash_cent
     if counted_cash_cents is not None and counted_cash_cents < 0:
         raise BookkeepingError("The cash counted can't be negative.")
     to_book = [
-        sales.ShowSale(line.card_id, line.price_cents, PaymentMethod(sale.payment_method))
+        sales.ShowSale(line.card_id, line.price_cents, PaymentMethod(sale.payment_method), show.tax_state)
         for sale in show.sales
         if sale.entry_id is None
         for line in sale.lines

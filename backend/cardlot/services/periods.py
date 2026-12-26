@@ -31,11 +31,10 @@ from ..models import (
 from ..money import dollars, split_even
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, features, feeds, ledger, reports, stock_on_date
+from . import business, features, feeds, ledger, reports, sales_tax, stock_on_date
 from .booking import book
 from .ledger import LineInput
 from .sale_changes import sale_changes
-from .sales import MICHIGAN
 
 OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
 MONTHS_PER_QUARTER = 3
@@ -201,11 +200,12 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
         .where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
         .options(selectinload(Sale.items), selectinload(Sale.pile_items))
     ).all()
+    home = sales_tax.home_state(session)
     michigan = out_of_state = shipping = 0
     for sale in sales:
         price = sum(item.price_cents for item in [*sale.items, *sale.pile_items])
         shipping += sale.shipping_cents
-        if sale.buyer_state == MICHIGAN:
+        if sale.buyer_state == home:
             michigan += price
         else:
             out_of_state += price
@@ -213,7 +213,7 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
         if change.sale.channel not in OWN_SALE_CHANNELS or not first <= change.day <= last:
             continue
         shipping -= change.shipping_cents
-        if change.sale.buyer_state == MICHIGAN:
+        if change.sale.buyer_state == home:
             michigan -= change.refunded_cents
         else:
             out_of_state -= change.refunded_cents

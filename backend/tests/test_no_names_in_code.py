@@ -34,15 +34,9 @@ ALLOWED: dict[str, dict[str, int]] = {
     # Our bank account's name is the default until one is picked in Settings (#428).
     "backend/cardlot/services/accounts.py": {"jljcardlot": 1, "jesse": 4, "lucas": 4, "jaren": 4},  # also the partners
     # Michigan and its sales tax (the state, #428, and sales tax, #431).
-    "backend/cardlot/models.py": {"mi": 1},
-    "backend/cardlot/routes/events.py": {"michigan": 1},
-    "backend/cardlot/routes/waiting_sales.py": {"mi": 1},
-    "backend/cardlot/services/card_shows.py": {"michigan": 1},
     "backend/cardlot/services/chart.py": {"michigan": 1},
-    "backend/cardlot/services/periods.py": {"michigan": 9, **EACH},  # also the profit split between the partners
+    "backend/cardlot/services/periods.py": {"michigan": 6, **EACH},  # also the profit split between the partners
     "backend/cardlot/services/purchases.py": {"michigan": 1},
-    "backend/cardlot/services/sales.py": {"michigan": 4, "mi": 1},
-    "backend/cardlot/services/waiting_sales.py": {"mi": 1},
     "backend/cardlot/services/year_end.py": {"michigan": 3},
     f"{SCREENS}/bookkeeping/navigation.ts": {"michigan": 1},
     f"{SCREENS}/bookkeeping/screens/SalesTaxScreen.tsx": {"michigan": 2},
