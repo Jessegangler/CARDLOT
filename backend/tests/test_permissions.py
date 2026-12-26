@@ -80,6 +80,9 @@ APPROVER_ONLY = """
     POST /bookkeeping/accounts/delete
     POST /bookkeeping/accounts/tax-rate
     POST /bookkeeping/accounts/import
+    GET /bookkeeping/expense-kinds/accounts
+    POST /bookkeeping/expense-kinds
+    PATCH /bookkeeping/expense-kinds/{key}
     POST /bookkeeping/starting-balances
     POST /bookkeeping/starting-balances/preview
     POST /bookkeeping/starting-balances/undo

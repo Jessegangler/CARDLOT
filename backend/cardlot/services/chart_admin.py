@@ -23,7 +23,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import Account, CardShowBuy, CardShowSale, FeedLine, JournalLine, MatchRule, Sale, User, WaitingSale
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, expenses, partners, reports
+from . import business, expense_kinds, expenses, partners, reports
 from .chart import (
     KIND_BY_XERO_TYPE,
     MONEY_ACCOUNT_TYPES,
@@ -94,7 +94,7 @@ def posting_rule_accounts(session: Session) -> frozenset[str]:
             reports.RETAINED_EARNINGS,
             *acct.CAPITAL_ACCOUNT_BY_PARTNER.values(),
             *acct.DRAWS_ACCOUNT_BY_PARTNER.values(),
-            *expenses.ACCOUNT_BY_CATEGORY.values(),
+            *expense_kinds.accounts_in_use(session),
             *expenses.ACCOUNT_BY_OTHER_INCOME.values(),
             *partners.DEBIT_ACCOUNT_BY_CONTRIBUTION.values(),
         }

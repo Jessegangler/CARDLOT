@@ -6,13 +6,18 @@
  * screen can show the reason as it is.
  */
 
+import { currentAccount } from "./account";
+
 const SERVER_RETRY_MS = 1000;
 const REFUSED = 403;
+/** Someone else signed in from another tab, so the server did nothing. */
+const SOMEONE_ELSE_NOW = 412;
 const PASSWORD_NEEDED = 428;
 
 let refused: (() => void) | null = null;
 
-/** Called whenever the server says someone may not do something: their role may have changed meanwhile (#437). */
+/** Called whenever the server says someone may not do something: their role may have changed meanwhile (#437), or
+ * someone else is signed in now (#443). */
 export function onRefused(call: (() => void) | null): void {
   refused = call;
 }
@@ -44,9 +49,10 @@ export class ApiError extends Error {
   }
 }
 
-/** The connection is gone, or the server is starting again: the same thing sent later can still work. */
+/** The connection is gone, the server is starting again, or someone else is signed in now: the same thing sent later can
+ * still work. */
 export function isLost(status: number): boolean {
-  return [0, 502, 503, 504].includes(status);
+  return [0, SOMEONE_ELSE_NOW, 502, 503, 504].includes(status);
 }
 
 /** Pulls the plain-English reason out of an error response, with a fallback for responses that have none. */
@@ -74,6 +80,7 @@ export const CHART_NOT_SET_UP =
 async function request(path: string, init: RequestInit, beforeAsking?: () => void): Promise<Response> {
   const headers: Record<string, string> = {};
   if (typeof init.body === "string") headers["Content-Type"] = "application/json";
+  if (currentAccount()) headers["X-Cardlot-Account"] = currentAccount();
 
   const ask = () =>
     fetch(path, { ...init, headers }).catch(() => {
@@ -84,7 +91,7 @@ async function request(path: string, init: RequestInit, beforeAsking?: () => voi
     beforeAsking?.();
     if (await passwordTyped()) response = await ask();
   }
-  if (response.status === REFUSED) refused?.();
+  if ([REFUSED, SOMEONE_ELSE_NOW].includes(response.status)) refused?.();
   if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
   return response;
 }

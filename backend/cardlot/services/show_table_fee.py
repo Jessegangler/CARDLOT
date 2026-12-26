@@ -15,11 +15,9 @@ from .. import audit
 from ..errors import BookkeepingError
 from ..models import Account, CardShow, JournalEntry, JournalLine, User
 from ..permissions import Permission, require
-from .expenses import ACCOUNT_BY_CATEGORY, ExpenseCategory
+from .expense_kinds import table_fee_accounts
 from .reports import BOOKED_STATUSES
 
-# The account also holds licenses, so a person says which one is the table fee.
-FEE_ACCOUNT = ACCOUNT_BY_CATEGORY[ExpenseCategory.BOOTH_AND_TABLE_FEES]
 MOST_SUGGESTED = 5
 
 
@@ -65,6 +63,7 @@ def link(session: Session, user: User | None, show: CardShow, entry_id: int | No
 
 
 def _fees(session: Session, wanted: ColumnElement[bool]) -> list[TableFee]:
+    """The accounts also hold licenses, so a person says which one is the table fee."""
     cents = func.sum(JournalLine.debit_cents - JournalLine.credit_cents)
     rows = session.execute(
         select(JournalEntry.id, JournalEntry.entry_date, JournalEntry.reference, cents)
@@ -72,7 +71,7 @@ def _fees(session: Session, wanted: ColumnElement[bool]) -> list[TableFee]:
         .join(Account, Account.id == JournalLine.account_id)
         .where(
             wanted,
-            Account.books_as == FEE_ACCOUNT,
+            Account.books_as.in_(table_fee_accounts(session)),
             JournalEntry.status.in_(BOOKED_STATUSES),
             JournalEntry.reversed_by_entry_id.is_(None),
             JournalEntry.reverses_entry_id.is_(None),

@@ -4,6 +4,7 @@
  * says so (#558).
  */
 
+import { ownKey } from "../../lib/account";
 import { paymentName } from "../../lib/moneyAccounts";
 import { parseDollarsToCents } from "../inventory/purchase/purchaseLogic";
 import { checkBuy, emptyBuy, isTyped, type BuyDraft } from "../inventory/showMode/buyLogic";
@@ -116,14 +117,17 @@ export function stillWaiting(waiting: WaitingEntry[], show: OpenShow): WaitingEn
 }
 
 /** Each show has its own place, so starting the next show can't wipe a sale that never reached the server. */
-const storageKey = (showId: number) => `cardlot_show_entries_${showId}`;
-/** Where the last show was kept before that. Still read, so an update in the middle of a show loses nothing. */
+const showKey = (showId: number) => `cardlot_show_entries_${showId}`;
+/** Each person's own: someone else who signs in on this device never sees or sends them, and two businesses can both have
+ * a show with this number (#443). */
+const storageKey = (showId: number) => ownKey(showKey(showId));
+/** Where the last show was kept before each had its own place. */
 const OLD_STORAGE_KEY = "cardlot_show_entries";
 
 /** The shows this browser couldn't keep, because its storage is blocked or full (#558): what the screen has, and the ids
  * of the entries that neither the device nor the server has. Opening another page of CARDLOT doesn't lose these, and
  * the browser asks before it closes or reloads the page. */
-const onlyInMemory = new Map<number, { kept: KeptEntries; onlyHere: string[] }>();
+const onlyInMemory = new Map<string, { kept: KeptEntries; onlyHere: string[] }>();
 
 const askBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
 
@@ -140,7 +144,7 @@ export function keepEntries(kept: KeptEntries, onServer: string[] = []): KeepRes
   let result: KeepResult = { isKept: true, onlyHere: [] };
   try {
     localStorage.setItem(storageKey(kept.showId), JSON.stringify(kept));
-    onlyInMemory.delete(kept.showId);
+    onlyInMemory.delete(storageKey(kept.showId));
   } catch {
     // An earlier copy can still be there, so what hasn't changed since is safe. The server's copy of a half typed one is
     // safe too, unless the device has an older one: after a reload that one would be saved over it.
@@ -152,7 +156,7 @@ export function keepEntries(kept: KeptEntries, onServer: string[] = []): KeepRes
     const onlyHere = entriesIn(kept)
       .filter((entry) => !same.has(JSON.stringify(entry)) && !isOnServer(entry))
       .map((entry) => entry.draft.id);
-    onlyInMemory.set(kept.showId, { kept, onlyHere });
+    onlyInMemory.set(storageKey(kept.showId), { kept, onlyHere });
     result = { isKept: false, onlyHere };
   }
   if ([...onlyInMemory.values()].some((each) => each.onlyHere.length > 0)) {
@@ -172,14 +176,14 @@ function entriesIn(kept: KeptEntries | null) {
 }
 
 export function keptEntries(showId: number): KeptEntries {
-  const kept = onlyInMemory.get(showId)?.kept ?? storedEntries(showId);
+  const kept = onlyInMemory.get(storageKey(showId))?.kept ?? storedEntries(showId);
   return kept ?? { showId, drafts: emptyDrafts(), waiting: [], hideCosts: false };
 }
 
 function storedEntries(showId: number): KeptEntries | null {
   try {
-    const stored = localStorage.getItem(storageKey(showId)) ?? localStorage.getItem(OLD_STORAGE_KEY);
-    const kept = JSON.parse(stored ?? "null") as KeptEntries | null;
+    takeOldEntries(showId);
+    const kept = JSON.parse(localStorage.getItem(storageKey(showId)) ?? "null") as KeptEntries | null;
     if (kept?.showId === showId && kept.drafts && Array.isArray(kept.waiting)) {
       return { ...kept, drafts: { ...emptyDrafts(), ...kept.drafts } };
     }
@@ -187,6 +191,18 @@ function storedEntries(showId: number): KeptEntries | null {
     // Storage blocked or holding junk.
   }
   return null;
+}
+
+/** From before entries were kept per person: whoever opens the show first gets them, and nobody after that. */
+function takeOldEntries(showId: number) {
+  const own = storageKey(showId);
+  for (const old of [showKey(showId), OLD_STORAGE_KEY]) {
+    const stored = localStorage.getItem(old);
+    if (old === own || stored === null || localStorage.getItem(own) !== null) continue;
+    if (old === OLD_STORAGE_KEY && (JSON.parse(stored) as KeptEntries | null)?.showId !== showId) continue;
+    localStorage.setItem(own, stored);
+    localStorage.removeItem(old);
+  }
 }
 
 const DEVICE_KEY = "cardlot_device";

@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { buildExpenseRequest } from "./expenseApi";
-import { buildExpensePreview, type ExpenseInput } from "./expenseLogic";
+import type { ExpenseKind } from "./expenseKindsApi";
+import { buildExpensePreview as buildPreview, type ExpenseInput } from "./expenseLogic";
+
+const KINDS: ExpenseKind[] = [
+  {
+    key: "shipping_supplies",
+    name: "Shipping supplies",
+    account_code: "6351",
+    account: "6351 Shipping and Packaging Supplies",
+    hidden: false,
+  },
+  { key: "unknown", name: "Not sure", account_code: "9000", account: "9000 Clearing", hidden: false },
+];
+const buildExpensePreview = (input: ExpenseInput) => buildPreview(input, KINDS);
 
 const supplies: ExpenseInput = {
   category: "shipping_supplies",
