@@ -169,6 +169,10 @@ Once a month it brings one business back by itself, another one each time, in a 
 counts the cards, entries and photos. `cardlot-offsite status` says when the copy and the test last worked, what is
 wrong, and how many seconds bringing that business back took.
 
+**Not before accounts can be closed** (#587): closing one promises that its backups go too. This copy keeps month ends
+for a year, so don't switch it on until a business that was deleted at the front desk leaves the copy as well, with the
+old lists of logins (#445).
+
 ## A lost server
 
 1. Get a new server and do steps 1 to 3 of "Set it up". Don't make a business. Point the web address at it.
@@ -176,6 +180,8 @@ wrong, and how many seconds bringing that business back took.
    needs two of their recovery codes.
 3. Make `/etc/cardlot/offsite.env` as above, with the same values.
 4. `cardlot-offsite bring-back`. It brings every business back with its books, photos and logins, and opens them.
+   It names each one that didn't come back. That one stays closed: do this step again when the cause is gone, and it
+   brings only who is missing. The same when it was cut off halfway.
 5. Each owner connects eBay and the bank again, and checks the cards on hold: they may have sold since the copy.
 
 Count on an hour for the new server, and a few minutes for each business. The web address may take longer to move.

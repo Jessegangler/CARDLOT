@@ -54,6 +54,11 @@ class MadeUpServer:
             session.add_all(Card(serial=f"TEST-{each}", description="TEST") for each in range(cards))
         engine.dispose()
 
+    def lose(self):
+        for folder in (self.data, self.desk, self.own):
+            shutil.rmtree(folder)
+        self.data.mkdir()
+
     def ask(self, number, question):
         with closing(sqlite3.connect(self.data / str(number) / "cardlot.db")) as books:
             return books.execute(question).fetchone()[0]
@@ -67,7 +72,8 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "KEYS_DIR", tmp_path / "keys")
     made = MadeUpServer(tmp_path)
     with Businesses(made.desk)._list() as businesses:
-        businesses.execute("INSERT INTO businesses VALUES (1, 'TEST Alpha', 'open', '')")
+        for number, name in ((1, "TEST Alpha"), (2, "TEST Beta")):
+            businesses.execute("INSERT INTO businesses VALUES (?, ?, 'open', '')", (number, name))
     made.add(1, cards=2)
     made.add(2, cards=3)
     return made
@@ -75,15 +81,13 @@ def server(tmp_path, monkeypatch):
 
 def test_a_lost_server_comes_back_with_everyones_books_and_logins(server):
     server.offsite.copy()
-    for folder in (server.data, server.desk, server.own):
-        shutil.rmtree(folder)
-    server.data.mkdir()
-
+    server.lose()
+    server.offsite.copy()  # the timer, before anything is brought back: an empty copy would hide the real one
     server.offsite.bring_back()
     assert [server.ask(number, "SELECT COUNT(*) FROM cards") for number in (1, 2)] == [2, 3]
     assert server.ask(2, "SELECT desk_key FROM users") == "TEST-key-2"
     assert (server.data / "1/files/TEST.jpg").read_bytes() == b"TEST photo"
-    assert [each.name for each in Businesses(server.desk).all()] == ["TEST Alpha"]
+    assert [each.name for each in Businesses(server.desk).all()] == ["TEST Alpha", "TEST Beta"]
     assert server.versions.of(2) == "a" * 40
     assert server.system[0] == ("systemctl", "stop") and server.system[-1] == ("systemctl", "start")
     with pytest.raises(OffsiteFailed, match="businesses on this server already"):
@@ -109,7 +113,7 @@ def test_every_month_another_business_is_tried(server):
     server.offsite._note(tested_at="2020-01-31T00:00:00+00:00")
     server.offsite.test_if_due()
     assert server.offsite.state().tested_business == 2
-    assert sorted(each.name for each in server.own.iterdir()) == ["front-desk.db", "state.json"]  # nothing left
+    assert sorted(each.name for each in server.own.iterdir()) == ["front-desk.db", "lock", "state.json"]  # nothing left
 
 
 def test_a_copy_that_does_not_come_back_whole_is_noticed_until_it_does(server, monkeypatch):
@@ -143,3 +147,75 @@ def test_one_business_that_fails_does_not_hold_up_the_others(server):
     server.fails = set()
     server.offsite.copy()
     assert server.offsite.state().copy_problem == ""
+
+
+def test_a_business_that_lost_its_books_is_named_and_its_backups_stay_in_the_copy(server):
+    server.offsite.copy()
+    (server.data / "2/cardlot.db").unlink()
+    with pytest.raises(OffsiteFailed, match="Business 2 has no books"):
+        server.offsite.copy()
+    server.lose()
+    server.offsite.bring_back()
+    assert server.ask(2, "SELECT COUNT(*) FROM cards") == 3
+
+
+def test_bringing_back_again_brings_only_who_is_missing(server):
+    server.offsite.copy()
+    server.lose()
+    server.fails = {2}
+    with pytest.raises(OffsiteFailed, match="Business 2 did not come back"):
+        server.offsite.bring_back()
+    assert server.system[-1] == ("systemctl", "start")
+    assert server.versions.is_kept_closed(2) and not server.versions.is_kept_closed(1)
+    with closing(sqlite3.connect(server.data / "1/cardlot.db")) as books, books:  # they work on meanwhile
+        books.execute("DELETE FROM cards")
+
+    server.fails = set()
+    server.offsite.bring_back()
+    assert [server.ask(number, "SELECT COUNT(*) FROM cards") for number in (1, 2)] == [0, 3]
+    assert not server.versions.is_kept_closed(2)
+
+
+def test_one_that_was_cut_off_is_finished_before_anything_is_sent(server, monkeypatch):
+    server.offsite.copy()
+    server.lose()
+
+    def power_cut(*_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(server.offsite, "_bring_one", power_cut)
+    with pytest.raises(KeyboardInterrupt):
+        server.offsite.bring_back()
+    monkeypatch.delattr(server.offsite, "_bring_one")
+    with pytest.raises(OffsiteFailed, match="was cut off"):
+        server.offsite.copy()
+    server.offsite.bring_back()
+    assert [server.ask(number, "SELECT COUNT(*) FROM cards") for number in (1, 2)] == [2, 3]
+    server.offsite.copy()
+
+
+def test_a_business_that_is_nowhere_in_the_copy_is_named(server):
+    shutil.rmtree(server.data / "2")
+    with pytest.raises(OffsiteFailed, match="Business 2 has no books"):
+        server.offsite.copy()
+    server.lose()
+    with pytest.raises(OffsiteFailed, match="Business 2 did not come back: it has no backups"):
+        server.offsite.bring_back()
+    assert server.ask(1, "SELECT COUNT(*) FROM cards") == 2
+
+
+def test_only_one_at_a_time(server):
+    with server.offsite._alone():
+        for what in (server.offsite.copy, server.offsite.test, server.offsite.bring_back):
+            with pytest.raises(OffsiteFailed, match="busy already"):
+                what()
+
+
+def test_links_in_a_business_folder_are_not_followed(server, tmp_path):
+    (tmp_path / "secret").write_text("TEST of someone else")
+    server.offsite.copy()
+    (server.data / "1/backups/files/link").symlink_to(tmp_path / "secret")
+    server.offsite.copy()
+    server.lose()
+    server.offsite.bring_back()
+    assert not (server.data / "1/backups/files/link").exists()
