@@ -10,18 +10,20 @@ Rules enforced here, not in the API or the screens:
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import (
+    HISTORY_SOURCES,
     Account,
     Channel,
+    Document,
     EntrySource,
     EntryStatus,
     JournalEntry,
@@ -56,6 +58,8 @@ class LineInput:
     card_id: int | None = None
     contact_id: int | None = None
     is_grading: bool = False  # a grading fee added to the card's cost
+    tax_state: str | None = None  # sales tax: the state it is for
+    taxable_cents: int | None = None  # sales tax in a trade: what it was worked out on
 
 
 def month_key(day: date) -> str:
@@ -147,10 +151,24 @@ def update_draft(
     _check_lines(session, lines)
     entry.entry_date = entry_date
     entry.reference = reference.strip()
-    entry.lines = _journal_lines(lines)
+    entry.lines = _journal_lines(_with_tax_details(entry, lines))
     session.flush()
     audit.log(session, user, "entry.update", "journal_entry", entry.id, entry.reference)
     return entry
+
+
+def _with_tax_details(entry: JournalEntry, lines: Sequence[LineInput]) -> list[LineInput]:
+    """The bookkeeping screen sends a draft's lines without the state of their sales tax, so those keep the one they
+    had. The taxed amount only holds while the tax does."""
+    before = {line.account_id: line for line in entry.lines if line.tax_state is not None}
+    kept = []
+    for line in lines:
+        old = before.get(line.account_id)
+        if old is not None and line.tax_state is None:
+            same = (line.debit_cents, line.credit_cents) == (old.debit_cents, old.credit_cents)
+            line = replace(line, tax_state=old.tax_state, taxable_cents=old.taxable_cents if same else None)
+        kept.append(line)
+    return kept
 
 
 def _require_may_book(user: User | None, action: str, at_show: bool) -> None:
@@ -179,6 +197,8 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> No
         raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}: reverse it instead of deleting it.")
     audit.log(session, user, "entry.delete_draft", "journal_entry", entry.id, entry.reference)
     session.execute(delete(Receipt).where(Receipt.entry_id == entry.id))
+    # SQLite gives a deleted entry's number to the next one, which would then count as what the renewal cost.
+    session.execute(update(Document).where(Document.cost_entry_id == entry.id).values(cost_entry_id=None))
     session.delete(entry)
     try:
         session.flush()
@@ -200,8 +220,10 @@ def reverse_entry(
         raise BookkeepingError(f"Entry {entry.id} is already reversed.")
     if entry.reverses_entry_id is not None:
         raise BookkeepingError(f"Entry {entry.id} is itself a reversal: make a new entry instead.")
-    if entry.source == EntrySource.XERO_HISTORY:
-        raise BookkeepingError(f"Entry {entry.id} is Xero history (read-only): fix it with a new entry instead.")
+    if entry.source in HISTORY_SOURCES:
+        raise BookkeepingError(
+            f"Entry {entry.id} came over from another program (read-only): fix it with a new entry instead."
+        )
     reversal = create_draft(
         session,
         user,
@@ -218,6 +240,8 @@ def reverse_entry(
                 description=line.description,
                 card_id=line.card_id,
                 contact_id=line.contact_id,
+                tax_state=line.tax_state,
+                taxable_cents=line.taxable_cents,
             )
             for line in entry.lines
         ],
@@ -240,6 +264,8 @@ def _journal_lines(lines: Sequence[LineInput]) -> list[JournalLine]:
             card_id=line.card_id,
             contact_id=line.contact_id,
             is_grading=line.is_grading,
+            tax_state=line.tax_state,
+            taxable_cents=line.taxable_cents,
         )
         for line in lines
     ]

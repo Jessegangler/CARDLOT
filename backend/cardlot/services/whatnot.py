@@ -2,7 +2,8 @@
 
 Before a show, cards are picked with a listed price. After it, each card is Sold, No bids or Cancelled:
 * sold: the card is Sold on Whatnot and waits for the Whatnot payout, which books the sale and its cost (B3 B);
-* no bids: shown once more; from the third showing it lives in the Bundle box (never sent to eBay);
+* no bids: shown once more; from the third showing it lives in the bundle box (never sent to eBay). The business can
+  change how many showings, and the box's name, or leave it out (``bundle_box``);
 * cancelled: nothing changes.
 No money moves for these cards, so nothing is booked: the payout is the money.
 
@@ -20,12 +21,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import (
+    BusinessChoice,
+    Card,
     CardStatus,
     Channel,
     LowValueMove,
@@ -40,11 +43,13 @@ from ..models import (
 )
 from ..money import split_proportional
 from ..permissions import Permission, require
-from . import ebay_ending, low_value_cards
+from . import business_choices, ebay_ending, low_value_cards
 from .cards import back_with_us, card_leaving, check_lowest_price, load_card, load_sellable_card
 
-BUNDLE_BOX = "Bundle box"
-SHOWINGS_BEFORE_BUNDLE_BOX = 3
+BUNDLE_BOX_CHOICE = "bundle_box"
+# The box's name, and after how many showings with no bids a card goes into it. 0 showings: no card does.
+STARTING_BUNDLE_BOX = {"name": "Bundle box", "after_showings": 3}
+MOST_SHOWINGS = 20
 
 
 @dataclass(frozen=True)
@@ -59,6 +64,34 @@ class CardResult:
     result: ShowResult
     sold_cents: int | None = None
     bundle: int | None = None
+
+
+def bundle_box(session: Session) -> dict:
+    """``name`` and ``after_showings``, as the business set them or as CARDLOT starts."""
+    row = session.get(BusinessChoice, BUNDLE_BOX_CHOICE)
+    return dict(row.value if row else STARTING_BUNDLE_BOX)
+
+
+def save_bundle_box(session: Session, user: User | None, name: str, after_showings: int) -> dict:
+    """A new name is the same box renamed, so every card whose location is the old name moves to the new one."""
+    require(user, "change the bundle box", Permission.BUSINESS)
+    name = " ".join(name.split())
+    if not name:
+        raise BookkeepingError("Give the box a name.")
+    if not 0 <= after_showings <= MOST_SHOWINGS:
+        raise BookkeepingError(f"Pick 0 to {MOST_SHOWINGS} showings.")
+    old_name = bundle_box(session)["name"]
+    said = f"Whatnot bundle box: {name}, after {after_showings} showings with no bids"
+    if name != old_name:
+        # Cards already somewhere else by the new name could never be told apart from the box's again.
+        elsewhere = select(Card.id).where(func.lower(Card.location) == name.lower(), Card.location != old_name)
+        if session.scalar(elsewhere.limit(1)) is not None:
+            raise BookkeepingError(f"Some cards are already in a place called {name}. Pick another name.")
+        moved = session.execute(update(Card).where(Card.location == old_name).values(location=name)).rowcount
+        said += f" (renamed from {old_name}, {moved} cards moved with it)"
+    box = {"name": name, "after_showings": after_showings}
+    business_choices.save(session, user, BUNDLE_BOX_CHOICE, box, said)
+    return box
 
 
 def create_show(
@@ -223,11 +256,12 @@ def record_results(
             check_lowest_price(user, load_card(session, result.card_id), result.sold_cents)
     if giveaway_cards is None and show.giveaway_cards:
         raise BookkeepingError("Say how many giveaway cards went out, 0 if none did.")
+    box = bundle_box(session)
     for result in results:
         row = by_card[result.card_id]
         row.result, row.bundle = result.result, result.bundle
         row.sold_cents = result.sold_cents if result.result == ShowResult.SOLD else None
-        _apply(session, row)
+        _apply(session, row, box)
     if giveaway_cards:
         low_value_cards.give_away(
             session,
@@ -243,7 +277,7 @@ def record_results(
     return show
 
 
-def _apply(session: Session, row: WhatnotShowCard) -> None:
+def _apply(session: Session, row: WhatnotShowCard, box: dict) -> None:
     card = row.card
     if row.result == ShowResult.SOLD:
         if card.status not in (CardStatus.HOLD, CardStatus.LISTED):
@@ -252,8 +286,8 @@ def _apply(session: Session, row: WhatnotShowCard) -> None:
         return
     if row.result == ShowResult.NO_BIDS:
         card.times_shown += 1
-        if card.times_shown >= SHOWINGS_BEFORE_BUNDLE_BOX:
-            card.status, card.location = CardStatus.HOLD, BUNDLE_BOX
+        if box["after_showings"] and card.times_shown >= box["after_showings"]:
+            card.status, card.location = CardStatus.HOLD, box["name"]
             return  # never for sale on eBay again: a listing that is still up stays on the "Still live on eBay" list
     if card.status == CardStatus.LISTED:
         # Back from the show unsold. Its listing still stands, or was ended for the show and can be made again (#231).

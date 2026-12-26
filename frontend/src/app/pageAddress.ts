@@ -27,11 +27,11 @@ export interface PageState {
 const PAGES: Record<string, string[]> = {
   home: [],
   calendar: [],
-  performance: ["overview", "kept", "profit", "best", "fees", "channels", "lots", "marketing", "goals"],
+  performance: ["overview", "kept", "owners", "profit", "best", "fees", "channels", "lots", "marketing", "goals"],
   inventory: ["dash", "db", "an", "lots", "grading", "consignment", "low", "sales", "returns"],
   events: ["all", "shows", "whatnot"],
   bookkeeping: Object.keys(SCREEN_TITLES),
-  ops: ["miles", "docs", "history", "track"],
+  ops: ["miles", "docs", "workers", "history", "track"],
   sabo: ["home", "sell", "deals", "buy", "ops", "wn", "watches"],
   notifs: ["inbox", "history"],
   // "beta-testing" goes with the DEVELOPMENT TOOLS (#475).

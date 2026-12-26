@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { uses, type Feature } from "../../lib/features";
+import { canBePicked, nameOf, teamToPick } from "../../lib/team";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
-import { PARTNERS } from "../home/todosApi";
 import { isUsed, loadShowJobs, saveShowJobs, type ShowJobInput } from "../sabo/showJobsApi";
 
 const MOST_DAYS = 30;
@@ -64,9 +64,14 @@ export function ShowJobs({ isApprover, say }: { isApprover: boolean; say: (text:
               onChange={(e) => change(index, { owner: e.target.value })}
             >
               <option value="">Pick for each show</option>
-              {[...new Set([...PARTNERS, job.owner])].filter(Boolean).map((name) => (
-                <option key={name}>{name}</option>
+              {teamToPick().map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
               ))}
+              {job.owner && !canBePicked(job.owner) ? (
+                <option value={job.owner}>{nameOf(job.owner)}, who can&apos;t be picked any more</option>
+              ) : null}
             </select>
             <select
               className="in set-select"

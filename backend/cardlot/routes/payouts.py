@@ -12,8 +12,8 @@ from sqlalchemy import select
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
-from ..models import FeedLine, Payout, PayoutLine, PayoutStatus
-from ..services import ebay_payouts, payout_batch, payout_fetch, payout_reconcile, uploads
+from ..models import FeedLine, Payout, PayoutLine, PayoutStatus, SalePileItem
+from ..services import ebay_matching, ebay_payouts, payout_batch, payout_fetch, payout_reconcile, uploads
 from .bookkeeping import EntryOut, entry_detail
 from .events import CardOut
 
@@ -38,6 +38,7 @@ class PayoutLineOut(BaseModel):
     card: CardOut | None
     cards_sold: int
     serials: list[str]
+    pile: str | None  # the low-value cards it sold by count, in words
     match_method: str | None
     net_after_fees_cents: int | None
     profit_cents: int | None
@@ -115,11 +116,19 @@ class PickedCardIn(BaseModel):
     count: int = 1
 
 
+class PickedPileIn(BaseModel):
+    """Low-value cards by count. No ``pile_id``: the ones in no named pile."""
+
+    pile_id: int | None = None
+    count: int
+
+
 class MatchIn(BaseModel):
-    """One card, or for a lot ``cards``: every card it had."""
+    """One card, or for a lot ``cards``: every card it had. Or a ``pile`` they were counted out of."""
 
     card_id: int | None = None
     cards: list[PickedCardIn] = []
+    pile: PickedPileIn | None = None
 
 
 class FetchedOut(BaseModel):
@@ -295,6 +304,10 @@ def match_line(payout_id: int, line_id: int, body: MatchIn, session: DbSession, 
     payout = _load(session, payout_id)
     if body.card_id is not None:
         ebay_payouts.match_line(session, user, payout, line_id, body.card_id)
+    elif body.pile is not None:
+        ebay_payouts.match_line_to_pile(
+            session, user, payout, line_id, ebay_matching.FromPile(**body.pile.model_dump())
+        )
     else:
         picked = [ebay_payouts.PickedCard(each.card_id, each.count) for each in body.cards]
         ebay_payouts.match_line_to_cards(session, user, payout, line_id, picked)
@@ -333,7 +346,9 @@ def _summary(payout: Payout) -> PayoutSummaryOut:
 def _detail(session: DbSession, payout: Payout) -> PayoutOut:
     lines = []
     for line in payout.lines:
-        items = ebay_payouts.sold_items(session, line)
+        cards = ebay_payouts.sold_items(session, line)
+        pile = session.get(SalePileItem, line.pile_item_id) if line.pile_item_id else None
+        items = [*cards, pile] if pile else cards
         nets = [item.net_after_fees_cents for item in items]
         net_after_fees = sum(nets) if nets and None not in nets else None
         lines.append(
@@ -353,8 +368,9 @@ def _detail(session: DbSession, payout: Payout) -> PayoutOut:
                 net_cents=line.net_cents,
                 ebay_tax_cents=line.ebay_tax_cents,
                 card=CardOut.of(line.card) if line.card else None,
-                cards_sold=len(items),
-                serials=list(dict.fromkeys(item.card.serial for item in items)),
+                cards_sold=pile.count if pile else len(cards),
+                serials=list(dict.fromkeys(item.card.serial for item in cards)),
+                pile=f"{pile.count:,} x {pile.description}" if pile else None,
                 match_method=line.match_method.value if line.match_method else None,
                 net_after_fees_cents=net_after_fees,
                 profit_cents=net_after_fees - sum(item.cost_cents for item in items)

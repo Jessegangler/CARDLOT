@@ -14,9 +14,16 @@ const ROLES = {
   business_roles: [{ id: 7, name: "TEST packer", started_from: "partner", permissions: ["see_cost"], available: true }],
 };
 const login = (id: number, role: string) => ({ id, username: `test-${id}`, display_name: "", role });
-const USERS = [
-  { ...login(1, "approver"), business_role_id: null },
-  { ...login(2, "partner"), business_role_id: null },
+const asPerson = {
+  business_role_id: null,
+  business_role: null,
+  switched_off: false,
+  last_sign_in_at: null,
+  open_todos: 0,
+};
+const PEOPLE = [
+  { ...login(1, "approver"), ...asPerson },
+  { ...login(2, "partner"), ...asPerson },
 ];
 
 let sent: [string, string, unknown][];
@@ -35,7 +42,7 @@ beforeEach(() => {
         sent.push([String(init.method), path, body]);
         return reply({ id: 9, ...body });
       }
-      if (path === "/api/users") return reply(USERS);
+      if (path === "/api/people") return reply({ people: PEOPLE, invitations: [] });
       if (path === "/api/roles") return reply(ROLES);
       return reply({ permissions: ["see_cost", "sell"] });
     }),
@@ -58,6 +65,7 @@ const fineTune = async () => {
 it("sends what is ticked on and off for one person", async () => {
   const opened = await fineTune();
   expect(screen.queryByRole("button", { name: "Fine-tune what test-1 can do" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Switch off test-2" })).toBeInTheDocument();
   // Nobody can lose these while CARDLOT hides no figures.
   expect(opened.getByRole("checkbox", { name: /^See what a card cost/ })).toBeDisabled();
   fireEvent.click(opened.getByRole("checkbox", { name: /^Sell/ }));

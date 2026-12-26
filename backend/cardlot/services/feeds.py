@@ -19,6 +19,7 @@ from ..errors import BookkeepingError
 from ..imports import bank_csv
 from ..imports.wallet import LineRole
 from ..models import (
+    HISTORY_SOURCES,
     Account,
     BankConnection,
     CardShow,
@@ -38,7 +39,7 @@ from ..models import (
 )
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import show_posting, wallet_matching
+from . import renewal_costs, show_posting, wallet_matching
 from .booking import book
 from .ledger import LineInput
 
@@ -59,7 +60,8 @@ class FeedImportResult:
 
 @dataclass(frozen=True)
 class Suggestion:
-    """B7 B: what the app thinks a line is. ``kind`` is payout, entry, show, transfer, fee or rule."""
+    """B7 B: what the app thinks a line is. ``kind`` is payout, entry, show, transfer, fee, renewal or
+    rule."""
 
     kind: str
     label: str
@@ -67,6 +69,7 @@ class Suggestion:
     rule_id: int | None = None
     account_id: int | None = None
     show_id: int | None = None
+    document_id: int | None = None  # kind "renewal": the paper it pays for; ``account_id`` None: not picked yet
 
 
 def import_bank_file(
@@ -157,10 +160,10 @@ def unclaimed_twin(
     return min(twins, key=lambda twin: (abs((twin.line_date - line_date).days), twin.id), default=None)
 
 
-def suggest(session: Session, line: FeedLine) -> Suggestion | None:
+def suggest(session: Session, line: FeedLine, user: User | None = None) -> Suggestion | None:
     """B7 B, in this order: 1. a payout ID in the text; 2. a booked entry with the same amount within 3 days;
     3. a payment at a card show that isn't in the books yet; 4. a transfer or a fee, when a PayPal or Venmo statement
-    says so (#145); 5. a saved rule."""
+    says so (#145); 5. what a renewed paper cost (#234), if the ``user`` may see that paper; 6. a saved rule."""
     payout = _payout_named_in(session, line)
     if payout is not None and payout.entry_id is not None:
         return Suggestion("payout", f"eBay Payout {payout.payout_ref}", entry_ids=(payout.entry_id,))
@@ -181,6 +184,10 @@ def suggest(session: Session, line: FeedLine) -> Suggestion | None:
         fee_account = _account_suggested(session, wallet_matching.fee_account_id(session, line))
         if fee_account is not None:
             return Suggestion("fee", f"{fee_account.code} {fee_account.name}", account_id=fee_account.id)
+    paper = renewal_costs.paper_paid_by(session, line, user)
+    if paper is not None:
+        words = renewal_costs.in_words(paper)
+        return Suggestion("renewal", words, account_id=paper.cost_account_id, document_id=paper.id)
     rule = _matching_rule(session, line)
     if rule is not None:
         code = rule.account.code or rule.account.name
@@ -638,13 +645,13 @@ def _matching_rule(session: Session, line: FeedLine) -> MatchRule | None:
 
 
 def _is_matchable(session: Session, entry: JournalEntry, account_id: int) -> bool:
-    """Posted entries, and Xero history entries no feed line has matched yet: bank lines from before go-live
-    confirm journals that came over from Xero (B10 D). And a transfer that only the other account has confirmed."""
+    """Posted entries, and entries from Xero or QuickBooks no feed line has matched yet: bank lines from before go-live
+    confirm what came over from there (B10 D). And a transfer that only the other account has confirmed."""
     if entry.status == EntryStatus.POSTED:
         return not _is_voided(session, entry)
     if wallet_matching.waits_for_other_side(session, entry, account_id):
         return True
-    if entry.source != EntrySource.XERO_HISTORY:
+    if entry.source not in HISTORY_SOURCES:
         return False
     return session.scalar(select(func.count(FeedMatch.id)).where(FeedMatch.entry_id == entry.id)) == 0
 

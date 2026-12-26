@@ -36,15 +36,21 @@ from ..models import (
     JournalLine,
     LowValueMove,
     MileageLeg,
+    Owner,
+    OwnerHours,
+    PayRun,
     Sale,
     SaleItem,
     SalePileItem,
     WhatnotShow,
     WhatnotShowCard,
+    Worker,
+    WorkerDebt,
+    WorkerPayment,
     as_utc,
 )
 from ..us_time import local
-from . import business
+from . import business, selling_places, worker_debts
 from .accounts import payment_accounts
 from .completed_sales import CompletedSale, completed_sales
 from .named_piles import every_pile
@@ -162,6 +168,7 @@ def own_cards(session: Session) -> list[Sheet]:
         # A card that came back is here again: with its old sale the importer would count it as sold.
         return lambda card: pick(sales[card.id]) if card.status == CardStatus.SOLD and card.id in sales else None
 
+    sold_where = CHANNEL_WORDS | selling_places.names(session)
     columns = [
         *_card_columns(),
         Column("Price paid", lambda card: card.cost_cents, is_money=True),
@@ -169,7 +176,7 @@ def own_cards(session: Session) -> list[Sheet]:
         Column("Date sold", sold(lambda sale: sale.sold_date)),
         Column("Sold price", sold(lambda sale: sale.price_cents), is_money=True),
         Column("Net after fees", sold(lambda sale: sale.net_cents if sale.fees_known else None), is_money=True),
-        Column("Sold where", sold(lambda sale: CHANNEL_WORDS.get(sale.channel, ""))),
+        Column("Sold where", sold(lambda sale: sold_where.get(sale.channel, ""))),
         Column("Who has it", lambda card: card.consignment.contact.name if card.consignment else ""),
         *_extra_columns(session),
     ]
@@ -301,10 +308,11 @@ def sales(session: Session) -> list[Sheet]:
         .outerjoin(JournalEntry, JournalEntry.id == Sale.entry_id)
         .order_by(Sale.sale_date, Sale.id)
     )
+    sold_where = CHANNEL_WORDS | selling_places.names(session)
     sale_columns = [
         Column("Sale", lambda row: row.Sale.id),
         Column("Date", lambda row: row.Sale.sale_date),
-        Column("Sold where", lambda row: CHANNEL_WORDS.get(row.Sale.channel, "")),
+        Column("Sold where", lambda row: sold_where.get(row.Sale.channel, "")),
         Column("Reference", lambda row: row.reference),
         Column("Order number", lambda row: row.Sale.order_number),
         Column("Buyer", lambda row: row.buyer),
@@ -387,10 +395,53 @@ def contacts(session: Session) -> list[Sheet]:
     return [Sheet("Contacts", columns, _stream(session, query.order_by(Contact.name, Contact.id)))]
 
 
+def workers(session: Session) -> list[Sheet]:
+    columns = [
+        Column("Name", lambda worker: worker.name),
+        Column("Kind", lambda worker: worker.kind.value.capitalize()),
+        Column("First day", lambda worker: worker.started_on),
+        Column("Last day", lambda worker: worker.ended_on),
+        Column("W-9 on file since", lambda worker: worker.w9_on),
+        Column("Year paid before CARDLOT", lambda worker: worker.earlier_year),
+        Column("Paid before CARDLOT", lambda worker: worker.earlier_cents, is_money=True),
+        Column("Commission (%)", lambda worker: worker.commission_basis_points / 100),
+    ]
+    query = select(
+        *_of(Worker, "name kind started_on ended_on w9_on earlier_year earlier_cents commission_basis_points id")
+    )
+    payment_columns = [
+        Column("Name", lambda payment: payment.name),
+        Column("What for", lambda payment: payment.what_for),
+        Column("Reported by a card company, PayPal or Venmo", lambda payment: payment.reported_by_others),
+        Column("Entry", lambda payment: payment.entry_id),
+    ]
+    debt_columns = [
+        Column("Name", lambda debt: debt.name),
+        Column("Entry", lambda debt: debt.entry_id),
+    ]
+    debts = select(Worker.name, *_of(WorkerDebt, "entry_id id")).join(Worker)
+    run_columns = [
+        Column("Gross pay", lambda run: run.gross_cents, is_money=True),
+        Column("Held back", lambda run: run.held_back_cents, is_money=True),
+        Column("Employer's taxes", lambda run: run.employer_tax_cents, is_money=True),
+        Column("Entry", lambda run: run.entry_id),
+        Column("Entry of the taxes", lambda run: run.taxes_entry_id),
+    ]
+    runs = select(*_of(PayRun, "gross_cents held_back_cents employer_tax_cents entry_id taxes_entry_id id"))
+    payments = select(Worker.name, *_of(WorkerPayment, "what_for reported_by_others entry_id id")).join(Worker)
+    return [
+        Sheet("Workers", columns, _stream(session, query.order_by(Worker.name))),
+        Sheet("Payments", payment_columns, _stream(session, payments.order_by(WorkerPayment.id))),
+        Sheet("Owed and paid back", debt_columns, _stream(session, debts.order_by(WorkerDebt.id))),
+        Sheet("Pay runs", run_columns, _stream(session, runs.order_by(PayRun.id))),
+    ]
+
+
 def mileage(session: Session) -> list[Sheet]:
+    names = worker_debts.names(session)
     columns = [
         Column("Date", lambda leg: leg.trip_date),
-        Column("Driver", lambda leg: leg.driver),
+        Column("Driver", lambda leg: names.get(leg.driver, leg.driver)),
         Column("From", lambda leg: leg.from_place),
         Column("To", lambda leg: leg.to_place),
         Column("Miles", lambda leg: leg.miles_tenths / 10),
@@ -405,6 +456,16 @@ def mileage(session: Session) -> list[Sheet]:
     wanted = "trip_date driver from_place to_place miles_tenths miles_source category event purpose parking_cents"
     query = select(*_of(MileageLeg, f"{wanted} tolls_cents entry_id"))
     return [Sheet("Mileage", columns, _stream(session, query.order_by(MileageLeg.trip_date, MileageLeg.id)))]
+
+
+def owner_hours(session: Session) -> list[Sheet]:
+    columns = [
+        Column("Date", lambda logged: logged.day),
+        Column("Owner", lambda logged: logged.name),
+        Column("Hours", lambda logged: round(logged.minutes / 60, 2)),
+    ]
+    query = select(OwnerHours.day, Owner.name, OwnerHours.minutes).join(Owner, Owner.id == OwnerHours.owner_id)
+    return [Sheet("Owner hours", columns, _stream(session, query.order_by(OwnerHours.day, OwnerHours.id)))]
 
 
 # The books
@@ -430,12 +491,13 @@ def booked_lines(session: Session) -> list[Sheet]:
         .outerjoin(on_entry, on_entry.id == JournalEntry.contact_id)
         .order_by(JournalEntry.entry_date, JournalLine.entry_id, JournalLine.id)
     )
+    channel_words = CHANNEL_WORDS | selling_places.names(session)
     line_columns = [
         Column("Entry", lambda line: line.entry_id),
         Column("Date", lambda line: line.entry_date),
         Column("Reference", lambda line: line.reference),
         Column("Kind", lambda line: _words(line.source.value)),
-        Column("Channel", lambda line: CHANNEL_WORDS.get(line.channel, "")),
+        Column("Channel", lambda line: channel_words.get(line.channel, "")),
         Column("Status", lambda line: line.status.value.capitalize()),
         Column("Account code", lambda line: line.code),
         Column("Account", lambda line: line.name),

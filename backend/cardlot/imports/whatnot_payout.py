@@ -115,6 +115,7 @@ class WeeklyRow:
     currency: str
     amount_cents: int
     buyer_paid_cents: int  # with the buyer's tax and shipping, so never our sale
+    original_price_cents: int  # before the coupon, or 0 when the file does not say: what the show results say
     price_cents: int  # after the coupon: this is our sale
     shipping_fee_cents: int
     commission_fee_cents: int
@@ -154,6 +155,10 @@ def file_kind(data: bytes | str) -> FileKind | None:
     if names.issuperset(LEDGER_COLUMNS):
         return FileKind.LEDGER
     return FileKind.WEEKLY if names.issuperset(WEEKLY_NEEDED) else None
+
+
+def is_ledger(data: bytes | str) -> bool:
+    return file_kind(data) == FileKind.LEDGER
 
 
 def read_files(files: Iterable[tuple[str, bytes]]) -> WhatnotFiles:
@@ -225,6 +230,22 @@ def parse_weekly(data: bytes | str, file_name: str = "") -> list[WeeklyRow]:
     return rows
 
 
+def without_buyers(data: bytes) -> bytes:
+    """A weekly report with the buyers' names left empty (#462). Any other file comes back as it is."""
+    if file_kind(data) != FileKind.WEEKLY:
+        return data
+    header, body, first_line = _split_header(data)
+    rows = _strict_rows(body, first_line, len(header))
+    if rows is None or "buyer_name" not in header:
+        return data
+    column = header.index("buyer_name")
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow([name.upper() for name in header])
+    writer.writerows([*cells[:column], "", *cells[column + 1 :]] for _number, cells in rows)
+    return out.getvalue().encode("utf-8-sig")
+
+
 def _weekly_row(cell: dict[str, str], file_name: str, number: int, where: str) -> WeeklyRow:
     def text(column: str) -> str:
         return _text(cell.get(column, ""))
@@ -254,6 +275,7 @@ def _weekly_row(cell: dict[str, str], file_name: str, number: int, where: str) -
         currency=text("transaction_currency").upper(),
         amount_cents=_needed_cents(cell["transaction_amount"], where),
         buyer_paid_cents=cents("buyer_paid"),
+        original_price_cents=cents("original_item_price"),
         price_cents=cents("post_coupon_price"),
         **{f"{column}_cents": cents(column) for column in WEEKLY_FEE_COLUMNS},
         transaction_id=text("ledger_transaction_id"),

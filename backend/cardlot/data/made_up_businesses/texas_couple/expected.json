@@ -1,8 +1,8 @@
 {
   "inventory_file": {"cards": 388, "cost_cents": 78250, "already_sold": 0, "in_stock": 388},
-  "month": {"cards_bought": 101, "bought_cost_cents": 11000, "cards_sold": 92, "sales_cents": 99304, "shipping_charged_cents": 0, "commission_cents": 0, "cost_of_sold_cents": 66600, "fees_cents": 1802, "expenses_cents": 24000, "profit_cents": 6902, "sales_tax_cents": 7696},
-  "end_of_month": {"cards_left": 397, "cost_left_cents": 22650},
-  "owner_shares_cents": {"Hank TEST": 4141, "Wren TEST": 2761},
+  "month": {"cards_bought": 102, "bought_cost_cents": 13000, "cards_sold": 93, "sales_cents": 101624, "shipping_charged_cents": 0, "commission_cents": 0, "cost_of_sold_cents": 68000, "fees_cents": 1802, "expenses_cents": 24000, "profit_cents": 7822, "sales_tax_cents": 7876},
+  "end_of_month": {"cards_left": 397, "cost_left_cents": 23250},
+  "owner_shares_cents": {"Hank TEST": 4694, "Wren TEST": 3128},
   "statement": {"lines": 6, "money_in_cents": 63698, "money_out_cents": 64000, "closing_cents": 21238},
-  "cash_box_closing_cents": 80500
+  "cash_box_closing_cents": 81000
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { booksApi, type Account, type FeedLine, type Reconcile } from "../api";
+import { booksApi, type Account, type FeedLine, type Reconcile, type StatementPreview } from "../api";
 import { chartDates, chartPoints, pointAt } from "./bank/balanceChartMath";
 import { BankAccountsScreen } from "./BankAccountsScreen";
 
@@ -56,16 +56,17 @@ describe("BankAccountsScreen", () => {
   });
 
   it("asks which account a statement is for, and shows why it was refused", async () => {
+    vi.spyOn(booksApi, "previewStatement").mockResolvedValue({ has_own_importer: true } as StatementPreview);
     const upload = vi.spyOn(booksApi, "upload").mockRejectedValue(new Error("notes.csv is not a bank statement CSV."));
     render(<BankAccountsScreen isApprover={true} go={vi.fn()} />);
     await screen.findByRole("region", { name: "Test Bank" });
     fireEvent.click(screen.getByRole("button", { name: "Import a bank statement" }));
-    expect(screen.queryByLabelText("Choose the statement CSV")).toBeNull();
+    expect(screen.queryByLabelText("Choose the statement file")).toBeNull();
     fireEvent.change(screen.getByLabelText("Which account is this for?"), { target: { value: "Test Wallet" } });
     const file = new File(["x"], "notes.csv");
-    fireEvent.change(screen.getByLabelText("Choose the statement CSV"), { target: { files: [file] } });
-    expect(upload).toHaveBeenCalledWith([file], { kind: "bank_statement", accountName: "Test Wallet" });
+    fireEvent.change(screen.getByLabelText("Choose the statement file"), { target: { files: [file] } });
     expect(await screen.findByText("notes.csv is not a bank statement CSV.")).toBeTruthy();
+    expect(upload).toHaveBeenCalledWith([file], { kind: "bank_statement", accountName: "Test Wallet" });
   });
 
   it("lets only the approver add an account", async () => {

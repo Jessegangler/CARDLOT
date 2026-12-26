@@ -48,7 +48,7 @@ function Suggestions({ showId, busy, link }: { showId: number; busy: boolean; li
   if (!fees.data) return null;
   if (!fees.data.length) {
     return (
-      <p>None in the books yet. Once it is added as an expense, a &quot;Show table or booth fee&quot;, pick it here.</p>
+      <p>None in the books yet. Once it is added as an expense of the kind for show tables and booths, pick it here.</p>
     );
   }
   return (

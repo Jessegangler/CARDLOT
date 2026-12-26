@@ -1,13 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { browserShow, forgetBrowserShow, newClientId, taxInsideCents } from "./showModeLogic";
+import { browserShow, forgetBrowserShow, newClientId } from "./showModeLogic";
 
 afterEach(() => localStorage.clear());
 
 describe("show mode", () => {
-  it("finds the Michigan tax inside a price like the server", () => {
-    expect([1000, 6000, 2000, 1, 0].map(taxInsideCents)).toEqual([57, 340, 113, 0, 0]);
-  });
-
   it("makes ids that differ", () => {
     expect(newClientId()).toMatch(/^[0-9a-f]{32}$/);
     expect(newClientId()).not.toBe(newClientId());

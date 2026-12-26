@@ -22,7 +22,7 @@ from cardlot.api import create_app
 from cardlot.config import Settings
 from cardlot.db import session_scope
 from cardlot.manage import backup_database, restore_backup
-from cardlot.models import Base, BusinessProfile, Document, Role, User
+from cardlot.models import Base, BusinessProfile, Channel, ChannelColumn, Document, Role, User
 from cardlot.permissions import ROUTE_PERMISSIONS, Permission
 from cardlot.services.auth import create_user
 from cardlot.services.chart import add_recommended_accounts
@@ -89,6 +89,8 @@ def _made_up(column) -> object:
     kind = column.type
     if any(key.column.table is column.table for key in column.foreign_keys):
         return None  # a row that comes after itself would go round for ever
+    if isinstance(kind, ChannelColumn):
+        return Channel.EBAY
     if isinstance(kind, Enum):
         return list(kind.enum_class or kind.enums)[0]
     if isinstance(kind, DateTime):
@@ -196,6 +198,18 @@ def test_a_backup_someone_changed_opens_no_file_of_another_business(two, way_out
     for path in ("/api/users/1/picture", "/api/business/logo", "/api/documents/1/file"):
         answer = ours.client.get(path, headers=headers)
         assert (answer.status_code, ONLY_BS in answer.text) == (404, False), path
+
+
+def test_a_backup_someone_changed_opens_nothing_as_a_web_page(two):
+    """Its script could act as whoever opens it, such as an accountant who works for two businesses."""
+    _, theirs = two
+    with session_scope(theirs.app.state.session_factory) as session:
+        session.execute(text("UPDATE receipts SET content_type = 'text/html'"))
+        session.execute(text("UPDATE card_photos SET content_type = 'image/svg+xml'"))
+    headers = signed_in(theirs)
+    for path in (f"/api/bookkeeping/receipts/{BS_NUMBER}/file", f"/api/sabo/cards/{BS_NUMBER}/photos/front"):
+        sent = theirs.client.get(path, headers=headers).headers
+        assert (sent["content-type"], sent["x-content-type-options"]) == ("application/octet-stream", "nosniff"), path
 
 
 def test_online_nobody_picks_a_folder_of_the_server(two, tmp_path):

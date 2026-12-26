@@ -31,13 +31,11 @@ from ..models import (
 from ..money import split_proportional
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import consigned_sales, low_value_cards
+from . import consigned_sales, low_value_cards, selling_places
 from .booking import book
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, card_leaving, load_card, put_back, take_one_sold
 from .ledger import LineInput, require_open_period
 from .lost_cards import track_claim
-
-OWN_SALE_CHANNELS = {Channel.DIRECT, Channel.IN_PERSON}
 
 UNDO_CONSIGNMENT_SALE = (
     "A seller sold this one for us. Undo its entry in Bookkeeping instead: the card is then with them."
@@ -172,18 +170,15 @@ def return_received(
     if item.sale.channel == Channel.CONSIGNMENT:
         raise BookkeepingError(UNDO_CONSIGNMENT_SALE)
     lines: list[LineInput] = []
-    if item.sale.channel not in OWN_SALE_CHANNELS:
-        lines += consigned_sales.held_refund_lines(session, item)
+    if not selling_places.is_own_sale(item.sale.channel):
+        lines += consigned_sales.held_refund_lines(session, item, item.price_cents - item.refunded_cents)
         item.refunded_cents = item.price_cents
     if condition_ok:
         lines += _cost_back_lines(session, item)
         item.outcome = SaleItemOutcome.RETURNED
     else:
-        _mark_gone(item)
-        if item.sale.channel == Channel.EBAY and item.card.status == CardStatus.LOST:
-            track_claim(session, item.card, item.sale.sale_date)
+        _never_came_back(session, user, item)
         lines += consigned_sales.owner_still_gets_lines(session, item)
-        audit.log(session, user, "card.lost", "card", item.card_id, f"{item.card.serial}, sale {item.sale_id}")
     if not any(line.debit_cents or line.credit_cents for line in lines) and (
         item.card.is_someone_elses or not condition_ok
     ):
@@ -198,6 +193,54 @@ def return_received(
         lines=lines,
         post_now=post_now,
     )
+
+
+def refunded_by_ebay(session: Session, item: SaleItem) -> None:
+    """``return_received`` for a card that never came back, by CARDLOT itself: eBay has said that the buyer got their
+    money back because it never arrived (#318). For a card of our own only, where this books nothing."""
+    if item.sale.channel != Channel.EBAY or item.card.is_someone_elses or item.outcome != SaleItemOutcome.SOLD:
+        raise BookkeepingError(f"Item {item.id} needs a person to say what happened to it.")
+    item.refunded_cents = item.price_cents
+    _never_came_back(session, None, item)
+
+
+def _never_came_back(session: Session, user: User | None, item: SaleItem) -> None:
+    _mark_gone(item)
+    if item.sale.channel == Channel.EBAY and item.card.status == CardStatus.LOST:
+        track_claim(session, item.card, item.sale.sale_date)
+    audit.log(session, user, "card.lost", "card", item.card_id, f"{item.card.serial}, sale {item.sale_id}")
+
+
+def pile_cards_returned(
+    session: Session,
+    user: User | None,
+    *,
+    pile_item_id: int,
+    cards_back: int,
+    entry_date: date,
+    post_now: bool = False,
+) -> JournalEntry | None:
+    """The same for low-value cards that eBay sold by count (#476): ``cards_back`` of them are in their pile again, at
+    what they cost. Their share of the price counts as given back, for the refund itself comes in with a payout. None
+    when there is nothing to book."""
+    require(user, "receive returns", Permission.REFUND)
+    item = session.get(SalePileItem, pile_item_id)
+    sale = session.get(Sale, item.sale_id) if item is not None else None
+    if sale is None or sale.channel != Channel.EBAY:
+        raise BookkeepingError(f"Low-value cards {pile_item_id} are not from an eBay sale.")
+    if not 1 <= cards_back <= item.count - item.returned:
+        raise BookkeepingError(f"Between 1 and {item.count - item.returned:,} of {item.description} can come back.")
+    refund_cents = pile_price(item, item.returned, item.returned + cards_back)
+    lines = consigned_sales.held_refund_lines(session, item, refund_cents)
+    lines += _pile_cost_back_lines(session, item, cards_back)
+    item.refunded_cents += refund_cents
+    item.returned += cards_back
+    back = [PileRefund(item.id, refund_cents, cards_back)]
+    if not any(line.debit_cents or line.credit_cents for line in lines):
+        require_open_period(session, entry_date)
+        _put_in_pile(session, user, sale, back, entry_date, None)
+        return None
+    return _book_problem(session, user, sale, entry_date, f"Refund sale {sale.id}", lines, back, post_now)
 
 
 def write_off_card(
@@ -322,7 +365,7 @@ def _load_own_sale(session: Session, sale_id: int) -> Sale:
         raise BookkeepingError(f"Sale {sale_id} does not exist.")
     if sale.channel == Channel.CONSIGNMENT:
         raise BookkeepingError(UNDO_CONSIGNMENT_SALE)
-    if sale.channel not in OWN_SALE_CHANNELS:
+    if not selling_places.is_own_sale(sale.channel):
         raise BookkeepingError(f"Sale {sale.id} is a {sale.channel.value} sale: its refund comes in with the payout.")
     return sale
 
@@ -354,7 +397,7 @@ def _give_back(
     shipping_cents: int,
 ) -> list[LineInput]:
     """Debit 4000 per item (for someone else's card its owner and our fee), 4110 for shipping, and 2230 for the tax on
-    the refunded price (B5 C), then credit the account the buyer paid into. Low-value cards that came back bring their
+    what is refunded (B5 C), then credit the account the buyer paid into. Low-value cards that came back bring their
     cost along. The sale remembers what was given back, so nothing goes back twice."""
     items_by_id = {item.id: item for item in sale.items}
     pile_items_by_id = {item.id: item for item in sale.pile_items}
@@ -374,9 +417,7 @@ def _give_back(
         for account_id, cents in consigned_sales.take_back(session, pile_items_by_id[r.pile_item_id], r.amount_cents)
     ]
     refunded_price = sum(r.amount_cents for r in [*refunds, *pile_refunds])
-    refunded_before = sum(item.refunded_cents for item in [*sale.items, *sale.pile_items])
-    # The difference of two running totals, so that several refunds together never round past the tax charged.
-    tax_refund = _tax_share_cents(sale, refunded_before + refunded_price) - _tax_share_cents(sale, refunded_before)
+    tax_before = refunded_tax_cents(sale)
     for refund in refunds:
         items_by_id[refund.sale_item_id].refunded_cents += refund.amount_cents
     for refund in pile_refunds:
@@ -386,9 +427,11 @@ def _give_back(
         item.returned += refund.cards_back
         lines += consigned_sales.pile_refund_lines(session, item)
     sale.shipping_refunded_cents += shipping_cents
+    # The difference of two running totals, so that several refunds together never round past the tax charged.
+    tax_refund = refunded_tax_cents(sale) - tax_before
     lines += [
         LineInput(acct.account_id(session, acct.EBAY_SHIPPING_INCOME), debit_cents=shipping_cents),
-        LineInput(acct.account_id(session, acct.SALES_TAX), debit_cents=tax_refund),
+        LineInput(acct.account_id(session, acct.SALES_TAX), debit_cents=tax_refund, tax_state=sale.buyer_state),
         LineInput(_sale_payment_account_id(session, sale), credit_cents=refunded_price + shipping_cents + tax_refund),
     ]
     return lines
@@ -396,7 +439,14 @@ def _give_back(
 
 def refunded_tax_cents(sale: Sale) -> int:
     """The sales tax that went back to the buyer with every refund so far."""
-    return _tax_share_cents(sale, sum(item.refunded_cents for item in [*sale.items, *sale.pile_items]))
+    items = [*sale.items, *sale.pile_items]
+    taxed, refunded = sum(item.price_cents for item in items), sum(item.refunded_cents for item in items)
+    if sale.shipping_taxed:
+        taxed, refunded = taxed + sale.shipping_cents, refunded + sale.shipping_refunded_cents
+    if not sale.tax_cents or not taxed:
+        return 0
+    share, _rest = split_proportional(sale.tax_cents, [refunded, taxed - refunded])
+    return share
 
 
 def returned_cost_cents(item: SaleItem | SalePileItem) -> int:
@@ -404,15 +454,6 @@ def returned_cost_cents(item: SaleItem | SalePileItem) -> int:
     if isinstance(item, SalePileItem):
         return pile_cost(item, 0, item.returned)
     return item.cost_cents if item.outcome in (SaleItemOutcome.RETURNED, SaleItemOutcome.CANCELLED) else 0
-
-
-def _tax_share_cents(sale: Sale, refunded_price_cents: int) -> int:
-    """The part of the sale's tax that belongs to the refunded price."""
-    total_price = sum(item.price_cents for item in [*sale.items, *sale.pile_items])
-    if not sale.tax_cents or not total_price:
-        return 0
-    share, _rest = split_proportional(sale.tax_cents, [refunded_price_cents, total_price - refunded_price_cents])
-    return share
 
 
 def _cost_back_lines(session: Session, item: SaleItem) -> list[LineInput]:
@@ -444,6 +485,11 @@ def pile_cost(item: SalePileItem, first: int, last: int) -> int:
     return item.cost_cents * last // item.count - item.cost_cents * first // item.count
 
 
+def pile_price(item: SalePileItem, first: int, last: int) -> int:
+    """The same for what those cards were sold for."""
+    return item.price_cents * last // item.count - item.price_cents * first // item.count
+
+
 def _pile_cost_back_lines(session: Session, item: SalePileItem, cards: int) -> list[LineInput]:
     cost = pile_cost(item, item.returned, item.returned + cards)
     description = f"Back in the pile: {cards:,} x {item.description}"
@@ -456,10 +502,9 @@ def _pile_cost_back_lines(session: Session, item: SalePileItem, cards: int) -> l
 def _fee_lines(session: Session, sale: Sale, fee_returned_cents: int, dispute_fee_cents: int) -> list[LineInput]:
     if not fee_returned_cents and not dispute_fee_cents:
         return []
-    fee_code = acct.FEE_ACCOUNT_BY_PAYMENT_METHOD.get(acct.PaymentMethod(sale.payment_method))
-    if fee_code is None:
+    if not selling_places.keeps_fee(sale):
         raise BookkeepingError(f"{sale.payment_method} charges no fees, so there is no fee to return or add.")
-    fee_id = acct.account_id(session, fee_code)
+    fee_id = acct.account_id(session, selling_places.fee_account(sale))
     payment_id = _sale_payment_account_id(session, sale)
     return [
         LineInput(payment_id, debit_cents=fee_returned_cents, description="Fee returned"),

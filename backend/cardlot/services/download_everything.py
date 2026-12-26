@@ -66,7 +66,13 @@ SPREADSHEETS = {
         "number under Sale. Trades and sales from before CARDLOT are only in cards.xlsx.",
     ),
     "contacts.xlsx": (export_sheets.contacts, "Buyers, vendors and everyone else you deal with."),
+    "workers.xlsx": (
+        export_sheets.workers,
+        "Who works for you, what contractors were paid for, and the pay runs. The dates, and what contractors were "
+        "paid, are in booked-lines.xlsx, under Entry.",
+    ),
     "mileage.xlsx": (export_sheets.mileage, "Every drive in the mileage log."),
+    "owner-hours.xlsx": (export_sheets.owner_hours, "The hours each owner logged."),
     "booked-lines.xlsx": (
         export_sheets.booked_lines,
         "Every booked line of the books, and the totals of each account since the start. A trial balance counts income "

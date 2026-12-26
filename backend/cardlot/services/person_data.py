@@ -63,9 +63,9 @@ LONGEST_OTHER_TEXT = 40
 # About the business, its team and its settings, or names that other rows are matched by.
 LEFT_OUT_TABLES = {
     *("users", "auth_tokens", "password_links", "second_steps", "recovery_codes", "sign_in_tries"),
-    *("business_roles", "paper_agreements"),
+    *("business_roles", "paper_agreements", "board_people"),
     *("accounts", "business_profile", "business_choices", "view_settings", "notification_settings"),
-    *("bank_connections", "ebay_connections", "ebay_required_details", "restore_notes"),
+    *("bank_connections", "ebay_connections", "ebay_sign_ins", "ebay_required_details", "restore_notes"),
     *("sabo_watch_settings", "sabo_findings", "sabo_checks", "sat_too_long_rung"),
     *("lot_changes", "low_value_lot_shares", "low_value_piles", "purchase_forms"),
 }
@@ -101,13 +101,15 @@ WHERE = {
     "sticky_notes": "Note",
     "todos": "To-do",
     "waiting_sales": "Sale waiting for payment",
+    "worker_payments": "Payment to a contractor",
+    "workers": "Workers",
 }
 ANYWHERE_ELSE = "Somewhere else in CARDLOT"
 UPLOADED_FILE = "Uploaded file"
 OLD_LOT_NAME = "Old name of a lot"
 OLD_LOTS_KEY = "old-lot-names"
 # These are about people, never about what is on a card.
-ABOUT_PEOPLE = {"contacts", "feed_lines", "match_rules"}
+ABOUT_PEOPLE = {"contacts", "feed_lines", "match_rules", "workers"}
 
 
 @dataclass(frozen=True)

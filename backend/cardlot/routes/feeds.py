@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from datetime import date
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload, selectinload
@@ -13,7 +13,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import FeedLine, FeedLineStatus, MatchRule, Payout, PayoutStatus
-from ..services import feeds
+from ..services import feeds, renewal_costs
 from .bookkeeping import EntryOut, entry_detail
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping feeds"])
@@ -26,6 +26,7 @@ class SuggestionOut(BaseModel):
     rule_id: int | None
     account_id: int | None
     show_id: int | None  # kind "show": wrap up this card show first, its payments are not in the books yet
+    document_id: int | None  # kind "renewal": the paper this pays for (#234). ``label`` is the entry's description
 
 
 class FeedLineOut(BaseModel):
@@ -52,6 +53,7 @@ class CreateFromLineIn(BaseModel):
     description: str
     save_rule_pattern: str = ""
     contact_id: int | None = None
+    document_id: int | None = None  # the renewed paper this pays for (#234): it goes with the entry as its receipt
 
 
 class NoteIn(BaseModel):
@@ -103,7 +105,7 @@ class BooksSummaryOut(BaseModel):
 
 @router.get("/feed-lines")
 def list_feed_lines(
-    session: DbSession, _user: CurrentUser, account_id: int | None = None, status: FeedLineStatus | None = None
+    session: DbSession, user: CurrentUser, account_id: int | None = None, status: FeedLineStatus | None = None
 ) -> list[FeedLineOut]:
     query = (
         select(FeedLine)
@@ -114,7 +116,7 @@ def list_feed_lines(
         query = query.where(FeedLine.account_id == account_id)
     if status is not None:
         query = query.where(FeedLine.status == status)
-    return [_line_out(session, line) for line in session.scalars(query)]
+    return [_line_out(session, line, user) for line in session.scalars(query)]
 
 
 @router.post("/feed-lines/{line_id}/match")
@@ -122,11 +124,13 @@ def match_line(line_id: int, body: MatchIn, session: DbSession, user: CurrentUse
     """Confirm a line against booked entries (several entries = a split line). Jesse only."""
     line = feeds.match_line(session, user, _load(session, line_id), body.entry_ids)
     session.commit()
-    return _line_out(session, line)
+    return _line_out(session, line, user)
 
 
 @router.post("/feed-lines/{line_id}/create")
-def create_from_line(line_id: int, body: CreateFromLineIn, session: DbSession, user: CurrentUser) -> EntryOut:
+def create_from_line(
+    line_id: int, body: CreateFromLineIn, request: Request, session: DbSession, user: CurrentUser
+) -> EntryOut:
     """No match: code the line to an account (9000 with a note if unsure). Posted and reconciled at once."""
     entry = feeds.create_from_line(
         session,
@@ -137,6 +141,9 @@ def create_from_line(line_id: int, body: CreateFromLineIn, session: DbSession, u
         body.save_rule_pattern,
         body.contact_id,
     )
+    if body.document_id is not None:
+        paper = renewal_costs.paid_by_entry(session, user, body.document_id, entry, request.app.state.files_dir)
+        paper.cost_account_id = body.account_id  # for next time
     session.commit()
     return entry_detail(entry)
 
@@ -152,7 +159,7 @@ def set_note(line_id: int, body: NoteIn, session: DbSession, user: CurrentUser) 
     """Discuss: keep a note on a line. Anyone who can write; the accountant only reads."""
     line = feeds.set_note(session, user, _load(session, line_id), body.note)
     session.commit()
-    return _line_out(session, line)
+    return _line_out(session, line, user)
 
 
 @router.post("/feed-lines/{line_id}/create-split")
@@ -200,7 +207,7 @@ def delete_rule(rule_id: int, session: DbSession, user: CurrentUser) -> dict[str
 
 
 @router.get("/accounts/{account_id}/reconcile")
-def reconcile(account_id: int, session: DbSession, _user: CurrentUser) -> ReconcileOut:
+def reconcile(account_id: int, session: DbSession, user: CurrentUser) -> ReconcileOut:
     summary = feeds.reconcile_summary(session, account_id)
     return ReconcileOut(
         account_id=account_id,
@@ -208,7 +215,7 @@ def reconcile(account_id: int, session: DbSession, _user: CurrentUser) -> Reconc
         statement_date=summary.statement_date,
         book_balance_cents=summary.book_balance_cents,
         difference_cents=summary.difference_cents,
-        unmatched_lines=[_line_out(session, line) for line in feeds.unmatched_lines(session, account_id)],
+        unmatched_lines=[_line_out(session, line, user) for line in feeds.unmatched_lines(session, account_id)],
     )
 
 
@@ -227,8 +234,8 @@ def _load(session: DbSession, line_id: int) -> FeedLine:
     return line
 
 
-def _line_out(session: DbSession, line: FeedLine) -> FeedLineOut:
-    suggestion = feeds.suggest(session, line) if line.status == FeedLineStatus.UNMATCHED else None
+def _line_out(session: DbSession, line: FeedLine, user: CurrentUser) -> FeedLineOut:
+    suggestion = feeds.suggest(session, line, user) if line.status == FeedLineStatus.UNMATCHED else None
     return FeedLineOut(
         id=line.id,
         account_id=line.account_id,
@@ -248,6 +255,7 @@ def _line_out(session: DbSession, line: FeedLine) -> FeedLineOut:
             rule_id=suggestion.rule_id,
             account_id=suggestion.account_id,
             show_id=suggestion.show_id,
+            document_id=suggestion.document_id,
         )
         if suggestion
         else None,

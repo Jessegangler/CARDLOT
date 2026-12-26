@@ -1,11 +1,14 @@
 /**
- * Direct sale rules (flowchart B4 A: a buyer agrees in a DM). Michigan buyer: 6% of the card prices, added on top;
- * shipping on its own line is never taxed; other states: no tax (B4 C). The invoice shows price, shipping and tax
+ * Direct sale rules (flowchart B4 A: a buyer agrees in a DM). The sales tax of the buyer's
+ * state comes on top, if we collect there (#431). The invoice shows price, shipping and tax
  * as separate lines. Once paid, the server books: debit what was paid into, credit 4000 per card, 4110 shipping,
  * 2230 tax, and moves each card's cost to 5000. Pure functions in whole cents.
  */
 
+import { isPlace, placeOf, type PlaceChannel } from "../../../lib/places";
+import { directTax, NO_TAX, type TaxRule } from "../../../lib/salesTax";
 import { accountsToBePaidInto, paymentName, type AccountPayment } from "../../../lib/moneyAccounts";
+import { hasUsualFee, usualFeeCents } from "../../../lib/usualFees";
 import type { CardRow } from "../cards/cardsApi";
 import { feeCents as consignmentFee } from "../consignment/consignmentLogic";
 import type { NamedPile } from "../lowValue/lowValueApi";
@@ -28,8 +31,25 @@ export const waysToBePaid = (): [SalePayment, string][] =>
     paymentName(payment, SALE_PAYMENT_LABELS),
   ]);
 
-/** PayPal and Venmo keep a fee; cash and Zelle don't. */
-export const keepsFee = (payment: SalePayment) => payment === "paypal" || payment === "venmo";
+/** How a sale in "Sell to a buyer" is paid: to us, or at one of the business's own places to sell (#493). */
+export type SoldThrough = SalePayment | PlaceChannel;
+
+/** What the buyer's state asks us to collect. Nothing where the place collects the sales tax itself. */
+export const taxThrough = (through: SoldThrough, tax: TaxRule | null): TaxRule | null =>
+  tax && placeOf(through)?.collects_tax ? { ...NO_TAX, state: tax.state } : tax;
+
+/** A PayPal or Venmo fee can be added later (`FeesToAdd`). Any other is typed with the sale. */
+export const mayWaitForFee = (payment: SoldThrough) => payment === "paypal" || payment === "venmo";
+
+/** PayPal, Venmo, a place of our own and every way to pay with a usual fee keep one; cash and Zelle don't. */
+export const keepsFee = (payment: SoldThrough) => mayWaitForFee(payment) || hasUsualFee(payment);
+
+/** What the fee box shows: what was typed, or else the usual fee. `typed` is null until someone types in it. */
+export function feeText(payment: SoldThrough, typed: string | null, totalCents: number): string {
+  if (typed !== null) return typed;
+  const usual = usualFeeCents(payment, totalCents);
+  return usual === null ? "" : (usual / 100).toFixed(2);
+}
 
 export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_cents"> {
   cardId: number;
@@ -95,6 +115,8 @@ export interface SaleInput {
   cards: SaleCard[];
   fromPile?: PileCards | null;
   shipping: string;
+  /** The buyer's state on the day of the sale. Null while the server hasn't said: then it can't be saved yet. */
+  tax: TaxRule | null;
 }
 
 export interface InvoiceLine {
@@ -116,17 +138,11 @@ export interface SalePreview {
   canSave: boolean;
 }
 
-/** 6% half up, the same as the server's `michigan_sales_tax_cents`, on the card prices only. */
-export function saleTaxCents(cardsCents: number, buyerState: string): number {
-  if (buyerState.trim().toUpperCase() !== "MI") return 0;
-  return Math.floor((cardsCents * 6 + 50) / 100);
-}
-
 export function buildSalePreview(input: SaleInput): SalePreview {
   const missing: SalePreview["missing"] = { buyer: [], cards: [], prices: [] };
   const state = input.buyerState.trim().toUpperCase();
   if (input.buyerName.trim() === "") missing.buyer.push("Enter the buyer's name.");
-  if (!/^[A-Z]{2}$/.test(state)) missing.buyer.push("Enter the buyer's state as two letters, like MI.");
+  if (!/^[A-Z]{2}$/.test(state)) missing.buyer.push("Enter the buyer's state as two letters.");
   if (input.cards.length === 0 && !input.fromPile) missing.cards.push("Add at least one card.");
   const invoice: InvoiceLine[] = [];
   let cardsCents = 0;
@@ -153,9 +169,15 @@ export function buildSalePreview(input: SaleInput): SalePreview {
   const shipping = parseDollarsToCents(input.shipping);
   if (shipping === null) missing.prices.push("Shipping is not a dollar amount.");
   const shippingCents = shipping ?? 0;
-  const taxCents = saleTaxCents(cardsCents, state);
+  const taxed = input.tax && directTax(input.tax, cardsCents, shippingCents);
+  if (!taxed) missing.prices.push("Waiting for the sales tax.");
+  else if (taxed.problem) missing.prices.push(taxed.problem);
+  const taxCents = taxed?.taxCents ?? 0;
   if (shippingCents > 0) invoice.push({ label: "Shipping", cents: shippingCents });
-  if (taxCents > 0) invoice.push({ label: `Michigan sales tax (6% of ${formatCents(cardsCents)})`, cents: taxCents });
+  if (input.tax && taxed && taxCents > 0) {
+    const label = `${input.tax.state} sales tax (${input.tax.percent}% of ${formatCents(taxed.taxableCents)})`;
+    invoice.push({ label, cents: taxCents });
+  }
   const problems = [...missing.buyer, ...missing.cards, ...missing.prices];
   return {
     missing,
@@ -181,7 +203,7 @@ export interface SaleProfit {
  * their owner gets when they are someone else's. */
 export function saleProfit(
   input: SaleInput,
-  payment: SalePayment,
+  payment: SoldThrough,
   feeTyped: string,
   totalCents: number,
   pileCostCents: number,
@@ -197,9 +219,10 @@ export function saleProfit(
   return { profitCents: profitCents - (feeCents ?? 0), feeCents, feeProblem };
 }
 
-/** The fee as typed. Empty is fine: it can be added later. Never guessed. */
-export function readSaleFee(payment: SalePayment, typed: string, totalCents: number) {
-  if (!keepsFee(payment) || typed.trim() === "") return { cents: null, problem: "" };
+/** The fee as it is in the box. Empty is fine where it can be added later. */
+export function readSaleFee(payment: SoldThrough, typed: string, totalCents: number) {
+  if (!keepsFee(payment)) return { cents: null, problem: "" };
+  if (typed.trim() === "") return { cents: null, problem: mayWaitForFee(payment) ? "" : "Type the fee, or 0." };
   const cents = parseDollarsToCents(typed);
   if (cents === null) return { cents: null, problem: "The fee is not a dollar amount." };
   if (cents > totalCents) return { cents: null, problem: "The fee can't be more than the buyer pays." };
@@ -207,7 +230,7 @@ export function readSaleFee(payment: SalePayment, typed: string, totalCents: num
 }
 
 /** The invoice as text, to paste in a DM. */
-export function invoiceText(input: SaleInput, preview: SalePreview, payment: SalePayment, seller: string): string {
+export function invoiceText(input: SaleInput, preview: SalePreview, payment: SoldThrough, seller: string): string {
   return [
     `${seller}, invoice for ${input.buyerName.trim()}`,
     "",
@@ -218,7 +241,8 @@ export function invoiceText(input: SaleInput, preview: SalePreview, payment: Sal
   ].join("\n");
 }
 
-export function howToPay(payment: SalePayment): string {
+export function howToPay(payment: SoldThrough): string {
+  if (isPlace(payment)) return `Paid at ${placeOf(payment)?.name}.`;
   return payment === "show_cash"
     ? "Paid in cash."
     : `Pay with ${paymentName(payment, SALE_PAYMENT_LABELS)}, using the business payment link only.`;

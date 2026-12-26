@@ -18,6 +18,7 @@ const HIDES: Record<string, string> = {
   low_value: "Inventory › Low-value cards, and selling from the pile",
   youtube: "YouTube's figures and its connection",
   mileage: "Operations › Mileage log, and the drive to each card show",
+  workers: "Operations › Workers: who works for you, and what contractors were paid",
   todos: "Every board on Home, and the to-dos Sabo suggests",
 };
 

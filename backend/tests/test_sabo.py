@@ -26,7 +26,18 @@ from cardlot.ebay import (
     SIGN_IN_WITHOUT_CLAIMS,
     EbayError,
 )
-from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role, StillLiveOnEbay, User
+from cardlot.models import (
+    AuditLog,
+    Card,
+    CardStatus,
+    Channel,
+    EbayConnection,
+    EbaySignIn,
+    RestoreNote,
+    Role,
+    StillLiveOnEbay,
+    User,
+)
 from cardlot.services.auth import create_user
 from cardlot.services.ebay_listing import listing_title
 from cardlot.services.price_check import suggested_price
@@ -170,7 +181,8 @@ def connect(client):
     address = f"https://ebay.test/done?isAuthSuccessful=true&state={state}&code=TEST%20code&expires_in=299"
     assert client.post("/api/sabo/ebay/finish", json={"address": address}).status_code == 200
     ready = client.put("/api/sabo/ebay/listing-settings", json={**SETTINGS, "zip_code": "00000"})
-    assert ready.json() == {"environment": client.app.state.ebay.environment, "connected": True, "ready_to_list": True}
+    expected = {"environment": client.app.state.ebay.environment, "connected": True, "ready_to_list": True}
+    assert ready.json() == expected | {"comes_back": False}
 
 
 def add_photo(client, card_id, side="front", data=JPEG):
@@ -238,7 +250,12 @@ def test_it_works_without_ebay(tmp_path):
     client = app_client(tmp_path, None)
     client.headers = sign_in(client, "test-partner")
     card_id = add_card(client)
-    assert client.get("/api/sabo/ebay").json() == {"environment": "", "connected": False, "ready_to_list": False}
+    assert client.get("/api/sabo/ebay").json() == {
+        "environment": "",
+        "connected": False,
+        "ready_to_list": False,
+        "comes_back": False,
+    }
     [before] = check(client, card_id)["checks"]
     assert before["basis"] == "none" and not before["sell"]
     our_sale(client, price_cents=1000)
@@ -296,6 +313,20 @@ def test_the_sign_in_asks_for_every_permission_at_once_and_can_fall_back_to_list
         "/api/sabo/ebay/finish", json={"address": f"https://ebay.test/?state={state}&error=invalid_scope"}
     )
     assert refused.status_code == 400 and "connect with listing only" in refused.json()["detail"]
+
+
+def test_a_sign_in_counts_once_and_for_an_hour(client):
+    state = client.post("/api/sabo/ebay/sign-in").json()["url"].split("state=")[1]
+    address = {"address": f"https://ebay.test/?state={state}&code=TEST%20code"}
+    assert client.post("/api/sabo/ebay/finish", json=address).status_code == 200
+    again = client.post("/api/sabo/ebay/finish", json=address)
+    assert again.status_code == 400 and "another sign-in" in again.json()["detail"]
+
+    state = client.post("/api/sabo/ebay/sign-in").json()["url"].split("state=")[1]
+    with session_scope(client.app.state.session_factory) as session:
+        session.query(EbaySignIn).one().made_at -= timedelta(hours=2)
+    late = client.post("/api/sabo/ebay/finish", json={"address": f"https://ebay.test/?state={state}&code=TEST%20code"})
+    assert late.status_code == 400 and "too long" in late.json()["detail"]
 
 
 def test_the_sign_in_is_stored_encrypted(client):

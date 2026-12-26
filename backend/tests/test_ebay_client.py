@@ -23,7 +23,7 @@ from cardlot.ebay import (
     EbayError,
     OwnListing,
 )
-from cardlot.ebay_limits import SLOW_DOWN, CallLimits
+from cardlot.ebay_limits import NOT_TOLD_YET, SLOW_DOWN, SWITCHED_OFF, CallLimits, Others, taken_by
 from cardlot.services import business
 
 TOKEN = {"access_token": "TEST-token", "expires_in": 7200, "refresh_token": "TEST-refresh"}
@@ -207,6 +207,55 @@ def test_figures_stop_well_short_of_the_days_limit_and_listings_keep_going():
     assert limits.before_call(traffic) is None
 
 
+# Several businesses on one server share the day's calls (#444)
+
+TRAFFIC = "/sell/analytics/v1/traffic_report"  # 100 calls a day, of which CARDLOT uses 75
+DAY = "2026-12-22"
+
+
+def one_of_several():
+    limits = CallLimits(now=lambda: datetime(2026, 12, 22, 15, 0, tzinfo=UTC))
+    limits.share()
+    return limits
+
+
+def count_allowed(limits):
+    return sum(limits.before_call(TRAFFIC) is None for _ in range(100))
+
+
+def test_a_busy_business_leaves_the_others_their_share():
+    busy, quiet = one_of_several(), one_of_several()
+    assert busy.before_call(TRAFFIC) == NOT_TOLD_YET  # it can't know yet what is left
+    busy.hear(Others(3, DAY, taken_by([{}, {}], 3)), {})
+    assert count_allowed(busy) == 51  # 75, less the 12 that each of the other two can count on
+    quiet.hear(Others(3, DAY, taken_by([busy.say()[1], {}], 3)), {})
+    assert count_allowed(quiet) == 12
+    yesterday = one_of_several()
+    yesterday.hear(Others(3, "2026-12-21", {TRAFFIC: 75}), {})
+    assert count_allowed(yesterday) == 51
+
+
+def test_when_ebay_tells_one_to_slow_down_all_of_them_do():
+    first, second = one_of_several(), one_of_several()
+    for limits in (first, second):
+        limits.hear(Others(2, DAY, {}), {})
+    first.slow_down(TRAFFIC, None)
+    second.hear(Others(2, DAY, {}), first.say()[2])
+    assert "slow down" in second.before_call(TRAFFIC)
+
+
+def test_a_business_cut_off_from_ebay_stays_off_and_still_checks_notices(tmp_path):
+    limits = one_of_several()
+    limits.keep_in(tmp_path)
+    limits.hear(Others(2, DAY, {}), {})
+    limits.switch(off=True)
+    started_again = one_of_several()
+    started_again.keep_in(tmp_path)
+    for each in (limits, started_again):
+        assert each.before_call(TRAFFIC) == each.before_call("/sell/not/in/the/list") == SWITCHED_OFF
+        assert each.before_call("/commerce/notification/v1/public_key/TEST") is None
+
+
 # Cancelling an order (#231, step 4)
 
 
@@ -327,3 +376,26 @@ def test_the_pretend_site_has_no_listings_to_match(client, server):
     with pytest.raises(EbayError) as refused:
         client.live_listings("TEST-token")
     assert refused.value.code == NO_LISTINGS_HERE and server.asked == []
+
+
+def test_requests_about_lost_mail_come_from_every_group_and_page(cancelling, server):
+    """In the words of eBay's own schema (#318)."""
+
+    def page(found, cursor=None):
+        result = {"__typename": "SellerOrderInquiries", "orderInquiries": found, "pagination": {"nextCursor": cursor}}
+        return {"data": {"sellerOrderInquiries": result}}
+
+    line = {"orderLineItem": {"orderReference": {"orderId": "TEST-ORDER-1"}}}
+    asked = {"inquiryId": "TEST-1", "createdAt": "2026-12-20T10:00:00.000Z", "lineItems": [line]}
+    server.answers["/graphql"] = (200, page([asked | {"status": {"code": "CLOSED"}}]))
+    (found,) = cancelling.not_received_requests("TEST-token", datetime(2026, 12, 1, tzinfo=UTC))
+    assert (found.inquiry_id, found.order_id, found.is_closed) == ("TEST-1", "TEST-ORDER-1", True)
+    sent = [json.loads(body)["variables"]["input"]["initialPage"]["filter"] for *_, body in server.asked]
+    assert [one["presets"] for one in sent] == ["AWAITING_ACTION_FROM_SELLER", "AWAITING_ACTION_FROM_EBAY", "CLOSED"]
+    assert sent[0]["createdBetween"]["startDateTime"] == "2026-12-01T00:00:00.000Z"
+    assert "buyer" not in server.asked[0][3].decode().lower()
+
+    refused = {"__typename": "OrderInquiryInvalidDateRangeError", "errorCode": "TEST", "errorMessage": "Too long ago."}
+    server.answers["/graphql"] = (200, {"data": {"sellerOrderInquiries": refused}})
+    with pytest.raises(EbayError, match="Too long ago"):
+        cancelling.not_received_requests("TEST-token", datetime(2026, 12, 1, tzinfo=UTC))

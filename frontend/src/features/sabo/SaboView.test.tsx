@@ -73,9 +73,25 @@ describe("SaboView", () => {
     expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
   });
 
+  it("says what to ask for a card at a show, and the lowest to take", async () => {
+    const held = server([CARD], []);
+    const sale = { price_cents: 4000, where: "on Whatnot", sold_on: "2026-11-03", title: "TEST" };
+    const price = { card_id: 1, own_sale: sale, asking_cents: 3999, lowest_cents: 625 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string) =>
+        input === "/api/sabo/table-prices" ? Promise.resolve(new Response(JSON.stringify([price]))) : held(input),
+      ),
+    );
+    show("ops");
+    const row = (await screen.findByText(/Sam Testman/)).closest("tr")!;
+    expect(await within(row).findByText("$39.99")).toBeInTheDocument();
+    expect(row).toHaveTextContent("$6.25");
+    expect(row).toHaveTextContent("$40.00 on Whatnot on Nov 3, 2026");
+  });
+
   it.each([
     ["deals", /auctions ending soon will show here/],
-    ["buy", /Buy, counter or pass/],
     ["wn", /Listing cards on Whatnot/],
   ] as const)("says what the %s tab is waiting for", (tab, what) => {
     show(tab);

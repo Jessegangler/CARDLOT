@@ -31,12 +31,14 @@ import { PerformanceView } from "../features/performance/PerformanceView";
 import { AgreeToPapers } from "../features/papers/AgreeToPapers";
 import { PaperLinks } from "../features/papers/PaperLinks";
 import { PasswordAgain } from "./PasswordAgain";
+import { ClosingBanner } from "./ClosingBanner";
 import { PracticeCopyBanner } from "./PracticeCopyBanner";
 import { DoubleSaleAlert } from "../features/sabo/DoubleSaleAlert";
 import { SaboView } from "../features/sabo/SaboView";
 import { SettingsView } from "../features/settings/SettingsView";
 import { UpdateNote } from "../features/update/UpdateNote";
 import { SeeingAsBanner } from "./SeeingAsBanner";
+import { SupportBanner } from "../features/support/SupportBanner";
 import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
 import { TurnedOff } from "./TurnedOff";
@@ -52,6 +54,8 @@ export function AppView({ v }: ViewProps) {
       >
         {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome && v.seenBy ? <SeeingAsBanner name={v.meName} role={v.meRole} /> : null}
+        {v.showChrome ? <ClosingBanner /> : null}
+        {v.showChrome ? <SupportBanner key={v.meId} /> : null}
         {v.showChrome ? <AppHeader v={v} /> : null}
         {v.showChrome ? <UpdateNote canUpdate={can("update")} /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
@@ -106,7 +110,7 @@ export function AppView({ v }: ViewProps) {
         <CardWindow say={v.saySettings} />
         <CardPeek />
         {/* Again for each person who signs in. */}
-        {v.showChrome && can("account") ? <AgreeToPapers key={v.meId} logOut={v.goLogin} /> : null}
+        {v.showChrome && can("account") && !v.seenBy ? <AgreeToPapers key={v.meId} logOut={v.goLogin} /> : null}
         <PasswordAgain />
       </div>
     </>

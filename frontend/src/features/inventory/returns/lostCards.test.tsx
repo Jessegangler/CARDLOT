@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GO_EVENT } from "../../../lib/goTo";
+import { setTeam } from "../../../lib/team";
 import { ClaimNotes } from "../../home/ClaimNotes";
 import { claimDue, claimStatus } from "./lostCardLogic";
 import { LostCards } from "./LostCards";
-import type { LostCard } from "./lostCardsApi";
+import type { LostCard, NotReceived } from "./lostCardsApi";
 
 const LOST: LostCard = {
   card_id: 5,
@@ -49,12 +50,15 @@ describe("when a claim is due", () => {
 });
 
 describe("lost cards on the screen", () => {
+  let requests: NotReceived[] = [];
   let sent: { method: string; path: string; body: unknown }[] = [];
   beforeEach(() => {
     sent = [];
+    requests = [];
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 22, 12));
     vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
+      if (path.endsWith("not-received")) return new Response(JSON.stringify({ requests, problem: "" }));
       if (!init.method || init.method === "GET") return new Response(JSON.stringify([LOST, OLD]));
       sent.push({ method: init.method, path, body: JSON.parse(String(init.body)) });
       return new Response(JSON.stringify({ serial: "CL-000007", status: "listed" }));
@@ -96,9 +100,29 @@ describe("lost cards on the screen", () => {
     ]);
   });
 
+  it("shows what buyers told eBay, and only a refunded one waits for a person", async () => {
+    const order = { opened_on: "2026-12-20", cards: [{ id: 9, serial: "CL-000009", description: "TEST late card" }] };
+    requests = [
+      { ...order, inquiry_id: "TEST-1", order_id: "TEST-ORDER-1", state: "open" },
+      { ...order, inquiry_id: "TEST-2", order_id: "TEST-ORDER-2", state: "look", cards: [] },
+    ];
+    render(<LostCards me="" onSaved={vi.fn()} />);
+    expect(await screen.findAllByText("Buyer says it hasn't arrived")).toHaveLength(2);
+    expect(screen.getByText("CL-000009")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].path).toBe("/api/inventory/lost-cards/not-received/TEST-2/done");
+  });
+
   it("puts up a sticky note only for a claim to file, and opens the lost cards from it", () => {
     const opened = vi.fn();
     window.addEventListener(GO_EVENT, opened);
+    const partner = { id: "Test partner", name: "Test partner", color: "#475569" };
+    setTeam({ members: [{ ...partner, active: false }] }); // who left: then it is everyone's
+    render(<ClaimNotes lost={[LOST, OLD]} person="Someone else" canOpen />);
+    expect(screen.getByRole("button")).toBeInTheDocument();
+    cleanup();
+    setTeam({ members: [{ ...partner, active: true }] });
     render(<ClaimNotes lost={[LOST, OLD]} person="Someone else" canOpen />);
     expect(screen.queryByRole("button")).toBeNull();
     render(<ClaimNotes lost={[LOST, OLD]} person="Test partner" canOpen />);

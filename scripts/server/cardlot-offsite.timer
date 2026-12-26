@@ -1,0 +1,11 @@
+# Four times a day, so a lost server costs at most about six hours of work (docs/ONLINE.md).
+[Unit]
+Description=Copy CARDLOT's backups away from the server
+
+[Timer]
+OnCalendar=00/6:20
+RandomizedDelaySec=10min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

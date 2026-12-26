@@ -43,6 +43,9 @@ class NoticeReceiver:
     def verification_token(self) -> str:
         return hashlib.sha256((TOKEN_PURPOSE + self._password).encode()).hexdigest()
 
+    def what_to_paste(self) -> str:
+        return f"Address: {self.address_for_ebay}\nVerification token: {self.verification_token}"
+
     def waiting(self, after: int) -> list[Notice]:
         """The oldest notices numbered above ``after``, a page at a time. Empty when that was all."""
         answer = json.loads(self._ask("GET", f"/pick-up?after={after}"))

@@ -14,9 +14,10 @@ export type Feature =
   | "grading"
   | "consignment"
   | "low_value"
-  | "mileage";
+  | "mileage"
+  | "workers";
 
-/** Everything is on until the business turns it off. */
+/** Everything is on until the business turns it off. The server also lists what starts off, such as workers. */
 let off: ReadonlySet<string> = new Set();
 
 export function setFeaturesOff(features: readonly string[] | undefined): void {
@@ -37,6 +38,7 @@ const ABOUT: Record<string, Feature | "drive"> = {
   listed_too_low: "ebay",
   listed_too_high: "ebay",
   still_live_on_ebay: "ebay",
+  ebay_stopped: "ebay",
   shows_without_results: "whatnot",
   shows_coming_up: "whatnot",
   whatnot_awaiting_payout: "whatnot",
@@ -51,6 +53,7 @@ const ABOUT: Record<string, Feature | "drive"> = {
   ebay_sold: "ebay",
   ebay_sold_twice: "ebay",
   ebay_payout: "ebay",
+  ebay_not_received: "ebay",
   ebay_account_closed: "ebay",
   sticky_note: "todos",
   todo_overdue: "todos",

@@ -1,9 +1,10 @@
 // The show day planner's to-dos, drafted from the calendar. Nothing is added until a partner clicks.
 
 import { useState } from "react";
+import { nameOf, teamToPick } from "../../lib/team";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadEvents } from "../calendar/calendarApi";
-import { addTodo, loadBoard, PARTNERS } from "../home/todosApi";
+import { addTodo, loadBoard } from "../home/todosApi";
 import { todayLocal } from "../performance/dateRange";
 import { addedTo, closeShows, daysAhead, draftsFor, nextShow, type Draft, type Show } from "./showDayLogic";
 import { isUsed, loadShowJobs } from "./showJobsApi";
@@ -51,7 +52,8 @@ export function ShowDayTodos({ canChange, onTodosAdded }: Props) {
   if (!used.length) return <p>No show jobs yet. The approver adds them under Settings › My business.</p>;
 
   const lists = board.data.tasks;
-  const suggested = shows.flatMap((show) => draftsFor(show, used, PARTNERS));
+  const team = teamToPick().map((member) => member.id);
+  const suggested = shows.flatMap((show) => draftsFor(show, used, team));
   const drafts = suggested.map((draft) => ({ ...draft, owner: picked[draft.key] ?? draft.owner }));
   const busy = saving.busy || board.loading;
   const reloadTodos = () => {
@@ -96,7 +98,7 @@ export function ShowDayTodos({ canChange, onTodosAdded }: Props) {
                 <tr key={draft.key} className="tr">
                   <td style={{ fontWeight: "700" }}>
                     {has || !canChange ? (
-                      has || draft.owner || "Nobody yet"
+                      nameOf(has || draft.owner) || "Nobody yet"
                     ) : (
                       <select
                         className="in"
@@ -105,8 +107,10 @@ export function ShowDayTodos({ canChange, onTodosAdded }: Props) {
                         onChange={(e) => setPicked({ ...picked, [draft.key]: e.target.value })}
                       >
                         <option value="">Pick who</option>
-                        {PARTNERS.map((name) => (
-                          <option key={name}>{name}</option>
+                        {teamToPick().map(({ id, name }) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
                         ))}
                       </select>
                     )}

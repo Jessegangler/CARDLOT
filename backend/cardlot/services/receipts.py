@@ -29,6 +29,10 @@ SIGNATURES: list[tuple[bytes, str, str]] = [
 ]
 
 
+def can_be_receipt(data: bytes) -> bool:
+    return 0 < len(data) <= MAX_RECEIPT_BYTES and _detect(data) is not None
+
+
 def _detect(data: bytes) -> tuple[str, str] | None:
     for signature, content_type, extension in SIGNATURES:
         if data.startswith(signature):

@@ -27,7 +27,17 @@ export interface Expiry {
   renews_every_months: number | null;
   renewal_cost_cents: number | null;
   renew_at: string;
+  /** The account the cost goes to; null when it isn't picked yet. */
+  cost_account_id: number | null;
 }
+
+export interface CostAccount {
+  id: number;
+  label: string;
+}
+
+/** What renewing cost, on its way into the books. Empty: nothing was renewed, or it cost nothing. */
+export type CostState = "" | "waiting" | "booked" | "paid_another_way";
 
 export interface CompanyDocument extends DocumentVersion {
   deleted_by: string;
@@ -38,6 +48,10 @@ export interface CompanyDocument extends DocumentVersion {
   renew_at: string;
   /** The date to suggest when renewing it. */
   next_expires_on: string | null;
+  cost_account_id: number | null;
+  /** The code of that account, or "". */
+  cost_account_code: string;
+  cost_state: CostState;
   /** Newest first. */
   earlier_versions: DocumentVersion[];
 }
@@ -77,16 +91,38 @@ export function uploadNewVersion(id: number, file: File): Promise<CompanyDocumen
 }
 
 /** A new version with a new date, and what renewing cost this time. */
-export function renewDocument(id: number, file: File, expiresOn: string, costCents: number): Promise<CompanyDocument> {
+export function renewDocument(
+  id: number,
+  file: File,
+  expiresOn: string,
+  costCents: number,
+  costAccountId: number | null,
+): Promise<CompanyDocument> {
   const form = withFile(file);
   form.append("expires_on", expiresOn);
   form.append("cost_cents", String(costCents));
+  if (costAccountId !== null) form.append("cost_account_id", String(costAccountId));
   return postForm(`${DOCUMENTS}/${id}/renew`, form);
 }
 
 /** Null takes the date away, with everything about renewing. */
 export function saveExpiry(id: number, expiry: Expiry | null): Promise<CompanyDocument> {
   return putJson(`${DOCUMENTS}/${id}/expiry`, expiry ?? {});
+}
+
+/** The accounts that what renewing costs may go to. */
+export function loadCostAccounts(): Promise<CostAccount[]> {
+  return getJson(`${DOCUMENTS}/cost-accounts`);
+}
+
+/** The expense that was logged for a renewal: the paper goes with it as its receipt. */
+export function costIsExpense(id: number, entryId: number): Promise<CompanyDocument> {
+  return putJson(`${DOCUMENTS}/${id}/cost`, { entry_id: entryId });
+}
+
+/** False: it waits for its bank line again. */
+export function setPaidAnotherWay(id: number, paid: boolean): Promise<CompanyDocument> {
+  return putJson(`${DOCUMENTS}/${id}/cost`, { paid_another_way: paid });
 }
 
 export function changeDocument(id: number, change: { name?: string; folder?: string }): Promise<CompanyDocument> {

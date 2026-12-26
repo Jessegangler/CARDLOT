@@ -1,8 +1,9 @@
 // Connecting eBay, once: sign in on eBay's page, paste the address it ends on, then pick the policies to list with.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import { onConnected } from "../../sabo/ebayReturn";
 import {
   finishEbaySignIn,
   loadListingChoices,
@@ -39,38 +40,45 @@ export function EbaySetup({ status, onChanged }: EbaySetupProps) {
       ) : status.connected ? (
         <PickPolicies onSaved={onChanged} />
       ) : (
-        <SignIn onDone={onChanged} />
+        <SignIn comesBack={status.comes_back} onDone={onChanged} />
       )}
     </div>
   );
 }
 
-/** Also used to connect again, on Sabo's Operations page. */
-export function SignIn({ onDone }: { onDone: () => void }) {
+/** Also used to connect again, on Sabo's Operations page. ``comesBack``: eBay sends the new tab back to CARDLOT, which
+ * finishes there. Otherwise a person pastes the address. */
+export function SignIn({ comesBack = false, onDone }: { comesBack?: boolean; onDone: () => void }) {
   const [address, setAddress] = useState("");
   const { busy, error, run } = useAction();
+  useEffect(() => (comesBack ? onConnected(onDone) : undefined), [comesBack, onDone]);
   const open = (fallback?: SignInFallback) =>
     run(async () => window.open((await startEbaySignIn(fallback)).url, "_blank", "noopener"));
   return (
     <>
       <b>Connect eBay, once, so I can list cards.</b>
       <button className="btn2" disabled={busy} onClick={() => open()}>
-        1. Sign in on eBay ↗
+        {comesBack ? "Sign in on eBay ↗" : "1. Sign in on eBay ↗"}
       </button>
-      <label>
-        2. After you click Agree, copy the whole address of the page you land on and paste it here:
-        <input className="in" value={address} onChange={(e) => setAddress(e.target.value)} />
-      </label>
-      <button
-        className="btn"
-        disabled={busy || address.trim() === ""}
-        onClick={() => run(() => finishEbaySignIn(address), onDone)}
-      >
-        Connect
-      </button>
-      {error ? (
+      {comesBack ? null : (
         <>
-          <div role="alert">{error}</div>
+          <label>
+            2. After you click Agree, copy the whole address of the page you land on and paste it here:
+            <input className="in" value={address} onChange={(e) => setAddress(e.target.value)} />
+          </label>
+          <button
+            className="btn"
+            disabled={busy || address.trim() === ""}
+            onClick={() => run(() => finishEbaySignIn(address), onDone)}
+          >
+            Connect
+          </button>
+        </>
+      )}
+      {error ? <div role="alert">{error}</div> : null}
+      {error || comesBack ? (
+        <>
+          {comesBack ? <div>Did eBay refuse the sign-in? Then try one of these:</div> : null}
           <button className="btn2" disabled={busy} onClick={() => open("without_claims")}>
             Sign in without lost-mail claims ↗
           </button>

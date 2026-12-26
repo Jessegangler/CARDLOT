@@ -4,16 +4,18 @@
 // the form. The rules live in mileageLogic.ts. The legs are kept on the server and shared by all three partners
 // (/api/mileage/legs, #76); legs kept in this browser before that are brought over once.
 
+import { OwnerSelect } from "../../inventory/purchase/WhichOwner";
+import { firstPerson, ownerName } from "../../../lib/owners";
 import { uses } from "../../../lib/features";
 import { useCallback, useEffect, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError, postJson } from "../../../lib/apiClient";
 import { can } from "../../../lib/whoIsIn";
 import "../../inventory/inventory.css";
-import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
+import { formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import "./mileage.css";
 import { useLoad } from "../../bookkeeping/useLoad";
-import { addLeg, deleteLeg, loadLegs, loadShowsWithoutDrive, type ShowWithoutDrive } from "./mileageApi";
+import { addLeg, deleteLeg, downloadLog, loadLegs, loadShowsWithoutDrive, type ShowWithoutDrive } from "./mileageApi";
 import { ShowsWithoutDrive } from "./ShowsWithoutDrive";
 import {
   fillFromRepeat,
@@ -32,7 +34,6 @@ import {
   type Leg,
   type LegDraft,
   MEETING_PLACE,
-  PARTNERS,
   type MonthGroup,
 } from "./mileageLogic";
 
@@ -119,42 +120,10 @@ function legMath(leg: Leg): string {
   return extras === 0 ? math : `${math}, + ${formatCents(extras)} parking and tolls = ${formatCents(legCents(leg))}`;
 }
 
-/** The year's legs as a CSV in the tracker sheet's columns, for Schultz Tax. */
-function downloadYear(legs: Leg[], year: string) {
-  const rows = legs.filter((leg) => leg.date.startsWith(year)).sort((a, b) => a.date.localeCompare(b.date));
-  const header = ["Date", "Driver", "Category", "Event", "From", "To", "Miles", "Source", "Rate", "Mileage $"];
-  const lines = rows.map((leg) =>
-    [
-      leg.date,
-      PARTNER_LABELS[leg.driver],
-      leg.category,
-      leg.event,
-      leg.from,
-      leg.to,
-      milesLabel(leg.tenths),
-      leg.milesSource,
-      rateLabel(leg.date),
-      (mileageCents(leg) / 100).toFixed(2),
-    ].concat([(leg.parkingCents / 100).toFixed(2), (leg.tollsCents / 100).toFixed(2), leg.purpose]),
-  );
-  const csv = [header.concat(["Parking $", "Tolls $", "Purpose"]), ...lines]
-    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
-    .join("\n");
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  link.download = `CARDLOT mileage ${year}.csv`;
-  link.click();
-  URL.revokeObjectURL(link.href);
-}
-
 export function MileageLog({ v }: ViewProps) {
-  const me = String(v.me ?? "")
-    .trim()
-    .split(" ")[0]
-    .toLowerCase() as PartnerName;
   const [legs, setLegs] = useState<Leg[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [draft, setDraft] = useState<LegDraft>(() => blankDraft(PARTNERS.includes(me) ? me : "lucas"));
+  const [draft, setDraft] = useState<LegDraft>(() => blankDraft(firstPerson(String(v.me ?? ""))));
   /** Fields the user typed in for this leg: a repeat trip never overwrites them. */
   const [typed, setTyped] = useState<ReadonlySet<keyof LegDraft>>(new Set());
   const [note, setNote] = useState<string | null>(null);
@@ -242,11 +211,20 @@ export function MileageLog({ v }: ViewProps) {
         leg_ids: legIds,
       });
       await reload();
-      v.sayMileage?.(`Mileage for ${PARTNER_LABELS[group.driver]} saved as a draft. The approver posts it.`);
+      v.sayMileage?.(`Mileage for ${ownerName(group.driver)} saved as a draft. The approver posts it.`);
     } catch (problem) {
       setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
     }
     setBusy(null);
+  };
+
+  const download = async () => {
+    setError(null);
+    try {
+      await downloadLog(year);
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "The file was not downloaded. Try again.");
+    }
   };
 
   const remove = async (id: string) => {
@@ -284,10 +262,10 @@ export function MileageLog({ v }: ViewProps) {
           <button
             className="btn2"
             hidden={!can("export")}
-            onClick={() => downloadYear(legs, year)}
+            onClick={() => void download()}
             disabled={thisYear.length === 0}
           >
-            Download {year} for Schultz Tax
+            Download {year} mileage log
           </button>
         </div>
       </div>
@@ -320,13 +298,7 @@ export function MileageLog({ v }: ViewProps) {
           </label>
           <label>
             <span className="lbl">Driver *</span>
-            <select className="in" value={draft.driver} onChange={(e) => change("driver", e.target.value)}>
-              {PARTNERS.map((partner) => (
-                <option key={partner} value={partner}>
-                  {PARTNER_LABELS[partner]}
-                </option>
-              ))}
-            </select>
+            <OwnerSelect orWorker value={draft.driver} onChange={(driver) => change("driver", driver)} />
           </label>
           <label>
             <span className="lbl">Trip for</span>
@@ -432,7 +404,7 @@ export function MileageLog({ v }: ViewProps) {
         <div key={`${group.month}|${group.driver}`} className="card mileage-month">
           <div className="mileage-month-head">
             <b>
-              {monthName(group.month)} · {PARTNER_LABELS[group.driver]}
+              {monthName(group.month)} · {ownerName(group.driver)}
             </b>
             <span>
               {milesLabel(group.tenths)} mi · {formatCents(group.cents)}

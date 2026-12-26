@@ -4,7 +4,7 @@ Add an account or a bank account, edit one, archive and restore, delete, change 
 the year-to-date amount per account. Only the approver changes the chart.
 
 Two guards keep the books whole:
-- Accounts the posting rules use (1290 Card Inventory, the partners' capital accounts and so on) can't be archived
+- Accounts the posting rules use (1290 Card Inventory, the owners' capital accounts and so on) can't be archived
   or deleted, and their code and name can't change, because the rules find them by code or name.
 - An account with anything booked to it can't be deleted (archive it instead), and its kind can't change, so old
   entries never move between the P&L and the balance sheet.
@@ -23,12 +23,14 @@ from ..errors import BookkeepingError, NotFound
 from ..models import Account, CardShowBuy, CardShowSale, FeedLine, JournalLine, MatchRule, Sale, User, WaitingSale
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, expenses, partners, reports
+from . import business, expense_kinds, expenses, features, owner_accounts, partners, pay_runs, reports, worker_debts
 from .chart import (
     KIND_BY_XERO_TYPE,
     MONEY_ACCOUNT_TYPES,
     TAX_EXEMPT,
     TAX_RATES,
+    ChartRow,
+    add_for_posting,
     add_recommended_accounts,
     recommended_chart,
 )
@@ -41,6 +43,10 @@ PAYMENT_COLUMNS = (
     CardShowSale.payment_method,
     CardShowBuy.payment_method,
 )
+# What the recommended chart's bank account is called in a business that hasn't picked its own.
+FIRST_BANK = "Business Checking"
+# Only a business with workers needs these, and gets them when it does (#434).
+FOR_WORKERS = pay_runs.ACCOUNTS | worker_debts.ACCOUNTS
 LONGEST_TAX_RATE = Account.tax_rate.type.length
 
 
@@ -89,10 +95,10 @@ def posting_rule_accounts(session: Session) -> frozenset[str]:
             acct.ACCOUNTS_RECEIVABLE,
             acct.COMMISSIONS_PAID,
             *ADDED_WHEN_NEEDED,
+            *(() if "workers" in features.turned_off(session) else FOR_WORKERS),
             reports.RETAINED_EARNINGS,
-            *acct.CAPITAL_ACCOUNT_BY_PARTNER.values(),
-            *acct.DRAWS_ACCOUNT_BY_PARTNER.values(),
-            *expenses.ACCOUNT_BY_CATEGORY.values(),
+            *owner_accounts.codes(session),
+            *expense_kinds.accounts_in_use(session),
             *expenses.ACCOUNT_BY_OTHER_INCOME.values(),
             *partners.DEBIT_ACCOUNT_BY_CONTRIBUTION.values(),
         }
@@ -103,20 +109,58 @@ def posting_rule_accounts(session: Session) -> frozenset[str]:
 def missing_posting_rule_accounts(session: Session) -> list[str]:
     """Accounts the posting rules book to that the chart lacks (say, after importing a chart from Xero, which has
     no Venmo or Whatnot accounts). Events that need one are refused until it is added."""
-    present = set(session.scalars(select(Account.code).where(Account.code.is_not(None))))
-    present |= set(session.scalars(select(Account.name).where(Account.code.is_(None))))
-    needed = posting_rule_accounts(session) - ADDED_WHEN_NEEDED
+    missing = _missing(session, posting_rule_accounts(session) - ADDED_WHEN_NEEDED - FOR_WORKERS)
+    names = [f"{row.code} {row.name}" if row.code else row.name for row in missing]
+    return [FIRST_BANK if name == acct.BUSINESS_BANK else name for name in names]
+
+
+def _missing(session: Session, needed: frozenset[str]) -> list[ChartRow]:
+    # An account of another kind that happens to have our code is not the one we mean.
+    present = {(known_as, kind) for known_as, kind in session.execute(select(Account.books_as, Account.kind))}
     return [
-        f"{row.code} {row.name}" if row.code else row.name
+        row
         for row in recommended_chart()
-        if (row.code or row.name) in needed and (row.code or row.name) not in present
+        if (row.code or row.name) in needed and (row.code or row.name, KIND_BY_XERO_TYPE[row.xero_type]) not in present
     ]
+
+
+def _give_it_its_own_bank(session: Session, added: list[Account]) -> None:
+    """The recommended chart has our own bank account in it, under our name (#442). Another business keeps the one it
+    picked, or starts with one it can name itself."""
+    profile = business.profile(session)
+    ours = next((account for account in added if account.name == acct.BUSINESS_BANK), None)
+    if ours is None or profile.legal_name == acct.BUSINESS_BANK:
+        return
+    if acct.chosen_bank(session) is not None:
+        added.remove(ours)
+        session.delete(ours)
+    else:
+        same_name = select(Account).where(func.lower(Account.name) == FIRST_BANK.lower()).limit(1)
+        theirs = session.scalar(same_name)
+        if theirs is None:
+            ours.name = FIRST_BANK
+        elif theirs in business.bank_choices(session):  # from their own chart
+            added.remove(ours)
+            session.delete(ours)
+            ours = theirs
+        else:  # it is no bank, or not used any more
+            ours.name = f"{FIRST_BANK} 2"
+        profile.bank_account_id = ours.id
+        session.add(profile)
+    session.flush()
 
 
 def add_recommended(session: Session, user: User, posting_rule_accounts_only: bool) -> list[Account]:
     """Fill the chart from the recommended chart: every missing account, or only those the posting rules need."""
     require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
-    added = add_recommended_accounts(session, posting_rule_accounts(session) if posting_rule_accounts_only else None)
+    needed = posting_rule_accounts(session)
+    added = add_recommended_accounts(session, needed if posting_rule_accounts_only else None)
+    if posting_rule_accounts_only:
+        # What the business's own chart has the code or the name of, on another account.
+        added += [add_for_posting(session, row.code) for row in _missing(session, needed) if row.code]
+    _give_it_its_own_bank(session, added)
+    for owner in owner_accounts.all_owners(session):
+        added += owner_accounts.make_missing(session, owner)
     for account in added:
         audit.log(session, user, "account.create", "account", account.id, f"{account_label(account)} (recommended)")
     return added
@@ -127,7 +171,7 @@ def is_used_by_posting_rules(account: Account) -> bool:
     chosen = acct.chosen_bank(session)
     if chosen is not None and account.id == chosen.id:  # by id: it may have a code
         return True
-    return (account.code or account.name) in posting_rule_accounts(session)
+    return account.books_as in posting_rule_accounts(session)
 
 
 def ytd_by_account(session: Session, today: date) -> dict[int, int]:
@@ -194,12 +238,21 @@ def update_account(
     account = _load(session, account_id)
     data = _cleaned(data)
     _check_input(session, data, existing=account, any_tax_rate=any_tax_rate)
-    if is_used_by_posting_rules(account) and (data.code, data.name) != (account.code, account.name):
+    if (
+        not account.used_for
+        and is_used_by_posting_rules(account)
+        and (data.code, data.name) != (account.code, account.name)
+    ):
         raise BookkeepingError(f"The posting rules use {account_label(account)}: its code and name can't change.")
     chosen = acct.chosen_bank(session)
     if chosen is not None and account.id == chosen.id and data.xero_type != account.xero_type:
         raise BookkeepingError(f"The business banks in {account_label(account)}: it has to stay a bank account.")
     new_kind = KIND_BY_XERO_TYPE[data.xero_type]
+    if new_kind != account.kind and account.used_for and is_used_by_posting_rules(account):
+        raise BookkeepingError(
+            f"The posting rules use {account_label(account)}, so it can't move from {account.kind.value} to "
+            f"{new_kind.value}."
+        )
     if new_kind != account.kind and account.id in accounts_with_activity(session):
         raise BookkeepingError(
             f"{account_label(account)} has entries, so it can't move from {account.kind.value} to {new_kind.value}."

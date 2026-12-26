@@ -1,0 +1,17 @@
+# Deletes business %i after making it stopped halfway, or after its owner closed the account (docs/ONLINE.md). The front
+# desk starts this. Once somebody has a password at that business, it refuses until the day on which the business itself
+# says that it may go. setup.sh copies this to /etc/systemd/system.
+[Unit]
+Description=Delete the half-made or closed CARDLOT business %i
+
+[Service]
+Type=oneshot
+WorkingDirectory=/
+ExecStart=/opt/cardlot-versions/desk/backend/.venv/bin/python -m cardlot.front_desk.throw_away %i
+ReadWritePaths=-/var/lib/cardlot -/var/lib/cardlot-key
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes

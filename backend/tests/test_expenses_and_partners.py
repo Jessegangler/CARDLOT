@@ -9,7 +9,7 @@ from conftest import account_id, get_user, lines_by_account, sign_in
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import EntryStatus
 from cardlot.services import expenses, partners, purchases
-from cardlot.services.accounts import Partner, PaymentMethod
+from cardlot.services.accounts import PaymentMethod
 
 DAY = date(2026, 8, 8)
 BANK = "JLJCARDLOT LLC"
@@ -105,9 +105,7 @@ def test_monthly_mileage_owed_to_driver(session, partner):
         expenses.Trip(DAY, Decimal("100.4"), Decimal("72.5"), parking_cents=500, purpose="TEST show"),
         expenses.Trip(DAY, Decimal("10"), Decimal("72.5"), tolls_cents=150, purpose="TEST shop"),
     ]
-    entry = expenses.post_monthly_mileage(
-        session, partner, entry_date=date(2026, 8, 31), partner=Partner.LUCAS, trips=trips
-    )
+    entry = expenses.post_monthly_mileage(session, partner, entry_date=date(2026, 8, 31), partner="lucas", trips=trips)
     assert [t.amount_cents for t in trips] == [7279 + 500, 725 + 150]
     assert lines_by_account(entry) == {"6440": 8654, "2220": -8654}
 
@@ -129,7 +127,7 @@ def test_contributions_credit_the_partner_capital(session, partner):
         session,
         partner,
         entry_date=DAY,
-        partner=Partner.JESSE,
+        partner="jesse",
         contribution_type=partners.ContributionType.SERVICES,
         value_cents=50000,
         how_valued="TEST hours x rate",
@@ -139,7 +137,7 @@ def test_contributions_credit_the_partner_capital(session, partner):
         session,
         partner,
         entry_date=DAY,
-        partner=Partner.JAREN,
+        partner="jaren",
         cards=[purchases.NewCard("TEST card", 2500)],
         how_valued="TEST comps",
     )
@@ -149,7 +147,7 @@ def test_contributions_credit_the_partner_capital(session, partner):
             session,
             partner,
             entry_date=DAY,
-            partner=Partner.JESSE,
+            partner="jesse",
             contribution_type=partners.ContributionType.CASH,
             value_cents=100,
             how_valued="",
@@ -158,7 +156,7 @@ def test_contributions_credit_the_partner_capital(session, partner):
 
 def test_cash_the_partners_bring_to_a_show_buys_the_cards(session, partner):
     """Different amounts each. It never touches the bank."""
-    for who, cents in ((Partner.JESSE, 3_000), (Partner.LUCAS, 2_000), (Partner.JAREN, 1_000)):
+    for who, cents in (("jesse", 3_000), ("lucas", 2_000), ("jaren", 1_000)):
         entry = partners.record_contribution(
             session,
             partner,
@@ -184,14 +182,12 @@ def test_cash_the_partners_bring_to_a_show_buys_the_cards(session, partner):
 
 def test_draw_is_approver_only_and_posted(session, partner, approver):
     with pytest.raises(PermissionDenied):
-        partners.record_draw(
-            session, partner, entry_date=DAY, partner=Partner.LUCAS, amount_cents=100, agreement_note="ok"
-        )
+        partners.record_draw(session, partner, entry_date=DAY, partner="lucas", amount_cents=100, agreement_note="ok")
     entry = partners.record_draw(
         session,
         approver,
         entry_date=DAY,
-        partner=Partner.LUCAS,
+        partner="lucas",
         amount_cents=10000,
         agreement_note="TEST all three agreed",
     )
@@ -200,7 +196,7 @@ def test_draw_is_approver_only_and_posted(session, partner, approver):
 
 
 def test_pay_back_partner(session, partner):
-    entry = partners.pay_back_partner(session, partner, entry_date=DAY, partner=Partner.LUCAS, amount_cents=8654)
+    entry = partners.pay_back_partner(session, partner, entry_date=DAY, partner="lucas", amount_cents=8654)
     assert lines_by_account(entry) == {"2220": 8654, BANK: -8654}
 
 

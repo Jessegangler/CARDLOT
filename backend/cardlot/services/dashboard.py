@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Account, AccountKind, Channel, FeedLine, FeedLineStatus, JournalEntry, JournalLine
 from . import accounts as acct
-from . import business
+from . import business, selling_places
 from .chart import MONEY_ACCOUNT_TYPES, XERO_BANK_TYPE
 from .reports import BOOKED_STATUSES, CREDIT_NATURE_KINDS, net_by_account
 
@@ -192,19 +192,22 @@ def sales_by_channel(
     if kinds is None:
         kinds = {account_id: kind for account_id, kind in session.execute(select(Account.id, Account.kind))}
     sales = {}
-    for channel in SALES_CHANNELS:
+    own_places = [place.channel for place in selling_places.places(session)]
+    for channel in (*SALES_CHANNELS, *own_places):
         net = net_by_account(session, date_from, date_to, channel)
         sales[channel.value] = -sum(
             amount for account_id, amount in net.items() if kinds[account_id] == AccountKind.INCOME
         )
-    if not sales[Channel.CONSIGNMENT.value]:
-        del sales[Channel.CONSIGNMENT.value]  # Shown only once a seller has sold something for us.
+    for channel in (Channel.CONSIGNMENT, *own_places):  # shown only once something sold there
+        if not sales[channel.value]:
+            del sales[channel.value]
     return sales
 
 
 def _watchlist(session: Session, month_net: dict[int, int], year_net: dict[int, int]) -> list[WatchedAccount]:
     by_code = {
-        account.code: account for account in session.scalars(select(Account).where(Account.code.in_(WATCHLIST_CODES)))
+        account.books_as: account
+        for account in session.scalars(select(Account).where(Account.books_as.in_(WATCHLIST_CODES)))
     }
     watched = []
     for code in WATCHLIST_CODES:
@@ -215,7 +218,7 @@ def _watchlist(session: Session, month_net: dict[int, int], year_net: dict[int, 
         watched.append(
             WatchedAccount(
                 account.id,
-                account.code,
+                account.code or "",
                 account.name,
                 sign * month_net.get(account.id, 0),
                 sign * year_net.get(account.id, 0),
