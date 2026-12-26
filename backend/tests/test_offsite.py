@@ -73,7 +73,9 @@ def server(tmp_path, monkeypatch):
     made = MadeUpServer(tmp_path)
     with Businesses(made.desk)._list() as businesses:
         for number, name in ((1, "TEST Alpha"), (2, "TEST Beta")):
-            businesses.execute("INSERT INTO businesses VALUES (?, ?, 'open', '')", (number, name))
+            businesses.execute(
+                "INSERT INTO businesses (number, name, state, made_at) VALUES (?, ?, 'open', '')", (number, name)
+            )
     made.add(1, cards=2)
     made.add(2, cards=3)
     return made
