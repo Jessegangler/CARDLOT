@@ -376,3 +376,26 @@ def test_the_pretend_site_has_no_listings_to_match(client, server):
     with pytest.raises(EbayError) as refused:
         client.live_listings("TEST-token")
     assert refused.value.code == NO_LISTINGS_HERE and server.asked == []
+
+
+def test_requests_about_lost_mail_come_from_every_group_and_page(cancelling, server):
+    """In the words of eBay's own schema (#318)."""
+
+    def page(found, cursor=None):
+        result = {"__typename": "SellerOrderInquiries", "orderInquiries": found, "pagination": {"nextCursor": cursor}}
+        return {"data": {"sellerOrderInquiries": result}}
+
+    line = {"orderLineItem": {"orderReference": {"orderId": "TEST-ORDER-1"}}}
+    asked = {"inquiryId": "TEST-1", "createdAt": "2026-12-20T10:00:00.000Z", "lineItems": [line]}
+    server.answers["/graphql"] = (200, page([asked | {"status": {"code": "CLOSED"}}]))
+    (found,) = cancelling.not_received_requests("TEST-token", datetime(2026, 12, 1, tzinfo=UTC))
+    assert (found.inquiry_id, found.order_id, found.is_closed) == ("TEST-1", "TEST-ORDER-1", True)
+    sent = [json.loads(body)["variables"]["input"]["initialPage"]["filter"] for *_, body in server.asked]
+    assert [one["presets"] for one in sent] == ["AWAITING_ACTION_FROM_SELLER", "AWAITING_ACTION_FROM_EBAY", "CLOSED"]
+    assert sent[0]["createdBetween"]["startDateTime"] == "2026-12-01T00:00:00.000Z"
+    assert "buyer" not in server.asked[0][3].decode().lower()
+
+    refused = {"__typename": "OrderInquiryInvalidDateRangeError", "errorCode": "TEST", "errorMessage": "Too long ago."}
+    server.answers["/graphql"] = (200, {"data": {"sellerOrderInquiries": refused}})
+    with pytest.raises(EbayError, match="Too long ago"):
+        cancelling.not_received_requests("TEST-token", datetime(2026, 12, 1, tzinfo=UTC))

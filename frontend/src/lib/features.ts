@@ -53,6 +53,7 @@ const ABOUT: Record<string, Feature | "drive"> = {
   ebay_sold: "ebay",
   ebay_sold_twice: "ebay",
   ebay_payout: "ebay",
+  ebay_not_received: "ebay",
   ebay_account_closed: "ebay",
   sticky_note: "todos",
   todo_overdue: "todos",

@@ -34,6 +34,7 @@ EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
 EBAY_SOLD = "ebay_sold"
 EBAY_SOLD_TWICE = "ebay_sold_twice"
 EBAY_PAYOUT = "ebay_payout"
+EBAY_NOT_RECEIVED = "ebay_not_received"
 EBAY_ACCOUNT_CLOSED = "ebay_account_closed"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
@@ -53,6 +54,7 @@ KINDS = {
     EBAY_SOLD: "A card sold on eBay",
     EBAY_SOLD_TWICE: "A card sold twice",
     EBAY_PAYOUT: "An eBay payout came in",
+    EBAY_NOT_RECEIVED: "An eBay buyer says a card never arrived",
     EBAY_ACCOUNT_CLOSED: "Your eBay account was closed",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
@@ -189,6 +191,25 @@ def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
             "eBay sold a card that had already left another way. Cancel the eBay order today: see the red bar on top."
         )
         session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
+
+
+def not_received(session: Session, order_id: str, what: str) -> None:
+    title = f"A buyer says {what or 'an eBay order'} hasn't arrived"
+    body = f"eBay order {order_id}. Answer on eBay in time: send the tracking, or refund. CARDLOT follows how it ends."
+    session.add(Notification(title=title, body=body, screen="returns", kind=EBAY_NOT_RECEIVED))
+
+
+def lost_in_the_mail(session: Session, order_id: str, serial: str) -> None:
+    """``serial`` empty: refunded too, but a person has to say which card it is."""
+    title = (
+        f"{serial} was refunded and is marked Lost" if serial else f"eBay order {order_id} was refunded: which card?"
+    )
+    body = (
+        f"The buyer of eBay order {order_id} never got it. The claim to file is on Home."
+        if serial
+        else "The buyer never got it. Mark the card that is lost under Inventory, Returns and lost cards."
+    )
+    session.add(Notification(title=title, body=body, screen="returns", kind=EBAY_NOT_RECEIVED))
 
 
 def sold_on_ebay_too_many(session: Session, serial: str, sold: int, missing: int) -> None:

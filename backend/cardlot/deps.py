@@ -46,6 +46,8 @@ SAVES_IN_ITS_OWN_TIME = (
     "/api/sabo/list-again/",
     "/api/sabo/listings",
     "/api/sabo/price-checks",
+    "/api/sabo/buy-check",
+    "/api/sabo/table-prices",
     "/api/sabo/still-live/",
 )
 

@@ -63,6 +63,8 @@ export interface CardRecord extends CardFacts {
   /** eBay's own search pages for this card, for a person to look at (#265). */
   ebay_search_url?: string;
   ebay_sold_search_url?: string;
+  /** The day the eBay buyer said it hasn't arrived, until that has ended. */
+  not_received_on?: string | null;
   /** Null when the card is not sold, or its sale is not recorded. */
   sale: CardSale | null;
   /** The sides that have a picture. */

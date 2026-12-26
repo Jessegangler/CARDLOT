@@ -156,6 +156,7 @@ describe("returns tab", () => {
         sent.push({ path, body: JSON.parse(String(init.body)) });
         return new Response("null");
       }
+      if (path.endsWith("not-received")) return new Response(JSON.stringify({ requests: [], problem: "" }));
       if (path.includes("lost-cards")) return new Response("[]");
       if (path.includes("by-serial")) return new Response(JSON.stringify(card));
       return new Response(JSON.stringify(path.includes("waiting=true") ? [EBAY_SALE] : [SALE]));
