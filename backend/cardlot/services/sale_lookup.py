@@ -21,7 +21,7 @@ from ..models import (
 )
 from .ebay_payouts import PLATFORMS, REFUND
 from .global_search import amount_cents, day
-from .problems import OWN_SALE_CHANNELS
+from .selling_places import own_sales
 from .text_search import contains_text
 
 
@@ -53,7 +53,7 @@ def find_sales(session: Session, search: str, limit: int) -> list[Sale]:
             found.append(Sale.sale_date == on)
         if (cents := amount_cents(word)) is not None:
             paid = select(JournalLine.entry_id).where(JournalLine.debit_cents == cents)
-            own = Sale.channel.in_(OWN_SALE_CHANNELS)  # a payout's entry has many sales in it
+            own = own_sales()  # a payout's entry has many sales in it
             found += [
                 SaleItem.price_cents == cents,
                 SalePileItem.price_cents == cents,
@@ -75,7 +75,7 @@ def waiting_item_ids(session: Session) -> set[int]:
     Until someone does, the card counts as sold and its cost stays in 5000."""
     open_items = select(SaleItem.id).join(Sale).where(SaleItem.outcome == SaleItemOutcome.SOLD)
     own = open_items.where(
-        Sale.channel.in_(OWN_SALE_CHANNELS),
+        own_sales(),
         SaleItem.refunded_cents > 0,
         SaleItem.refunded_cents == SaleItem.price_cents,
     )

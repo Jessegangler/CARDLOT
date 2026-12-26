@@ -32,6 +32,7 @@ from .models import (
     BusinessChoice,
     BusinessProfile,
     CardShowSale,
+    ChannelColumn,
     EntrySource,
     ExpenseKind,
     GoalTarget,
@@ -91,6 +92,7 @@ def init_db(engine: Engine) -> None:
     had_show_jobs = inspect(engine).has_table(ShowJob.__tablename__)
     Base.metadata.create_all(engine)
     if engine.dialect.name == "postgresql":
+        _free_the_channels(engine)
         _add_missing_choices(engine)
     added = _add_missing_columns(engine)
     if "sabo_findings.rang_at" in added:
@@ -171,6 +173,20 @@ def _add_missing_choices(engine: Engine) -> None:
             for choice in enum.enums:
                 if choice not in existing.get(name, enum.enums):
                     connection.execute(text(f"ALTER TYPE {quote(name)} ADD VALUE IF NOT EXISTS '{choice}'"))
+
+
+def _free_the_channels(engine: Engine) -> None:
+    """The channels were a fixed list on PostgreSQL until a business could add its own places to sell (#493). The words
+    in the columns stay the same."""
+    inspector = inspect(engine)
+    quote = engine.dialect.identifier_preparer.quote
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            saved = {column["name"]: column["type"] for column in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if isinstance(column.type, ChannelColumn) and isinstance(saved.get(column.name), Enum):
+                    where, name = quote(table.name), quote(column.name)
+                    connection.execute(text(f"ALTER TABLE {where} ALTER {name} TYPE VARCHAR(20) USING {name}::text"))
 
 
 def _add_missing_indexes(engine: Engine) -> None:

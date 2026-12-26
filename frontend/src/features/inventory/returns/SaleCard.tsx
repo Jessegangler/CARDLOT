@@ -4,7 +4,7 @@ import { useState } from "react";
 import { can } from "../../../lib/whoIsIn";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
-import { CHANNEL_LABELS } from "../../performance/purchases/purchasesLogic";
+import { channelName } from "../../performance/purchases/purchasesLogic";
 import { cardLink } from "../cards/cardLink";
 import { formatCents } from "../purchase/purchaseLogic";
 import { RefundForm } from "./RefundForm";
@@ -57,7 +57,7 @@ export function SaleCard({ sale, items, pileItems = [], canPost, onSaved }: Sale
         <span>
           <b>{sale.reference || `Order ${sale.order_number}`}</b>{" "}
           <span className="low-value-intro">
-            {CHANNEL_LABELS[sale.channel] ?? sale.channel} · {sale.sale_date}
+            {channelName(sale.channel)} · {sale.sale_date}
           </span>
         </span>
         {refundable && !refunding ? (

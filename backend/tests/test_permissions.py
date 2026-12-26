@@ -69,6 +69,9 @@ APPROVER_ONLY = """
     PUT /business/sports
     PUT /business/home-links
     PUT /business/usual-fees
+    POST /business/selling-places
+    PUT /business/selling-places/{place_id}
+    PUT /business/selling-places/{place_id}/on
     PUT /business/price-groups
     PUT /business/sales-tax
     GET /business/features

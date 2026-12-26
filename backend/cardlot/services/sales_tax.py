@@ -14,9 +14,9 @@ from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import BusinessChoice, CardShow, Channel, JournalLine, Sale, User
+from ..models import BusinessChoice, CardShow, JournalLine, Sale, User
 from ..permissions import Permission, require
-from . import business, business_choices
+from . import business, business_choices, selling_places
 
 SALES_TAX_CHOICE = "sales_tax"
 FILING_PERIODS = ("month", "quarter", "year")
@@ -24,7 +24,6 @@ ASK_SOMEONE = "Check with your state or accountant, then answer it in Settings, 
 HIGHEST_PERCENT = Decimal(25)  # above it, someone typed 725 for 7.25
 MOST_DECIMALS = 4
 PLACE_LENGTH = CardShow.tax_place.type.length
-OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
 
 
 @dataclass(frozen=True)
@@ -228,7 +227,7 @@ def _refuse_losing_what_is_used(session: Session, cleaned: list[StateTax]) -> No
 
 def _has_booked_tax(session: Session, state: str) -> bool:
     lines = select(JournalLine.id).where(JournalLine.tax_state == state)
-    sales = select(Sale.id).where(Sale.buyer_state == state, Sale.tax_cents != 0, Sale.channel.in_(OWN_SALE_CHANNELS))
+    sales = select(Sale.id).where(Sale.buyer_state == state, Sale.tax_cents != 0, selling_places.sales_we_tax())
     return session.scalar(lines.limit(1)) is not None or session.scalar(sales.limit(1)) is not None
 
 

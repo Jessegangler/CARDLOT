@@ -150,6 +150,7 @@ WORDINGS = {
     "double_sale.refunded": Wording(SALES, "Saw on eBay that the buyer of a card sold twice is refunded:"),
     "double_sale.refund_ticked": Wording(SALES, "Ticked off the refund for a card sold twice:"),
     "double_sale.kept": Wording(SALES, "Kept the eBay order of a card sold twice:"),
+    "selling_place.save": Wording(SYSTEM, "Changed the places to sell:"),
     "card.sold_channel": Wording(SALES, "Set where cards were sold:"),
     "card_show.close": Wording(SALES, "Closed the card show"),
     "card_show.book": Wording(SALES, "Said OK to the bookkeeping of the card show"),

@@ -12,7 +12,7 @@ import type { Missing } from "../performance/missingData";
 import type { OpenBooks } from "../performance/MissingNote";
 import type { Sale } from "../performance/performanceApi";
 import { SalesChart } from "../performance/SalesChart";
-import { money, salesBetween } from "../performance/salesLogic";
+import { groupOf, money, salesBetween } from "../performance/salesLogic";
 import {
   LONG_LISTED_DAYS,
   daysListed,
@@ -100,7 +100,7 @@ function AllSales({ sales }: { sales: Sale[] }) {
           <span className="perf-sale-card">
             <b>{sale.description}</b>
             <span>
-              {dayLabel(sale.sold_date)} · {sale.channel}
+              {dayLabel(sale.sold_date)} · {groupOf(sale, "channel")}
             </span>
           </span>
           <SaleFigures {...sale} />

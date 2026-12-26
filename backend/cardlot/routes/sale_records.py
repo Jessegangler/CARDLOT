@@ -12,8 +12,7 @@ from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
 from ..models import Sale
-from ..services import accounts as acct
-from ..services import problems, sale_lookup
+from ..services import sale_lookup, selling_places
 
 router = APIRouter(prefix="/api/bookkeeping/sale-records", tags=["sale records"])
 
@@ -67,7 +66,7 @@ class SaleRecordOut(BaseModel):
 
     @classmethod
     def of(cls, sale: Sale, reference: str, waiting: set[int]) -> SaleRecordOut:
-        can_refund = sale.channel in problems.OWN_SALE_CHANNELS
+        can_refund = selling_places.is_own_sale(sale.channel)
         return cls(
             id=sale.id,
             channel=sale.channel.value,
@@ -80,7 +79,7 @@ class SaleRecordOut(BaseModel):
             tax_cents=sale.tax_cents,
             shipping_taxed=bool(sale.shipping_taxed),
             can_refund=can_refund,
-            has_fees=can_refund and acct.PaymentMethod(sale.payment_method) in acct.FEE_ACCOUNT_BY_PAYMENT_METHOD,
+            has_fees=can_refund and selling_places.keeps_fee(sale),
             items=[
                 SaleItemRecordOut(
                     id=item.id,

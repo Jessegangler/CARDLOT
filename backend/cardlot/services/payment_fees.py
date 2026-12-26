@@ -37,18 +37,25 @@ def save(session: Session, user: User | None, fees: dict[str, UsualFee]) -> dict
     require(user, "change the usual fees", Permission.BUSINESS)
     cleaned = {}
     for payment, fee in fees.items():
-        name = _name(session, payment)
-        percent = _percent(fee.percent, name)
-        if not 0 <= fee.fixed_cents <= MOST_FIXED_CENTS:
-            raise BookkeepingError(f"The fixed fee of {name} is $0 to {dollars(MOST_FIXED_CENTS)} for each sale.")
-        if percent or fee.fixed_cents:
-            cleaned[payment] = UsualFee(f"{percent.normalize():f}", fee.fixed_cents)
-    said = ", ".join(
-        f"{_name(session, payment)} {fee.percent}% + {dollars(fee.fixed_cents)}" for payment, fee in cleaned.items()
-    )
+        fee = checked(fee, _name(session, payment))
+        if fee != UsualFee():
+            cleaned[payment] = fee
+    said = ", ".join(f"{_name(session, payment)} {words(fee)}" for payment, fee in cleaned.items())
     values = {payment: asdict(fee) for payment, fee in cleaned.items()}
     business_choices.save(session, user, KEY, values, f"usual fees: {said or 'none'}")
     return cleaned
+
+
+def checked(fee: UsualFee, name: str) -> UsualFee:
+    """The fee as it is saved, or why it can't be. ``name`` is what keeps it."""
+    percent = _percent(fee.percent, name)
+    if not 0 <= fee.fixed_cents <= MOST_FIXED_CENTS:
+        raise BookkeepingError(f"The fixed fee of {name} is $0 to {dollars(MOST_FIXED_CENTS)} for each sale.")
+    return UsualFee(f"{percent.normalize():f}", fee.fixed_cents)
+
+
+def words(fee: UsualFee) -> str:
+    return f"{fee.percent}% + {dollars(fee.fixed_cents)}"
 
 
 def _name(session: Session, payment: str) -> str:
