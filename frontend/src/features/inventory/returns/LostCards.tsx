@@ -10,6 +10,7 @@ import { dayLabel, todayLocal } from "../../performance/dateRange";
 import { cardLink, useCardSaved } from "../cards/cardLink";
 import { Field, FormCard } from "../lowValue/FormCard";
 import { claimDue, claimStatus } from "./lostCardLogic";
+import { NotReceivedList } from "./NotReceived";
 import { loadLostCards, postCameBack, postLostInMail, saveClaim, type Claim, type LostCard } from "./lostCardsApi";
 
 const CLAIM_HELP =
@@ -60,6 +61,7 @@ export function LostCards({ me, onSaved }: LostCardsTabProps) {
             </a>
           </div>
         ) : null}
+        {uses("ebay") ? <NotReceivedList /> : null}
         <Problem text={lost.error} />
         {lost.data?.map((card) => (
           <LostCardRow key={card.card_id} card={card} onSaved={saved} onClaimSaved={lost.reload} />

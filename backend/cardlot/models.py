@@ -699,6 +699,26 @@ class LostCard(Base):
     card: Mapped[Card] = relationship()
 
 
+class NotReceivedState(enum.StrEnum):
+    OPEN = "open"
+    WAITING = "waiting"  # closed, but the refund isn't through, or the sale isn't in CARDLOT yet
+    LOOK = "look"  # refunded, but a person has to say which card is lost
+    LOST = "lost"  # refunded, and the card is marked Lost
+    ENDED = "ended"  # closed without a refund: it arrived, or the buyer let it go
+
+
+class NotReceived(Base):
+    """A buyer told eBay that an order never arrived (#318, services/not_received.py). Only the order's number: nothing
+    about the buyer, nor what they wrote."""
+
+    __tablename__ = "ebay_not_received"
+
+    inquiry_id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    order_id: Mapped[str] = mapped_column(String(40), index=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    state: Mapped[NotReceivedState] = mapped_column(Enum(NotReceivedState), default=NotReceivedState.OPEN)
+
+
 class GoalTarget(Base):
     """The goal as it was from the period starting ``starts`` on (#516), so an old period is judged by its own target.
     ``target`` None: the goal was taken away. No row for a period or any before it: nothing reliable was saved."""
@@ -854,6 +874,8 @@ class EbayHealth(Base):
     # Account deletion notices are picked up once an hour (#462).
     notices_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notices_reason: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    # Why buyers' "it never arrived" requests can't be read (#318). Empty when they can.
+    not_received_problem: Mapped[str] = mapped_column(String(255), default="", server_default="")
     # What the notice under the bell is about, so the same problem doesn't ring twice.
     said_kind: Mapped[str] = mapped_column(String(20), default="")
     said_row: Mapped[int] = mapped_column(Integer, default=0)
