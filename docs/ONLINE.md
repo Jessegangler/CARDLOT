@@ -176,9 +176,8 @@ Once a month it brings one business back by itself, another one each time, in a 
 counts the cards, entries and photos. `cardlot-offsite status` says when the copy and the test last worked, what is
 wrong, and how many seconds bringing that business back took.
 
-**Not before accounts can be closed** (#587): closing one promises that its backups go too. This copy keeps month ends
-for a year, so don't switch it on until a business that was deleted at the front desk leaves the copy as well, with the
-old lists of logins (#445).
+**A business whose account is closed leaves the copy too:** the first copy after it is deleted takes it out of all the
+older ones, with the old lists of logins.
 
 ## A lost server
 
