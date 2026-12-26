@@ -56,7 +56,7 @@ interface PasswordAnswer {
 
 /** Who the person is inside the app: the username with a capital first letter, e.g. "Jesse". It never changes, so
  * themes, to-dos, sticky notes and notifications are kept under it. Show displayName instead. */
-export function personKey(user: SignedInUser): string {
+export function personKey(user: Pick<SignedInUser, "username">): string {
   return user.username.charAt(0).toUpperCase() + user.username.slice(1);
 }
 
