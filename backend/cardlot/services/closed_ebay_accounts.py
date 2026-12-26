@@ -24,7 +24,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .. import audit
@@ -32,7 +32,7 @@ from ..db import session_scope
 from ..ebay import SCOPE_IDENTITY, EbayClient, EbayError, NoticeKey
 from ..ebay_notices import Notice, NoticeReceiver
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, EbayConnection, StillLiveOnEbay, utcnow
+from ..models import Card, CardStatus, EbayConnection, EbaySkippedListing, StillLiveOnEbay, utcnow
 from . import ebay_account, ebay_health, notifications, sabo_watches
 
 PICK_UP_EVERY_SECONDS = 60 * 60
@@ -234,6 +234,7 @@ def _delete(session: Session, connections: list[EbayConnection]) -> None:
     for row in session.scalars(select(StillLiveOnEbay)):
         row.ebay_item_id = row.ebay_offer_id = row.end_problem = row.end_code = ""
         row.end_failing_since, row.ended_at = None, row.ended_at or utcnow()
+    session.execute(delete(EbaySkippedListing))
     ebay_health.forget(session)
     audit.log(session, None, "ebay.account_closed", "ebay")
     session.flush()

@@ -1,6 +1,8 @@
 // Who this CARDLOT belongs to (#428): backend/cardlot/routes/business.py.
 
+import { setSportChoices, type SportChoices } from "../inventory/cards/cardEditLogic";
 import { setFirstMonth } from "../../lib/businessYear";
+import { setPriceGroups } from "../../lib/priceGroups";
 import { setFeaturesOff } from "../../lib/features";
 import { setPaymentAccounts, type PaymentAccount } from "../../lib/moneyAccounts";
 import { deleteJson, fetchBlob, getJson, putForm, putJson } from "../../lib/apiClient";
@@ -26,6 +28,10 @@ export interface Business {
   bank_choices?: { id: number; name: string }[];
   /** Why the bank account can't change any more; "" while it can. */
   bank_fixed_because?: string;
+  /** What the sport pick lists offer. */
+  sports?: SportChoices;
+  /** Where each price group ends, in cents, lowest first. */
+  price_group_tops?: number[];
   /** Changes with every new logo; "" for none. */
   logo_name?: string;
   /** What the business doesn't use (#492). */
@@ -40,7 +46,9 @@ export const NO_NAME = "Your business";
 /** What every screen follows without asking again. */
 function keep(business: Business): Business {
   setFirstMonth(business.first_month);
+  setPriceGroups(business.price_group_tops);
   setFeaturesOff(business.features_off);
+  setSportChoices(business.sports);
   setPaymentAccounts(business.payment_accounts);
   return business;
 }
@@ -95,3 +103,8 @@ export async function switchFeature(key: string, on: boolean): Promise<FeatureSw
   setFeaturesOff(features.filter((feature) => !feature.on).map((feature) => feature.key));
   return features;
 }
+
+export const saveSports = (choices: SportChoices) =>
+  putJson<SportChoices>("/api/business/sports", choices).then(setSportChoices);
+export const savePriceGroups = (tops: number[]) =>
+  putJson<number[]>("/api/business/price-groups", tops).then(setPriceGroups);

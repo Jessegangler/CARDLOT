@@ -1,7 +1,7 @@
 /** Search from anywhere (#148): what GET /api/search returns, the pages found by name, and the order the list is
  * walked with the arrow keys. Pure functions. */
 
-import { MENUS } from "../bookkeeping/navigation";
+import { MENUS, payoutPlatforms } from "../bookkeeping/navigation";
 import { SETTINGS_TABS } from "../settings/SettingsView";
 
 export type FoundKind = "card" | "sale" | "payout" | "entry" | "receipt";
@@ -40,6 +40,8 @@ export interface Page {
   title: string;
   where: string;
   link: PageLink;
+  // False while there is nothing to open there; left out where the page is always offered.
+  isOffered?: () => boolean;
 }
 
 export const GROUP_TITLES: Record<FoundKind | "page", string> = {
@@ -74,7 +76,12 @@ export const PAGES: Page[] = [
   })),
   ...MENUS.flatMap((menu) =>
     (menu.sections ?? []).flat().map((item) => ({
-      title: item.label,
+      // Read when searched: the name follows what the business uses (#492).
+      get title() {
+        return item.label;
+      },
+      // Without eBay and Whatnot there is no payout page to suggest; a past payout is still found by itself.
+      isOffered: () => item.tab !== "payouts" || payoutPlatforms().length > 0,
       where: `Bookkeeping › ${menu.label}`,
       link: {
         screen: "bookkeeping",
@@ -89,7 +96,9 @@ export function matchingPages(text: string, pages: Page[] = PAGES): Page[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const startsLater = (page: Page) => Number(!page.title.toLowerCase().startsWith(words[0]));
-  const matching = pages.filter((page) => words.every((word) => page.title.toLowerCase().includes(word)));
+  const matching = pages.filter(
+    (page) => (page.isOffered?.() ?? true) && words.every((word) => page.title.toLowerCase().includes(word)),
+  );
   // The same screen can sit under two menus (Chart of accounts); show it once.
   const once = matching.filter((page, index) => matching.findIndex((other) => other.title === page.title) === index);
   return once.sort((a, b) => startsLater(a) - startsLater(b)).slice(0, 5);

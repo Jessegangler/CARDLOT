@@ -47,6 +47,7 @@ FEE_NAMES = {
     "BELOW_STANDARD_FEE": "Below standard performance fee",
     "INTERNATIONAL_FEE": "International fee",
     "DEPOSIT_PROCESSING_FEE": "Deposit processing fee",
+    **ebay_payout.EXTRA_FEES,
 }
 TYPE_NAMES = {
     "SALE": "Order",

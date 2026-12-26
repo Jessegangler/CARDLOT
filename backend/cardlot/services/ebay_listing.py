@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
+from ..db import start_transaction
 from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayError
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
@@ -563,6 +564,10 @@ def listed_by_hand(session: Session, user: User, card: Card, link: str, price_ce
         raise BookkeepingError(f"{card.serial} already sold on eBay and waits for the payout.")
     if card.status == CardStatus.LISTED and card.ebay_item_id:
         raise BookkeepingError(f"Card {card.serial} already has its listing.")
+    start_transaction(session)  # so that two people can't give two cards one listing (#474)
+    other = session.scalars(select(Card).where(Card.ebay_item_id == found.group(1), Card.id != card.id)).first()
+    if other is not None:
+        raise BookkeepingError(f"That listing is already on {other.serial}. Check the link.")
     _mark_listed(session, card, found.group(1), price_cents)
     audit.log(
         session,

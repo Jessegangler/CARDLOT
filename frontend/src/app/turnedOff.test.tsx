@@ -103,8 +103,8 @@ it("shows no word on any page about what is off", async () => {
   const names =
     /ebay|whatnot|card shows?|streams?\b|youtube|sell to a buyer|unpaid|trade cards|grading|at grader|consign|low-value|mileage|to-do|sticky/i;
   const found: string[] = [];
-  // History keeps what was done, the switches are on My business, and Bookkeeping has its own menu.
-  const pages = everyPage().filter((page) => !/^bookkeeping|history$|business$/.test(page));
+  // History keeps what was done, and the switches are on My business.
+  const pages = everyPage().filter((page) => !/history$|business$/.test(page));
   for (const page of ["", "calendar", ...pages]) {
     await act(async () => {
       window.history.pushState(null, "", `#/${page}`);
