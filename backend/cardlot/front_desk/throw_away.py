@@ -3,7 +3,7 @@
     python -m cardlot.front_desk.throw_away <number>
 
 The front desk can only start this, and what may go is decided here, from the business's own database: once somebody
-has picked a password there it is never deleted this way, whatever the list at the front desk says.
+has come in there it is never deleted this way, whatever the list at the front desk says.
 """
 
 from __future__ import annotations
@@ -31,7 +31,8 @@ def _somebody_came_in(database: Path) -> bool:
         with closing(sqlite3.connect(database)) as books:
             if books.execute("SELECT 1 FROM sqlite_master WHERE name = 'users'").fetchone() is None:
                 return False  # it stopped before the first table
-            return books.execute("SELECT 1 FROM users WHERE password_hash != ''").fetchone() is not None
+            came_in = "SELECT 1 FROM users WHERE password_hash != '' UNION SELECT 1 FROM audit_log WHERE action = ?"
+            return books.execute(came_in, ("user.sign_in",)).fetchone() is not None
     except sqlite3.Error:
         return True  # it can't be read, so nobody can say that it is empty
 

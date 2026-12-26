@@ -84,6 +84,9 @@ class User(Base):
     permissions_added: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     permissions_removed: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
+    # On a server with several businesses, people sign in at its front desk (#443). This is how it names them here:
+    # a long random word, another one at each business. Such a login has no password of its own.
+    desk_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # When the login was switched off (#581), or None while it works. Never deleted: entries keep their name.
     switched_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

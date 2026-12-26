@@ -234,6 +234,11 @@ WORDINGS = {
     "invitation.send": Wording(SYSTEM, "Invited"),
     "invitation.cancel": Wording(SYSTEM, "Cancelled the invitation of"),
     "user.join": Wording(SYSTEM, "Joined with an invitation:"),
+    "user.let_in": Wording(SYSTEM, "Gave a login to its owner on this server:"),
+    # In the front desk's own list only (#443). No business has these.
+    "membership.add": Wording(SYSTEM, "Let someone into a business:"),
+    "operator.add": Wording(SYSTEM, "Allowed someone to make businesses:"),
+    "login_link.send": Wording(SYSTEM, "Made a link to a login:"),
     "user.switch_off": Wording(SYSTEM, "Switched off the login of"),
     "user.switch_on": Wording(SYSTEM, "Switched on the login of"),
     "user.hand_over": Wording(SYSTEM, "Handed CARDLOT over to"),

@@ -7,12 +7,14 @@ CARDLOT needs are being replaced.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
+
+from ..errors import BookkeepingError
 
 DESK_DIR = Path("/var/lib/cardlot-desk")
 LIST_FILE = "front-desk.db"
@@ -28,7 +30,7 @@ TABLE = """CREATE TABLE IF NOT EXISTS businesses (
 )"""
 
 
-class DeskProblem(Exception):
+class DeskProblem(BookkeepingError):
     """Something can't be done. The message is for the person."""
 
 
@@ -37,12 +39,6 @@ class Business:
     number: int
     name: str
     state: str
-
-
-@dataclass(frozen=True)
-class Owner:
-    username: str
-    display_name: str = ""
 
 
 class Server(Protocol):
@@ -54,8 +50,8 @@ class Server(Protocol):
 
     def close(self, number: int) -> None: ...
 
-    def first_owner(self, number: int, business_name: str, owner: Owner) -> str:
-        """Gives a new business its name and its first login. Answers the link to pick a password."""
+    def ask(self, number: int, what: str, details: dict[str, str]) -> dict:
+        """Asks a business one of the things in routes/front_desk.py. A refusal is a ``BookkeepingError``."""
         ...
 
     def throw_away(self, number: int) -> None:
@@ -82,9 +78,9 @@ class Businesses:
     def open_ones(self) -> list[Business]:
         return [business for business in self.all() if business.state == OPEN]
 
-    def make(self, server: Server, name: str, owner: Owner) -> tuple[Business, str]:
-        """A new business in one step: its folder, database, name and first owner. Answers it, and the link with which
-        the owner picks a password. Whatever stops it halfway, nothing stays behind and it can be done again."""
+    def make(self, server: Server, name: str, welcome: Callable[[Business], None]) -> Business:
+        """A new business in one step: its folder and database, and ``welcome``, which gives it its first owner.
+        Whatever stops it halfway, nothing stays behind and it can be done again."""
         name = " ".join(name.split())
         if not name or len(name) > LONGEST_NAME:
             raise DeskProblem(f"A business needs a name of at most {LONGEST_NAME} characters.")
@@ -96,7 +92,7 @@ class Businesses:
             number = row.lastrowid
         try:
             server.open(number)
-            link = server.first_owner(number, name, owner)
+            welcome(Business(number, name, MAKING))
             with self._list() as connection:
                 opened = connection.execute("UPDATE businesses SET state = ? WHERE number = ?", (OPEN, number))
             if opened.rowcount != 1:  # the front desk started again meanwhile, and cleaned this one up as half made
@@ -104,7 +100,12 @@ class Businesses:
         except BaseException:  # also Ctrl+C
             self._throw_away(server, number)
             raise
-        return Business(number, name, OPEN), link
+        return Business(number, name, OPEN)
+
+    def rename(self, number: int, name: str) -> None:
+        """The owner may have changed it, in the business's own settings."""
+        with self._list() as connection:
+            connection.execute("UPDATE businesses SET name = ? WHERE number = ? AND name != ?", (name, number, name))
 
     def clean_up(self, server: Server) -> None:
         """What was left half made when the server itself stopped halfway."""
