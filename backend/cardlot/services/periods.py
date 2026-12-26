@@ -1,4 +1,4 @@
-"""Month-end close, Michigan sales tax quarters and the year-end profit split (flowchart B8).
+"""Month-end close and the year-end profit split (flowchart B8).
 
 The app runs the checks; Jesse closes. A locked month cannot change (see ledger.require_open_period).
 """
@@ -9,38 +9,29 @@ import calendar
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import (
-    Channel,
     EntrySource,
     EntryStatus,
     FeedLine,
     FeedLineStatus,
     JournalEntry,
-    JournalLine,
     Payout,
     PayoutStatus,
     PeriodLock,
-    Sale,
     User,
 )
 from ..money import dollars, split_even
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, features, feeds, ledger, reports, sales_tax, stock_on_date
+from . import business, features, feeds, ledger, reports, stock_on_date
 from .booking import book
 from .ledger import LineInput
-from .sale_changes import sale_changes
 
-OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
-MONTHS_PER_QUARTER = 3
-# Tax collected on sales, less tax given back on refunds; the Treasury payment is not 'collected'.
-# A purchase only has sales tax of ours in it when it is a trade: that is a sale of our cards too.
-TAX_COLLECTING_SOURCES = (EntrySource.SALE, EntrySource.REFUND, EntrySource.PURCHASE)
 PARTNERS_IN_SPLIT = (acct.Partner.JESSE, acct.Partner.LUCAS, acct.Partner.JAREN)
 
 
@@ -181,93 +172,6 @@ def unlock_month(session: Session, user: User | None, month: str, reason: str) -
     audit.log(session, user, "period.unlock", "period", month, reason.strip())
 
 
-@dataclass(frozen=True)
-class SalesTaxQuarter:
-    quarter: str
-    michigan_taxable_cents: int
-    out_of_state_cents: int
-    shipping_left_out_cents: int
-    tax_collected_cents: int
-    tax_owed_cents: int
-
-
-def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
-    """B8 B: figures for the Michigan return. eBay and Whatnot are left out (the marketplace collects). A refund comes
-    off the quarter it was given in, like the tax given back with it, so a quarter that is over never changes."""
-    first, last = _quarter_bounds(quarter)
-    sales = session.scalars(
-        select(Sale)
-        .where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
-        .options(selectinload(Sale.items), selectinload(Sale.pile_items))
-    ).all()
-    home = sales_tax.home_state(session)
-    michigan = out_of_state = shipping = 0
-    for sale in sales:
-        price = sum(item.price_cents for item in [*sale.items, *sale.pile_items])
-        shipping += sale.shipping_cents
-        if sale.buyer_state == home:
-            michigan += price
-        else:
-            out_of_state += price
-    for change in sale_changes(session):
-        if change.sale.channel not in OWN_SALE_CHANNELS or not first <= change.day <= last:
-            continue
-        shipping -= change.shipping_cents
-        if change.sale.buyer_state == home:
-            michigan -= change.refunded_cents
-        else:
-            out_of_state -= change.refunded_cents
-    tax_account = acct.account_id(session, acct.SALES_TAX)
-    michigan += _taxed_trades_cents(session, tax_account, first, last)
-    collected = -_net_from(session, tax_account, first, last, sources=TAX_COLLECTING_SOURCES)
-    owed = -reports.net_by_account(session, None, last).get(tax_account, 0)
-    return SalesTaxQuarter(quarter, michigan, out_of_state, shipping, collected, owed)
-
-
-def _taxed_trades_cents(session: Session, tax_account: int, first: date, last: date) -> int:
-    """What our cards sold for in trades with sales tax. Like the sales above, a draft counts too, and a trade that was
-    undone comes off the quarter it was undone in."""
-    taxed = select(JournalLine.entry_id).where(JournalLine.account_id == tax_account)
-    trades = select(JournalEntry.id).where(
-        JournalEntry.source == EntrySource.PURCHASE,
-        JournalEntry.channel == Channel.TRADE,
-        JournalEntry.id.in_(taxed),
-    )
-    total = session.scalar(
-        select(func.coalesce(func.sum(JournalLine.credit_cents - JournalLine.debit_cents), 0))
-        .join(JournalEntry)
-        .where(
-            JournalLine.account_id == acct.account_id(session, acct.SALE_OF_GOODS),
-            JournalEntry.entry_date.between(first, last),
-            or_(JournalEntry.id.in_(trades), JournalEntry.reverses_entry_id.in_(trades)),
-        )
-    )
-    return int(total)
-
-
-def pay_sales_tax(
-    session: Session, user: User | None, *, entry_date: date, quarter: str, amount_cents: int
-) -> JournalEntry:
-    """B8 B: Jesse pays the Treasury. Debit 2230, credit the bank; matched in the feed."""
-    require(user, "pay sales tax", Permission.POST)
-    if amount_cents <= 0:
-        raise BookkeepingError("The payment must be above zero.")
-    description = f"Michigan sales tax {quarter}"
-    lines = [
-        LineInput(acct.account_id(session, acct.SALES_TAX), debit_cents=amount_cents, description=description),
-        LineInput(acct.account_id(session, acct.BUSINESS_BANK), credit_cents=amount_cents, description=description),
-    ]
-    return book(
-        session,
-        user,
-        entry_date=entry_date,
-        reference=description,
-        source=EntrySource.EXPENSE,
-        lines=lines,
-        post_now=True,
-    )
-
-
 def _standing_split(session: Session, year: int) -> JournalEntry | None:
     """The year's profit split, unless it was reversed."""
     return session.scalars(
@@ -329,37 +233,6 @@ def split_year_profit(session: Session, user: User | None, year: int) -> Journal
         lines=lines,
         post_now=True,
     )
-
-
-def _quarter_bounds(quarter: str) -> tuple[date, date]:
-    """'2026-Q4' -> (Oct 1, Dec 31)."""
-    try:
-        year_text, quarter_text = quarter.upper().split("-Q")
-        year, number = int(year_text), int(quarter_text)
-        if number not in (1, 2, 3, 4):
-            raise ValueError(quarter)
-    except ValueError as exc:
-        raise BookkeepingError(f"'{quarter}' is not a quarter. Use YYYY-Q1 to YYYY-Q4.") from exc
-    first_month = (number - 1) * MONTHS_PER_QUARTER + 1
-    first, _ = month_bounds(f"{year}-{first_month:02d}")
-    _, last = month_bounds(f"{year}-{first_month + MONTHS_PER_QUARTER - 1:02d}")
-    return first, last
-
-
-def _net_from(session: Session, account_id: int, first: date, last: date, sources: tuple[EntrySource, ...]) -> int:
-    """Debits minus credits booked by these sources, less what was reversed of them."""
-    undone = select(JournalEntry.id).where(JournalEntry.source.in_(sources))
-    total = session.scalar(
-        select(func.coalesce(func.sum(JournalLine.debit_cents - JournalLine.credit_cents), 0))
-        .join(JournalEntry)
-        .where(
-            JournalLine.account_id == account_id,
-            JournalEntry.status.in_(reports.BOOKED_STATUSES),
-            JournalEntry.entry_date.between(first, last),
-            or_(JournalEntry.source.in_(sources), JournalEntry.reverses_entry_id.in_(undone)),
-        )
-    )
-    return int(total)
 
 
 def _bank_difference_cents(session: Session, bank_id: int, last: date, book_balance_cents: int) -> int | None:

@@ -78,8 +78,8 @@ def test_two_weeks_at_cardlot(client, ask):
         "Advertising": 100,
         "Clearing Account": 500,
     }
-    quarter = ask("GET", "/api/bookkeeping/tax-quarters/2026-Q4")
-    assert (quarter["michigan_taxable_cents"], quarter["out_of_state_cents"]) == (36000, 12000)
+    quarter = ask("GET", "/api/bookkeeping/sales-tax/MI/2026-Q4")
+    assert (quarter["taxable_cents"], quarter["other_states_cents"]) == (36000, 12000)
     assert quarter["tax_owed_cents"] == 2160
 
     # The lot: 120 for the logged cards, 25 for the small ones and 25 for grading.

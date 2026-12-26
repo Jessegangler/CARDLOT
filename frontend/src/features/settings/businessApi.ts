@@ -4,6 +4,7 @@ import { setSportChoices, type SportChoices } from "../inventory/cards/cardEditL
 import { setFirstMonth } from "../../lib/businessYear";
 import { setPriceGroups } from "../../lib/priceGroups";
 import { setFeaturesOff } from "../../lib/features";
+import { setCollectsSalesTax } from "../../lib/salesTax";
 import { setPaymentAccounts, type PaymentAccount } from "../../lib/moneyAccounts";
 import { deleteJson, fetchBlob, getJson, putForm, putJson } from "../../lib/apiClient";
 
@@ -36,6 +37,8 @@ export interface Business {
   logo_name?: string;
   /** What the business doesn't use (#492). */
   features_off?: string[];
+  /** False: it collects no sales tax anywhere, so no screen mentions it (#431). */
+  collects_sales_tax?: boolean;
   /** To pay with or be paid into, beside bank, cash, PayPal and Venmo (#432). */
   payment_accounts?: PaymentAccount[];
 }
@@ -49,6 +52,7 @@ function keep(business: Business): Business {
   setPriceGroups(business.price_group_tops);
   setFeaturesOff(business.features_off);
   setSportChoices(business.sports);
+  setCollectsSalesTax(business.collects_sales_tax);
   setPaymentAccounts(business.payment_accounts);
   return business;
 }

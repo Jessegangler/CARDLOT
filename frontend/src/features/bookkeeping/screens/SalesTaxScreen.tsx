@@ -1,6 +1,7 @@
-/** Sales tax (B8 B): Michigan sales tax for any quarter, and recording the payment to the state. */
+/** Sales tax (B8 B, #431): the figures of each state and filing period, and recording the payment to the state. */
 
 import { useState } from "react";
+import { loadSalesTax, type FilingPeriod } from "../../settings/salesTaxApi";
 import { NotAdvice } from "../../papers/NotAdvice";
 import { booksApi } from "../api";
 import { money, parseMoney, todayIso } from "../format";
@@ -8,8 +9,22 @@ import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 
+const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
+const MONTHS = Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, "0"));
+/** The parts of a year to pick from. A business that files once a year has none to pick. */
+const PARTS: Record<FilingPeriod, string[]> = { month: MONTHS, quarter: QUARTERS, year: [] };
+
+function partNow(files: FilingPeriod): string {
+  const month = new Date().getMonth();
+  return files === "quarter" ? QUARTERS[Math.floor(month / 3)] : files === "month" ? MONTHS[month] : "";
+}
+
+const monthName = (part: string) => new Date(2000, Number(part) - 1, 1).toLocaleDateString("en-US", { month: "short" });
+
 export function SalesTaxScreen({ isApprover }: ScreenProps) {
   const [year, setYear] = useState(new Date().getFullYear());
+  const settings = useLoad(loadSalesTax);
+  const states = settings.data?.states ?? [];
   return (
     <>
       <div className="bkRow">
@@ -25,18 +40,28 @@ export function SalesTaxScreen({ isApprover }: ScreenProps) {
           />
         </label>
       </div>
-      <div className="bkGrid">
-        <SalesTaxCard year={year} isApprover={isApprover} />
-      </div>
+      <LoadState loading={settings.loading} error={settings.error} empty={false}>
+        <div className="bkGrid">
+          {states.map(({ state, files }) => (
+            <SalesTaxCard key={state} state={state} files={files} year={year} isApprover={isApprover} />
+          ))}
+        </div>
+        {settings.data && states.length === 0 ? (
+          <Card title="Nothing to file">
+            <p>This business collects no sales tax. If that changes, add the state in Settings, under My business.</p>
+          </Card>
+        ) : null}
+      </LoadState>
       <NotAdvice />
     </>
   );
 }
 
-function SalesTaxCard({ year, isApprover }: { year: number; isApprover: boolean }) {
-  const [quarter, setQuarter] = useState(`Q${Math.floor(new Date().getMonth() / 3) + 1}`);
-  const key = `${year}-${quarter}`;
-  const figures = useLoad(() => booksApi.taxQuarter(key), key);
+function SalesTaxCard(props: { state: string; files: FilingPeriod; year: number; isApprover: boolean }) {
+  const { state, files, year, isApprover } = props;
+  const [part, setPart] = useState(() => partNow(files));
+  const period = part ? `${year}-${part}` : String(year);
+  const figures = useLoad(() => booksApi.salesTaxReturn(state, period), `${state} ${period}`);
   const pay = useAction();
   const [amount, setAmount] = useState("");
   const [paidOn, setPaidOn] = useState(todayIso());
@@ -44,11 +69,11 @@ function SalesTaxCard({ year, isApprover }: { year: number; isApprover: boolean 
   const cents = parseMoney(amount);
 
   return (
-    <Card title="Michigan sales tax" flow="B8 B">
-      <div className="bkRow" style={{ margin: "8px 0" }}>
-        {["Q1", "Q2", "Q3", "Q4"].map((q) => (
-          <button key={q} className={q === quarter ? "acctTab acctTabOn" : "acctTab"} onClick={() => setQuarter(q)}>
-            {q}
+    <Card title={`${state} sales tax`} flow="B8 B">
+      <div className="bkRow" style={{ margin: "8px 0", flexWrap: "wrap" }}>
+        {PARTS[files].map((each) => (
+          <button key={each} className={each === part ? "acctTab acctTabOn" : "acctTab"} onClick={() => setPart(each)}>
+            {files === "month" ? monthName(each) : each}
           </button>
         ))}
       </div>
@@ -57,24 +82,24 @@ function SalesTaxCard({ year, isApprover }: { year: number; isApprover: boolean 
           <table className="bkTable">
             <tbody>
               <tr>
-                <td>Michigan taxable sales</td>
-                <td className="num">{money(f.michigan_taxable_cents)}</td>
+                <td>Taxable sales</td>
+                <td className="num">{money(f.taxable_cents)}</td>
               </tr>
               <tr>
-                <td>Out-of-state sales</td>
-                <td className="num">{money(f.out_of_state_cents)}</td>
+                <td>Sales this state doesn't tax</td>
+                <td className="num">{money(f.other_states_cents)}</td>
               </tr>
               <tr>
                 <td>Shipping left out</td>
                 <td className="num">{money(f.shipping_left_out_cents)}</td>
               </tr>
               <tr>
-                <td>Tax collected in the quarter</td>
+                <td>Tax collected in the {files}</td>
                 <td className="num">{money(f.tax_collected_cents)}</td>
               </tr>
               <tr>
                 <td>
-                  <b>Owed at quarter end</b>
+                  <b>Owed at the end of the {files}</b>
                 </td>
                 <td className="num">
                   <b>{money(f.tax_owed_cents)}</b>
@@ -108,7 +133,7 @@ function SalesTaxCard({ year, isApprover }: { year: number; isApprover: boolean 
             onClick={() =>
               cents !== null &&
               pay.run(
-                () => booksApi.payTax(key, paidOn, cents),
+                () => booksApi.payTax(state, period, paidOn, cents),
                 () => {
                   setAmount("");
                   figures.reload();

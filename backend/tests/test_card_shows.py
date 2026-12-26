@@ -515,8 +515,8 @@ def test_a_trade_at_the_show_takes_its_cash_from_the_box(client, headers):
 
 def test_cash_they_pay_us_in_a_trade_goes_into_the_box_and_its_tax_into_the_return(client, headers):
     def tax_figures():
-        quarter = client.get("/api/bookkeeping/tax-quarters/2026-Q4", headers=headers).json()
-        return quarter["michigan_taxable_cents"], quarter["tax_collected_cents"], quarter["tax_owed_cents"]
+        quarter = client.get("/api/bookkeeping/sales-tax/MI/2026-Q4", headers=headers).json()
+        return quarter["taxable_cents"], quarter["tax_collected_cents"], quarter["tax_owed_cents"]
 
     [ours] = bought(client, headers, "TEST ours")
     show = opened(client, headers)
