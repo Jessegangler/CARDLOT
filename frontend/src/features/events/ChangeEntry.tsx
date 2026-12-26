@@ -132,21 +132,24 @@ function ChangeSale(props: ChangeProps<ShowSale>) {
 }
 
 function SaleBoxes({ show, entry, hideCosts, update, close, cards }: ChangeProps<ShowSale> & { cards: SaleCard[] }) {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(entry, cards));
+  const [draft, setDraft] = useState<Draft>(() => draftOf(entry, cards, show.tax));
   const { busy, error, run } = useAction();
-  const { totalCents, problem } = checkSale(draft);
+  const { buyerPaysCents, problem } = checkSale(draft, show.tax);
   return (
     <>
       <SellPanel
         draft={draft}
         setDraft={(change) => setDraft((now) => ({ ...now, ...change }))}
+        tax={show.tax}
         hideCosts={hideCosts}
-        onSell={() => void run(() => update(() => changeSale(show.id, entry.client_id, toSend(draft))), close)}
+        onSell={() =>
+          void run(() => update(() => changeSale(show.id, entry.client_id, toSend(draft, show.tax))), close)
+        }
         changing
         busy={busy}
       />
       {problem ? null : (
-        <CountNote show={show} entry={entry} newCash={draft.payment === "show_cash" ? totalCents : 0} />
+        <CountNote show={show} entry={entry} newCash={draft.payment === "show_cash" ? buyerPaysCents : 0} />
       )}
       <Problem text={error} />
     </>
@@ -208,6 +211,7 @@ function ChangeTrade({ v, show, entry, hideCosts, update, close }: ChangeProps<S
       v={v}
       atShow={{
         name: show.name,
+        tax: show.tax,
         hideCosts,
         close,
         save,

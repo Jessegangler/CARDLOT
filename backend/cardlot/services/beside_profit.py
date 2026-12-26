@@ -16,12 +16,11 @@ from sqlalchemy.orm import Session
 
 from ..models import Account, AccountKind, EntryStatus, JournalEntry, JournalLine
 from . import accounts as acct
-from . import business
+from . import business, owner_accounts
 from .chart import MONEY_ACCOUNT_TYPES
 
 # Where the money for a purchase comes from, besides the bank accounts. A bill still to pay is spent too.
 PAID_FROM = {acct.CASH_ON_HAND, acct.DUE_TO_MEMBER, acct.ACCOUNTS_PAYABLE}
-DRAWS = set(acct.DRAWS_ACCOUNT_BY_PARTNER.values())
 
 
 @dataclass
@@ -50,6 +49,7 @@ def beside_profit(session: Session, year: int) -> list[MonthBeside]:
         ).where(JournalEntry.entry_date.between(first, last))
     )
     lines = _lines_by_entry(session, first, last)
+    draws = owner_accounts.draws_codes(session)
     for entry in entries:
         month = months[(entry.entry_date.year - year) * 12 + entry.entry_date.month - first.month]
         if entry.status == EntryStatus.DRAFT:
@@ -61,7 +61,7 @@ def beside_profit(session: Session, year: int) -> list[MonthBeside]:
         month.new_cards_cents += _spent_on_cards(lines[entry.id])
         month.sales_tax_cents += _tax_collected(lines[entry.id])
         # Debits only: the year's profit split credits these accounts to close them.
-        month.draws_cents += sum(line.debit_cents for line in lines[entry.id] if line.books_as in DRAWS)
+        month.draws_cents += sum(line.debit_cents for line in lines[entry.id] if line.books_as in draws)
     return months
 
 

@@ -55,7 +55,7 @@ export function matchShortfall(line: FeedLine, candidates: MatchCandidate[], pic
   return line.amount_cents - total;
 }
 
-/** Money in whose bank text names eBay or Whatnot: Sabo can take the payout file for it. */
+/** Money in whose bank text names eBay: Sabo can take the payout file for it. A Whatnot payout needs several files (PayoutBatch). */
 export function looksLikePayout(line: FeedLine): boolean {
-  return line.amount_cents > 0 && /\b(ebay|whatnot)\b/i.test(line.description);
+  return line.amount_cents > 0 && /\bebay\b/i.test(line.description);
 }

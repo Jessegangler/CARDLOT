@@ -41,7 +41,7 @@ from ..models import (
 from ..permissions import Permission, require
 from .accounts import PaymentMethod
 from .ebay_payouts import LABEL
-from .sale_lookup import orders_ebay_refunded_in_full, waiting_item_ids
+from .sale_lookup import orders_refunded_in_full, waiting_item_ids
 
 SHIPPED_SHOWN_DAYS = 7
 CHANNEL_WORDS = {Channel.EBAY: "eBay", Channel.WHATNOT: "Whatnot", Channel.DIRECT: "DM or direct sale"}
@@ -176,7 +176,7 @@ def _from_sales(session: Session, today: date, start: date, shipped_since: datet
     if not sales:
         return []
     refunded = waiting_item_ids(session)
-    refunded_orders = set(orders_ebay_refunded_in_full(session))
+    refunded_orders = set(orders_refunded_in_full(session))
     orders = [sale.order_number for sale in sales if sale.order_number]
     labelled = set(
         session.scalars(

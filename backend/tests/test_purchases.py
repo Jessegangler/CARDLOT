@@ -9,7 +9,7 @@ from cardlot.db import session_scope
 from cardlot.errors import BookkeepingError
 from cardlot.models import Card, CardStatus, Channel, Contact, EntryStatus
 from cardlot.services import purchases
-from cardlot.services.accounts import Partner, PaymentMethod, PersonalPaymentChoice
+from cardlot.services.accounts import PaymentMethod, PersonalPaymentChoice
 
 DAY = date(2026, 5, 6)
 BANK_PAYMENT = purchases.Payment(PaymentMethod.BANK)
@@ -61,7 +61,7 @@ def test_partner_paid_personally_needs_a_choice_and_is_flagged(session):
             1000,
             payment=purchases.Payment(PaymentMethod.PARTNER_PERSONAL),
         )
-    payment = purchases.Payment(PaymentMethod.PARTNER_PERSONAL, Partner.LUCAS, PersonalPaymentChoice.ADD_TO_CAPITAL)
+    payment = purchases.Payment(PaymentMethod.PARTNER_PERSONAL, "lucas", PersonalPaymentChoice.ADD_TO_CAPITAL)
     result = buy(session, [purchases.NewCard("TEST card", 1000)], 1000, payment=payment)
     assert lines_by_account(result.entry) == {"1290": 1000, "3110": -1000}
     assert any("personally" in warning for warning in result.warnings)
@@ -72,7 +72,7 @@ def test_resale_certificate_vendor_warns_on_tax(session):
     session.add(vendor)
     session.flush()
     result = buy(session, [purchases.NewCard("TEST card", 1000)], 1000, sales_tax_cents=60, vendor_id=vendor.id)
-    assert any("3372" in warning for warning in result.warnings)
+    assert any("resale certificate" in warning for warning in result.warnings)
 
 
 def test_partner_cannot_post_now(session):

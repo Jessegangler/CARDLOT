@@ -1,5 +1,6 @@
 // Documents: the company's papers (#151), and the buttons for an expense and for partner money.
 
+import { OwnerWord } from "../../lib/owners";
 import type { ViewProps } from "../../app/types";
 import { can } from "../../lib/whoIsIn";
 import { CompanyPapers } from "./documents/CompanyPapers";
@@ -18,7 +19,7 @@ export function DocumentsTab({ v, startSearch, changed }: DocumentsTabProps) {
           + New expense
         </button>
         <button className="btn2" onClick={v.openPartnerMoney}>
-          Partner money
+          {OwnerWord()} money
         </button>
       </div>
       <CompanyPapers canChange={can("documents")} startSearch={startSearch} changed={changed} />

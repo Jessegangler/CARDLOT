@@ -13,46 +13,10 @@ from ..errors import BookkeepingError
 from ..models import EntrySource, JournalEntry, User
 from ..permissions import Permission, require
 from . import accounts as acct
+from . import owner_accounts
 from .booking import book
+from .expense_kinds import ExpenseCategory, account_to_book
 from .ledger import LineInput
-
-
-class ExpenseCategory(enum.StrEnum):
-    SHIPPING_SUPPLIES = "shipping_supplies"
-    POSTAGE_AND_LABELS = "postage_and_labels"
-    EQUIPMENT_AND_STORAGE = "equipment_and_storage"
-    COMPUTERS = "computers"
-    SOFTWARE_AND_SUBSCRIPTIONS = "software_and_subscriptions"
-    MEALS = "meals"
-    TAX_PREPARER = "tax_preparer"
-    STARTUP = "startup"
-    MERCHANT_FEES = "merchant_fees"
-    PAYPAL_FEES = "paypal_fees"
-    BOOTH_AND_TABLE_FEES = "booth_and_table_fees"
-    MILEAGE_PARKING_TOLLS = "mileage_parking_tolls"
-    BANK_FEES = "bank_fees"
-    CHARITY = "charity"
-    UNKNOWN = "unknown"
-
-
-# B6 A: category -> account. Unknown goes to 9000 Clearing for Jesse (B0: stop, don't guess).
-ACCOUNT_BY_CATEGORY: dict[ExpenseCategory, str] = {
-    ExpenseCategory.SHIPPING_SUPPLIES: "6351",
-    ExpenseCategory.POSTAGE_AND_LABELS: acct.SHIPPING_AND_POSTAGE,
-    ExpenseCategory.EQUIPMENT_AND_STORAGE: acct.EQUIPMENT_AND_TOOLS,
-    ExpenseCategory.COMPUTERS: "1510",
-    ExpenseCategory.SOFTWARE_AND_SUBSCRIPTIONS: "6110",
-    ExpenseCategory.MEALS: "6230",
-    ExpenseCategory.TAX_PREPARER: "6290",
-    ExpenseCategory.STARTUP: "6005",
-    ExpenseCategory.MERCHANT_FEES: acct.MERCHANT_FEES,
-    ExpenseCategory.PAYPAL_FEES: acct.PAYPAL_FEES,
-    ExpenseCategory.BOOTH_AND_TABLE_FEES: "6160",
-    ExpenseCategory.MILEAGE_PARKING_TOLLS: acct.VEHICLE_EXPENSE,
-    ExpenseCategory.BANK_FEES: "6030",
-    ExpenseCategory.CHARITY: acct.CHARITABLE_CONTRIBUTIONS,
-    ExpenseCategory.UNKNOWN: acct.CLEARING,
-}
 
 
 class OtherIncomeKind(enum.StrEnum):
@@ -74,23 +38,26 @@ def record_expense(
     *,
     entry_date: date,
     reference: str,
-    category: ExpenseCategory,
+    category: ExpenseCategory | str,
     amount_cents: int,
     payment_method: acct.PaymentMethod,
     sales_tax_cents: int = 0,
-    partner: acct.Partner | None = None,
+    partner: str | None = None,
     personal_choice: acct.PersonalPaymentChoice | None = None,
     vendor_id: int | None = None,
     description: str = "",
     post_now: bool = False,
 ) -> JournalEntry:
-    """B6 A: debit the category's account (tax paid to 6391), credit what paid for it."""
+    """B6 A: debit the category's account (tax paid to 6391), credit what paid for it. ``category`` is the key of an
+    ``ExpenseKind``."""
     require(user, "record expenses", Permission.LOG_OWN)
     if amount_cents <= 0:
         raise BookkeepingError("An expense must be above zero.")
     lines = [
         LineInput(
-            acct.account_id(session, ACCOUNT_BY_CATEGORY[category]), debit_cents=amount_cents, description=description
+            acct.account_id(session, account_to_book(session, category)),
+            debit_cents=amount_cents,
+            description=description,
         ),
         LineInput(acct.account_id(session, acct.SALES_TAX_PAID), debit_cents=sales_tax_cents),
         LineInput(
@@ -133,14 +100,15 @@ def post_monthly_mileage(
     user: User | None,
     *,
     entry_date: date,
-    partner: acct.Partner,
+    partner: str,
     trips: list[Trip],
     post_now: bool = False,
 ) -> JournalEntry:
     """B6 B month end: debit 6440 per trip, credit 2220 Due to Member for the driver."""
     require(user, "post mileage", Permission.KEEP_BOOKS)
     if not trips:
-        raise BookkeepingError(f"No trips for {partner.value} this month.")
+        raise BookkeepingError(f"No trips for {partner} this month.")
+    owner_accounts.owner_by_key(session, partner)
     vehicle_id = acct.account_id(session, acct.VEHICLE_EXPENSE)
     lines = [
         LineInput(vehicle_id, debit_cents=trip.amount_cents, description=f"{trip.trip_date}: {trip.purpose}")
@@ -150,14 +118,14 @@ def post_monthly_mileage(
         LineInput(
             acct.account_id(session, acct.DUE_TO_MEMBER),
             credit_cents=sum(trip.amount_cents for trip in trips),
-            description=f"Mileage owed to {partner.value}",
+            description=f"Mileage owed to {partner}",
         )
     )
     return book(
         session,
         user,
         entry_date=entry_date,
-        reference=f"Mileage {entry_date:%Y-%m} {partner.value}",
+        reference=f"Mileage {entry_date:%Y-%m} {partner}",
         source=EntrySource.MILEAGE,
         lines=lines,
         post_now=post_now,

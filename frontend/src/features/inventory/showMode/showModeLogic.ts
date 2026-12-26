@@ -1,8 +1,10 @@
 /**
  * Show mode rules (flowchart B1 C buying at a show, B4 B selling at a show). The open show is on the server, so any
- * device can pick it up. Each buy and each sale is booked straight away. A sale's price has the sales tax in it. Pure functions in whole cents.
+ * device can pick it up. Each buy and each sale is booked straight away. The sales tax
+ * is what the server says it is where the show is. Pure functions in whole cents.
  */
 
+import type { TaxRule } from "../../../lib/salesTax";
 import { type AccountPayment } from "../../../lib/moneyAccounts";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import type { ShowIn } from "./showModeApi";
@@ -112,11 +114,11 @@ export interface OpenShow {
   sales: ShowSale[];
   buys: ShowBuy[];
   drafts: UnfinishedEntry[];
-}
-
-/** The 6% Michigan tax inside what a buyer pays, the same as the server: $0.57 of $10.00. */
-export function taxInsideCents(totalCents: number): number {
-  return totalCents - Math.floor((totalCents * 100 + 53) / 106);
+  /** Where the show is, for the sales tax. Empty: the business's own state, and the state's usual rate. */
+  tax_state: string;
+  tax_place: string;
+  /** What that means on the day of the show (#431). It stays on this device, so selling works offline. */
+  tax: TaxRule;
 }
 
 export interface ShowTotals {

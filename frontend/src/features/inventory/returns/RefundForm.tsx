@@ -131,7 +131,7 @@ export function RefundForm({ sale, canPost, onSaved, onClose }: RefundFormProps)
         </div>
       )}
       {sale.tax_cents > 0 && !cancelled ? (
-        <div className="low-value-intro">Enter prices without tax. The Michigan tax on them is added below.</div>
+        <div className="low-value-intro">Enter prices without tax. The sales tax on them is added below.</div>
       ) : null}
       <PreviewTable lines={preview.lines} />
       {preview.notes.map((note) => (

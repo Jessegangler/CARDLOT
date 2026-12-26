@@ -46,8 +46,35 @@ def ask(client):
     return step
 
 
-def test_two_weeks_at_cardlot(client, ask):
-    ace, bat, cap, dug = buy_a_lot_and_log_its_cards(ask)
+# The owners' capital after the $179.50 is split; the first one also put in $1,000. The odd cent goes to the first.
+OUR_THIRDS = {
+    "Capital Account - Jesse Gangler": 100000 + 5984,
+    "Capital Account - Lucas Shook": 5983,
+    "Capital Account - Jaren Sposato": 5983,
+}
+OTHER_OWNERS = {"Ann": 40, "Bo": 30, "Cy": 20, "Di": 10}
+OTHER_SHARES = {
+    "Capital Account - Ann": 100000 + 7180,
+    "Capital Account - Bo": 5385,
+    "Capital Account - Cy": 3590,
+    "Capital Account - Di": 1795,
+}
+
+
+@pytest.fixture(params=["our thirds", "other owners"])
+def owners(request, ask):
+    """Who puts the first money in, and what each has after the profit split. The second run has another
+    business: four owners with 40, 30, 20 and 10 percent."""
+    if request.param == "our thirds":
+        return "jesse", OUR_THIRDS
+    shares = [{"name": name, "share": percent * 6300} for name, percent in OTHER_OWNERS.items()]
+    ask("PUT", "/api/business/owners/shares", {"shares": shares})
+    return "ann", OTHER_SHARES
+
+
+def test_two_weeks_at_cardlot(client, ask, owners):
+    partner, capital_after_split = owners
+    ace, bat, cap, dug = buy_a_lot_and_log_its_cards(ask, partner)
     elm, fox = work_a_card_show(client, ask, ace, bat, cap, dug)
     take_dug_back_and_sell_elm(ask, dug, elm)
     sell_on_consignment_both_ways(ask, fox)
@@ -69,7 +96,7 @@ def test_two_weeks_at_cardlot(client, ask):
         "Venmo": 10600 - 8000,  # Gil, less the owner's part
         "Card Inventory": 500 + 1850,  # Dug and the pile
         "Sales Tax": -(900 + 60 + 600 + 600),  # Dug's 1.20 went back to the buyer
-        "Capital Account - Jesse Gangler": -100000,
+        next(iter(capital_after_split)): -100000,
         "Sale of Goods": -(38000 + 6000),
         "Consignment Fees Earned": -2000,
         "Cost of Goods Sold": 10000 + 4500 + 8000 + 50 + 3000,
@@ -78,8 +105,8 @@ def test_two_weeks_at_cardlot(client, ask):
         "Advertising": 100,
         "Clearing Account": 500,
     }
-    quarter = ask("GET", "/api/bookkeeping/tax-quarters/2026-Q4")
-    assert (quarter["michigan_taxable_cents"], quarter["out_of_state_cents"]) == (36000, 12000)
+    quarter = ask("GET", "/api/bookkeeping/sales-tax/MI/2026-Q4")
+    assert (quarter["taxable_cents"], quarter["other_states_cents"]) == (36000, 12000)
     assert quarter["tax_owed_cents"] == 2160
 
     # The lot: 120 for the logged cards, 25 for the small ones and 25 for grading.
@@ -96,6 +123,10 @@ def test_two_weeks_at_cardlot(client, ask):
         ask("PUT", f"/api/business/features/{part['key']}", {"on": False})
     assert figures(client, ask) == before
 
+    ask("POST", "/api/bookkeeping/year-end/2026/profit-split")
+    after = balances(client)
+    assert {name: -cents for name, cents in after.items() if name.startswith("Capital Account")} == capital_after_split
+
 
 def figures(client, ask):
     """What the books, the tax, the year's end and the profit say."""
@@ -105,17 +136,17 @@ def figures(client, ask):
         ask("GET", "/api/bookkeeping/dashboard"),
         ask("GET", "/api/bookkeeping/sales", **dates),
         ask("GET", "/api/bookkeeping/year-end/2026/summary"),
-        ask("GET", "/api/bookkeeping/tax-quarters/2026-Q4"),
+        ask("GET", "/api/bookkeeping/sales-tax/MI/2026-Q4"),
         ask("GET", "/api/performance/lots"),
         ask("GET", "/api/performance/sales", **dates),
         [c for c in ask("GET", "/api/bookkeeping/periods/2026-12/close-checks") if c["blocking"]],
     ]
 
 
-def buy_a_lot_and_log_its_cards(ask):
-    """Jesse puts in $1,000. A lot of three good cards and 201 small ones comes in, one small one turns out to be
+def buy_a_lot_and_log_its_cards(ask, partner):
+    """An owner puts in $1,000. A lot of three good cards and 201 small ones comes in, one small one turns out to be
     better, and one card goes to the grader and back."""
-    put_in = {"entry_date": BOUGHT, "partner": "jesse", "contribution_type": "cash", "value_cents": 100000}
+    put_in = {"entry_date": BOUGHT, "partner": partner, "contribution_type": "cash", "value_cents": 100000}
     ask("POST", f"{EVENTS}/contribution", put_in | {"how_valued": "TEST bank transfer", "post_now": True})
     prices = {"TEST Ace": 6000, "TEST Bat": 4000, "TEST Cap": 2000}
     lot = {

@@ -199,6 +199,10 @@ _ROUTES: dict[Permission, str] = {
         G /business
         G /business/logo
         G /business/home-links
+        G /bookkeeping/expense-kinds
+        G /business/sales-tax
+        G /business/sales-tax/on/{day}
+        G /business/owners
         G /notifications
         P /notifications/read
     """,
@@ -310,6 +314,7 @@ _ROUTES: dict[Permission, str] = {
         P /card-shows
         P /card-shows/plan
         U /card-shows/{show_id}
+        U /card-shows/{show_id}/tax-place
         D /card-shows/{show_id}
         P /card-shows/{show_id}/start
         P /card-shows/{show_id}/sales
@@ -426,7 +431,7 @@ _ROUTES: dict[Permission, str] = {
         G /bookkeeping/bank-connections
         G /bookkeeping/bank-connections/{connection_id}/bank-accounts
         G /bookkeeping/periods/{month}/close-checks
-        G /bookkeeping/tax-quarters/{quarter}
+        G /bookkeeping/sales-tax/{state}/{period}
         G /bookkeeping/year-end/{year}/summary
         G /bookkeeping/reports/profit-and-loss
         G /bookkeeping/reports/balance-sheet
@@ -481,7 +486,7 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/feed-lines/approve-matched
         P /bookkeeping/periods/{month}/lock
         P /bookkeeping/periods/{month}/unlock
-        P /bookkeeping/tax-quarters/{quarter}/payment
+        P /bookkeeping/sales-tax/{state}/{period}/payment
         P /bookkeeping/year-end/{year}/profit-split
     """,
     Permission.LOG_OWN: """
@@ -540,7 +545,12 @@ _ROUTES: dict[Permission, str] = {
         U /business/sports
         U /business/home-links
         U /business/price-groups
+        U /business/sales-tax
         G /business/features
+        G /business/owners/shares
+        U /business/owners/shares
+        D /business/owners/shares
+        U /business/owners/{owner_id}
         U /business/features/{key}
         U /show-jobs
         U /sabo/ebay/listing-settings
@@ -600,6 +610,9 @@ _ROUTES: dict[Permission, str] = {
         D /update
     """,
     Permission.SET_UP_BOOKS: """
+        G /bookkeeping/expense-kinds/accounts
+        P /bookkeeping/expense-kinds
+        A /bookkeeping/expense-kinds/{key}
         P /bookkeeping/accounts/recommended
         U /bookkeeping/accounts/uses
         P /bookkeeping/accounts

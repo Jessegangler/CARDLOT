@@ -8,11 +8,15 @@ import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
 import { BusinessLogo } from "./BusinessLogo";
+import { ExpenseKinds } from "./ExpenseKinds";
 import { HomeLinks } from "./HomeLinks";
 import { NoteSubjects } from "./NoteSubjects";
+import { Owners } from "./Owners";
 import { PriceGroups } from "./PriceGroups";
+import { SalesTaxCard } from "./SalesTaxCard";
 import { ShowJobs } from "./ShowJobs";
 import { Sports } from "./Sports";
+import { STATES } from "./states";
 import { WhatWeUse } from "./WhatWeUse";
 
 const ZONES = [
@@ -24,12 +28,6 @@ const ZONES = [
   ["alaska", "Alaska"],
   ["hawaii", "Hawaii"],
 ];
-
-// The post office's letters, as backend/cardlot/services/business.py takes them.
-const STATES = (
-  "AK AL AR AZ CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY " +
-  "OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY"
-).split(" ");
 
 const MONTHS = [
   "January",
@@ -45,6 +43,42 @@ const MONTHS = [
   "November",
   "December",
 ];
+
+/** The questions on what the business is, with why each is asked: TYPE_CHOICES in backend services/business.py. */
+const TYPE_QUESTIONS: {
+  field: "legal_structure" | "tax_treatment";
+  label: string;
+  why: string;
+  choices: [string, string][];
+}[] = [
+  {
+    field: "legal_structure",
+    label: "What the business is",
+    why: "Printed in the package for your accountant.",
+    choices: [
+      ["individual", "I sell as myself, without an LLC"],
+      ["llc", "LLC"],
+      ["partnership", "Partnership without an LLC"],
+      ["corporation", "Corporation"],
+      ["other", "Something else"],
+      ["not_sure", "I'm not sure"],
+    ],
+  },
+  {
+    field: "tax_treatment",
+    label: "How it files its federal income taxes",
+    why: "Decides whether Tax time splits the profit between the owners. Two LLCs can file differently, so CARDLOT asks. Not sure? Everything works, only the split waits.",
+    choices: [
+      ["owners_return", "On the owner's own tax return"],
+      ["partnership", "As a partnership (Form 1065)"],
+      ["s_corporation", "As an S corporation (Form 1120-S)"],
+      ["c_corporation", "As a C corporation (Form 1120)"],
+      ["other", "Something else"],
+      ["not_sure", "I'm not sure"],
+    ],
+  },
+];
+const OPEN_ANSWERS = ["", "other", "not_sure"];
 
 const BOXES: ["legal_name" | "display_name" | "address" | "phone" | "email" | "serial_prefix", string, number][] = [
   ["legal_name", "Legal name (printed on reports)", 120],
@@ -63,9 +97,12 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
   return (
     <>
       <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />
+      {isApprover ? <Owners say={say} /> : null}
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
+      <SalesTaxCard isApprover={isApprover} say={say} />
       {uses("todos") ? <NoteSubjects isApprover={isApprover} /> : null}
       {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}
+      {can("set_up_books") ? <ExpenseKinds /> : null}
       {isApprover ? <WhatWeUse say={say} /> : null}
       {isApprover ? (
         <Sports saved={business.data.sports ?? { hidden: [], added: [] }} say={say} reload={business.reload} />
@@ -161,7 +198,7 @@ function BusinessForm(props: {
         ))}
         <p>
           <label>
-            <b>State the business is in (sales tax does not follow this yet)</b>
+            <b>State the business is in</b>
             <br />
             <select
               value={details.state || ""}
@@ -216,6 +253,31 @@ function BusinessForm(props: {
             <span className="set-about"> {props.saved.first_month_fixed_because}</span>
           ) : null}
         </p>
+        {TYPE_QUESTIONS.map(({ field, label, why, choices }) => {
+          const fixed = OPEN_ANSWERS.includes(props.saved[field] ?? "") ? "" : props.saved.type_fixed_because;
+          return (
+            <p key={field}>
+              <label>
+                <b>{label}</b>
+                <br />
+                <select
+                  className="in"
+                  value={details[field] ?? ""}
+                  disabled={!props.isApprover || Boolean(fixed)}
+                  onChange={(event) => setDetails({ ...details, [field]: event.target.value })}
+                >
+                  {details[field] ? null : <option value="">Pick one</option>}
+                  {choices.map(([key, words]) => (
+                    <option key={key} value={key}>
+                      {words}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="set-about"> {fixed || why}</span>
+            </p>
+          );
+        })}
         {props.saved.bank_choices?.length ? (
           <p>
             <label>

@@ -22,7 +22,7 @@ from .cards import card_leaving, create_card, load_own_card, take_one_sold
 from .grading import save_submission
 from .ledger import LineInput
 from .lots import check_lot_date
-from .sales import take_tax_out
+from .sales_tax import TaxRule, home_rule
 
 
 @dataclass(frozen=True)
@@ -41,7 +41,7 @@ class NewCard:
 @dataclass(frozen=True)
 class Payment:
     method: acct.PaymentMethod
-    partner: acct.Partner | None = None
+    partner: str | None = None
     personal_choice: acct.PersonalPaymentChoice | None = None
 
 
@@ -125,9 +125,9 @@ def _purchase_warnings(session: Session, vendor_id: int | None, sales_tax_cents:
     warnings = []
     vendor = session.get(Contact, vendor_id) if vendor_id else None
     if vendor and vendor.accepts_resale_certificate and sales_tax_cents:
-        warnings.append(f"{vendor.name} accepts Michigan Form 3372: sales tax should not have been paid.")
+        warnings.append(f"{vendor.name} accepts our resale certificate: sales tax should not have been paid.")
     if payment.method == acct.PaymentMethod.PARTNER_PERSONAL:
-        warnings.append("A partner paid personally. Flagged for the approver.")
+        warnings.append("An owner paid personally. Flagged for the approver.")
     return warnings
 
 
@@ -151,11 +151,13 @@ def record_trade(
     to_reseller: bool = False,
     lot: str = "",
     store_id: int | None = None,
+    tax: TaxRule | None = None,
     post_now: bool = False,
 ) -> PurchaseResult:
     """B1 D: our cards are sold for what they counted for, and theirs are bought for that plus the cash we paid, or
     less the cash they paid us (#271). Credit 4000 and the sales tax, move our cards' cost 1290 -> 5000, debit 1290 for
-    the new cards. The cash goes through ``cash_method``. ``to_reseller``: a store or dealer that sells the cards on."""
+    the new cards. The cash goes through ``cash_method``. ``to_reseller``: a store or dealer that sells the cards on,
+    who pays no sales tax. ``tax``: the rule where the trade is made, the business's own state unless it is said."""
     require(user, "record trades", Permission.BUY)
     credits = [card.credit_cents for card in cards_out]
     if any(credit <= 0 for credit in credits):
@@ -168,7 +170,10 @@ def record_trade(
         raise BookkeepingError(
             f"The new cards add up to {dollars(new_total)}, but our cards and the cash come to {dollars(worth)}."
         )
-    price, tax_cents = trade_price_and_tax(sum(credits), to_reseller)
+    tax = tax or home_rule(session, entry_date)
+    price, tax_cents, taxable_cents = (
+        (sum(credits), 0, 0) if to_reseller else tax.trade(sum(credits), cash_received_cents)
+    )
     prices = split_proportional(price, credits)
     check_lot_date(session, lot, entry_date)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
@@ -194,7 +199,12 @@ def record_trade(
     cash_id = acct.payment_account_id(session, cash_method)
     lines += [
         LineInput(cash_id, debit_cents=cash_received_cents, credit_cents=cash_paid_cents),
-        LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=tax_cents),
+        LineInput(
+            acct.account_id(session, acct.SALES_TAX),
+            credit_cents=tax_cents,
+            tax_state=tax.state,
+            taxable_cents=taxable_cents,
+        ),
     ]
     entry = book(
         session,
@@ -208,12 +218,6 @@ def record_trade(
         post_now=post_now,
     )
     return PurchaseResult(entry=entry, cards=created)
-
-
-def trade_price_and_tax(credit_cents: int, to_reseller: bool) -> tuple[int, int]:
-    """The one rule for what is taxed in a trade (#233, Part 3): Michigan taxes the full value our cards counted for,
-    whichever way the cash goes, and the tax is inside that value. A reseller doesn't pay it."""
-    return (credit_cents, 0) if to_reseller else take_tax_out(credit_cents)
 
 
 def _check_trade_cash(credit_cents: int, paid_cents: int, received_cents: int, method: acct.PaymentMethod) -> None:

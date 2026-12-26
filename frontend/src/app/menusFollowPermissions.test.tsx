@@ -58,7 +58,8 @@ describe.each(ROLES)("the menus of the %s", (role) => {
         const path = input.split("?")[0];
         if (path === "/api/auth/auto-sign-in") return reply({ user: user() });
         if (path === "/api/auth/me") return reply(user());
-        if (path === "/api/business") return reply({}, 404); // the app waits for it before it opens
+        // The app waits for these two before it opens.
+        if (path === "/api/business" || path === "/api/business/owners") return reply({}, 404);
         const method = init.method ?? "GET";
         const route = ROUTES.find((each) => each.method === method && each.path.test(path));
         if (!route) throw new Error(`The server has no ${method} ${path}`);

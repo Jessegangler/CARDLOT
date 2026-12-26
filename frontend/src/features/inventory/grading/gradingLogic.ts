@@ -10,6 +10,7 @@ import {
   type PartnerName,
   type PaymentMethod,
   type PersonalPaymentChoice,
+  pickPersonalChoice,
 } from "../purchase/purchaseLogic";
 
 /** The graders offered by name. Any other one can be typed in (GraderField.tsx). */
@@ -82,7 +83,7 @@ export function buildGradingPreview(input: GradingInput): GradingPreview {
   if (fee === null || fee <= 0) problems.push("Enter the grading fee per card.");
   if (shipping === null) problems.push("Shipping and insurance is not a dollar amount.");
   if (input.payment === "partner_personal" && input.personalChoice === null) {
-    problems.push("A partner paid personally: pick pay back or add to capital.");
+    problems.push(pickPersonalChoice());
   }
   const shares = splitEven(shipping ?? 0, input.cards.length);
   const addedCents = shares.map((share) => (fee ?? 0) + share);

@@ -1,4 +1,4 @@
-"""Month end, sales tax and year end: /api/bookkeeping/periods, /tax-quarters and /year-end (B8)."""
+"""Month end, sales tax and year end: /api/bookkeeping/periods, /sales-tax and /year-end (B8)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
-from ..services import periods, year_end
+from ..services import periods, sales_tax_returns, year_end
 from .bookkeeping import EntryOut, entry_detail
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping close"])
@@ -45,15 +45,16 @@ def unlock(month: str, body: UnlockIn, session: DbSession, user: CurrentUser) ->
     return {"month": month, "status": "open"}
 
 
-@router.get("/tax-quarters/{quarter}")
-def tax_quarter(quarter: str, session: DbSession, _user: CurrentUser) -> dict:
-    return asdict(periods.sales_tax_quarter(session, quarter))
+@router.get("/sales-tax/{state}/{period}")
+def sales_tax_return(state: str, period: str, session: DbSession, _user: CurrentUser) -> dict:
+    """The figures for one state and filing period: 2026-12, 2026-Q4 or 2026."""
+    return asdict(sales_tax_returns.sales_tax_return(session, state, period))
 
 
-@router.post("/tax-quarters/{quarter}/payment")
-def tax_payment(quarter: str, body: TaxPaymentIn, session: DbSession, user: CurrentUser) -> EntryOut:
-    entry = periods.pay_sales_tax(
-        session, user, entry_date=body.entry_date, quarter=quarter, amount_cents=body.amount_cents
+@router.post("/sales-tax/{state}/{period}/payment")
+def tax_payment(state: str, period: str, body: TaxPaymentIn, session: DbSession, user: CurrentUser) -> EntryOut:
+    entry = sales_tax_returns.pay_sales_tax(
+        session, user, entry_date=body.entry_date, state=state, period=period, amount_cents=body.amount_cents
     )
     session.commit()
     return entry_detail(entry)
@@ -68,7 +69,8 @@ def profit_split(year: int, session: DbSession, user: CurrentUser) -> EntryOut:
 
 @router.get("/year-end/{year}/summary")
 def year_end_summary(year: int, session: DbSession, _user: CurrentUser) -> dict:
-    """``{year, net_profit_cents, partner_shares: {jesse, lucas, jaren}, platform_sales: {ebay, whatnot}}``"""
+    """``{year, net_profit_cents, partner_shares: {name: cents}, share_words: {name: "40%"},
+    no_split_because, platform_sales: {ebay, whatnot}}``"""
     return asdict(year_end.tax_summary(session, year))
 
 

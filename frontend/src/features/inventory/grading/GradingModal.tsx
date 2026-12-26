@@ -3,6 +3,8 @@
 // shipping (a Draft for Jesse). Cards are taken in again on the At grader page (GradingTab.tsx).
 
 import { useState } from "react";
+import { firstPick } from "../../../lib/owners";
+import { WhichOwner } from "../purchase/WhichOwner";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
@@ -12,21 +14,13 @@ import { cardLink } from "../cards/cardLink";
 import { CardPicker } from "../cards/CardPicker";
 import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import "../inventory.css";
-import {
-  PARTNER_LABELS,
-  formatCents,
-  type PartnerName,
-  type PaymentMethod,
-  type PersonalPaymentChoice,
-  waysToPay,
-} from "../purchase/purchaseLogic";
+import { formatCents, type PaymentMethod, type PersonalPaymentChoice, waysToPay } from "../purchase/purchaseLogic";
 import { buildGradingRequest, postGrading } from "./gradingApi";
 import { GraderField } from "./GraderField";
 import { buildGradingPreview, type GradingCard } from "./gradingLogic";
 
 /** Nobody pays a grader in cash. */
 const gradingPayments = () => waysToPay().filter(([method]) => method !== "show_cash");
-const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
 
 function messageOf(error: unknown): string {
   return error instanceof ApiError ? error.message : "Something went wrong. Try again.";
@@ -41,7 +35,7 @@ export function GradingModal({ v }: ViewProps) {
   const [feePerCard, setFeePerCard] = useState("");
   const [shippingAndInsurance, setShippingAndInsurance] = useState("");
   const [payment, setPayment] = useState<PaymentMethod>("bank");
-  const [partner, setPartner] = useState<PartnerName>("lucas");
+  const [partner, setPartner] = useState(firstPick);
   const [personalChoice, setPersonalChoice] = useState<PersonalPaymentChoice>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -146,16 +140,7 @@ export function GradingModal({ v }: ViewProps) {
           </label>
           {payment === "partner_personal" ? (
             <>
-              <label>
-                <span className="lbl">Which partner paid *</span>
-                <select className="in" value={partner} onChange={(e) => setPartner(e.target.value as PartnerName)}>
-                  {PARTNER_ORDER.map((name) => (
-                    <option key={name} value={name}>
-                      {PARTNER_LABELS[name]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <WhichOwner value={partner} onChange={setPartner} />
               <label>
                 <span className="lbl">Pay back, or add to capital? *</span>
                 <select

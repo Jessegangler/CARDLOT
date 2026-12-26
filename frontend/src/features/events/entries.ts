@@ -6,6 +6,7 @@
 
 import { ownKey } from "../../lib/account";
 import { paymentName } from "../../lib/moneyAccounts";
+import type { TaxRule } from "../../lib/salesTax";
 import { parseDollarsToCents } from "../inventory/purchase/purchaseLogic";
 import { checkBuy, emptyBuy, isTyped, type BuyDraft } from "../inventory/showMode/buyLogic";
 import { checkSale, emptyDraft, lineName, type Draft } from "../inventory/showMode/saleLogic";
@@ -75,7 +76,10 @@ export function isStarted(kind: EntryKind, drafts: Drafts): boolean {
 }
 
 /** A line for one that isn't in the books: what it is about, and the amount. */
-export function describeEntry(entry: Pick<WaitingEntry, "kind" | "draft">): {
+export function describeEntry(
+  entry: Pick<WaitingEntry, "kind" | "draft">,
+  tax: TaxRule,
+): {
   what: string[];
   cents: number;
   paid: string;
@@ -84,7 +88,7 @@ export function describeEntry(entry: Pick<WaitingEntry, "kind" | "draft">): {
   if (kind === "sale") {
     return {
       what: draft.cards.map(lineName),
-      cents: checkSale(draft).totalCents,
+      cents: checkSale(draft, tax).buyerPaysCents,
       paid: paymentName(draft.payment, SHOW_PAYMENT_LABELS),
     };
   }

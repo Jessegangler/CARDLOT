@@ -31,6 +31,15 @@ STATES = frozenset(
     "AK AL AR AZ CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY "
     "OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY".split()
 )
+# What the business is, and how it files its federal income taxes. Neither answer follows from the other: a one-owner
+# LLC files on the owner's own return unless it chose to be taxed as a corporation (#514).
+LEGAL_STRUCTURES = ("individual", "llc", "partnership", "corporation", "other", "not_sure")
+OWNERS_RETURN = "owners_return"
+PARTNERSHIP = "partnership"
+CORPORATIONS = ("s_corporation", "c_corporation")
+UNSURE = ("other", "not_sure")
+TAX_TREATMENTS = (OWNERS_RETURN, PARTNERSHIP, *CORPORATIONS, *UNSURE)
+TYPE_CHOICES = {"legal_structure": LEGAL_STRUCTURES, "tax_treatment": TAX_TREATMENTS}
 # Shown until the owner has typed a name.
 NO_NAME = "Your business"
 ROW_ID = 1
@@ -43,7 +52,13 @@ PROFIT_SPLIT_REFERENCE = "Profit split "
 def profile(session: Session) -> BusinessProfile:
     """The saved details, or an empty set that is not saved."""
     return session.get(BusinessProfile, ROW_ID) or BusinessProfile(
-        id=ROW_ID, logo_name="", first_month=1, bank_account_id=0, **dict.fromkeys(FIELDS, "")
+        id=ROW_ID,
+        logo_name="",
+        first_month=1,
+        bank_account_id=0,
+        legal_structure="",
+        tax_treatment="",
+        **dict.fromkeys(FIELDS, ""),
     )
 
 
@@ -92,14 +107,55 @@ def first_month_fixed_because(session: Session) -> str:
     """Why the first month can't change any more, or "". Closed books and profit splits are cut by it."""
     if session.scalar(select(PeriodLock).limit(1)) is not None:
         return "A month is locked, so the first month of the business year can't change."
-    split = select(JournalEntry.id).where(
-        JournalEntry.source == EntrySource.PARTNER,
-        JournalEntry.reference.startswith(PROFIT_SPLIT_REFERENCE),
-        JournalEntry.reversed_by_entry_id.is_(None),
-    )
-    if session.scalar(split.limit(1)) is not None:
+    if _split_years(session):
         return "A year's profit is split, so the first month of the business year can't change."
     return ""
+
+
+def closed_through(session: Session) -> date | None:
+    """The last day of the newest business year that is closed: its profit is split, or its last month is locked."""
+    closed = {year_bounds(session, year)[1] for year in _split_years(session)}
+    for month in session.scalars(select(PeriodLock.month)):
+        year_end = year_bounds(session, year_of(session, date.fromisoformat(f"{month}-01")))[1]
+        if month == f"{year_end:%Y-%m}":
+            closed.add(year_end)
+    return max(closed, default=None)
+
+
+def _split_years(session: Session) -> set[int]:
+    """The business years whose profit split stands."""
+    references = session.scalars(
+        select(JournalEntry.reference).where(
+            JournalEntry.source == EntrySource.PARTNER,
+            JournalEntry.reference.startswith(PROFIT_SPLIT_REFERENCE),
+            JournalEntry.reversed_by_entry_id.is_(None),
+        )
+    )
+    years = [reference.removeprefix(PROFIT_SPLIT_REFERENCE) for reference in references]
+    return {int(year) for year in years if year.isdigit()}
+
+
+def type_fixed_because(session: Session) -> str:
+    """Why what the business is can't change any more, or "". "Not sure" can always become an answer."""
+    if closed_through(session) is None:
+        return ""
+    return "A business year is closed, so this can't change here. Ask your accountant what a change means."
+
+
+def _clean_type(session: Session, row: BusinessProfile, details: dict[str, str | int]) -> dict[str, str]:
+    """The two answers on what the business is. One left out or empty keeps the one saved."""
+    answers = {}
+    for field, choices in TYPE_CHOICES.items():
+        was = getattr(row, field)
+        answer = details.get(field) or was
+        if answer == was:
+            continue
+        if answer not in choices:
+            raise BookkeepingError("Pick what the business is, and how it files its taxes, from the lists.")
+        if was and was not in UNSURE and (why := type_fixed_because(session)):
+            raise BookkeepingError(why)
+        answers[field] = answer
+    return answers
 
 
 def bank_account_id(session: Session) -> int:
@@ -159,6 +215,7 @@ def save(session: Session, user: User | None, details: dict[str, str | int]) -> 
         if bank not in [account.id for account in bank_choices(session)]:
             raise BookkeepingError("Pick a bank account from the list.")
         cleaned["bank_account_id"] = bank
+    cleaned |= _clean_type(session, row, details)
     changed = [key.replace("_", " ") for key, value in cleaned.items() if getattr(row, key) != value]
     for key, value in cleaned.items():
         setattr(row, key, value)

@@ -254,7 +254,7 @@ Then lock the month. A locked month cannot change. Unlocking needs a reason, whi
 
 ## 7. Every quarter
 
-**Year end**, Michigan sales tax: pick the quarter. The return figures are there. After paying, record the
+**Tax › Sales tax**: pick the state and the period. The return figures are there. After paying, record the
 payment.
 
 ## 8. Every year
@@ -263,7 +263,7 @@ payment.
 2. **Year end**: "Split the profit" books the year's profit in equal thirds to the partners' capital accounts
    and closes their draws.
 3. **Year end**: "Download the package" saves one zip for the accountant. It holds the P&L, balance sheet,
-   trial balance, general ledger, cost of goods by card, unsold inventory on Dec 31, sales tax by quarter and
+   trial balance, general ledger, cost of goods by card, unsold inventory on Dec 31, sales tax by state and period and
    every file behind them.
 
 ## Backups

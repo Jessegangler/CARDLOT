@@ -125,6 +125,11 @@ export function dropPlan(showId: number): Promise<unknown> {
   return deleteJson(`${SHOWS}/${showId}`);
 }
 
+/** Whose sales tax the show charges (#431). An empty state is the business's own. */
+export function setTaxPlace(showId: number, state: string, place: string): Promise<OpenShow> {
+  return putJson<OpenShow>(`${SHOWS}/${showId}/tax-place`, { state, place });
+}
+
 /** Without cash it is a shopping trip: there is no box to count. */
 export function startShow(showId: number, startCashCents: number | null): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/start`, { start_cash_cents: startCashCents });

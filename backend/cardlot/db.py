@@ -17,6 +17,7 @@ from sqlalchemy import (
     event,
     func,
     inspect,
+    or_,
     select,
     text,
     update,
@@ -26,19 +27,25 @@ from sqlalchemy.orm import InstrumentedAttribute, Session, sessionmaker
 from sqlalchemy.schema import CreateTable
 
 from .models import (
+    Account,
     Base,
+    BusinessChoice,
     BusinessProfile,
     CardShowSale,
     EntrySource,
+    ExpenseKind,
     GoalTarget,
     JournalEntry,
     JournalLine,
     Notification,
+    Owner,
+    OwnerShare,
     SaboFinding,
     Sale,
     SalePileItem,
     ShippingWatchStart,
     ShowJob,
+    User,
 )
 from .sign_in_keys import SESSION_INFO, SignInKeys
 
@@ -66,6 +73,9 @@ def make_engine(url: str) -> Engine:
 # Our own books, from before the name could be typed: they keep printing what they printed. The one place in the
 # code that may hold these names.
 OUR_NAMES = {"legal_name": "JLJCARDLOT LLC", "display_name": "CARDLOT LLC", "state": "MI"}
+# The owners the code was written for (#429), each a third, with the capital and draws account they have always had.
+OUR_OWNERS = {"Jesse": ("3100", "3200"), "Lucas": ("3110", "3210"), "Jaren": ("3120", "3220")}
+OUR_TYPE = {"legal_structure": "llc", "tax_treatment": "partnership"}
 
 
 def init_db(engine: Engine) -> None:
@@ -77,6 +87,7 @@ def init_db(engine: Engine) -> None:
     had_books = inspect(engine).has_table(JournalEntry.__tablename__)
     had_goal_targets = inspect(engine).has_table(GoalTarget.__tablename__)
     had_business = inspect(engine).has_table(BusinessProfile.__tablename__)
+    had_owners = inspect(engine).has_table(Owner.__tablename__)
     had_show_jobs = inspect(engine).has_table(ShowJob.__tablename__)
     Base.metadata.create_all(engine)
     if engine.dialect.name == "postgresql":
@@ -94,10 +105,15 @@ def init_db(engine: Engine) -> None:
         _fill_our_business(engine)
     elif "business_profile.state" in added:
         _fill_our_state(engine)
+    if had_books and "journal_lines.tax_state" in added:
+        _fill_our_sales_tax(engine)
+    if had_books and not had_owners:
+        _fill_our_owners(engine)
     if not had_show_jobs:
         _fill_show_jobs(engine)
     elif "show_jobs.needs" in added:
         _mark_first_job_needs(engine)
+    _fill_expense_kinds(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
     _add_missing_indexes(engine, Base.metadata.sorted_tables)  # last: building a table again leaves its indexes behind
 
@@ -127,7 +143,7 @@ def _shipping_watch_from_today(session: Session) -> ShippingWatchStart:
 def add_first_rows(session: Session) -> None:
     """What a new, empty CARDLOT starts with, for one that was cleared while it runs (development/clear_everything.py).
     ``init_db`` adds the same to a new database."""
-    session.add_all([_shipping_watch_from_today(session), *_first_show_jobs()])
+    session.add_all([_shipping_watch_from_today(session), *_first_show_jobs(), *_first_expense_kinds()])
 
 
 def _add_missing_columns(engine: Engine, tables: Sequence[Table]) -> set[str]:
@@ -243,6 +259,52 @@ def _fill_our_state(engine: Engine) -> None:
         connection.execute(update(BusinessProfile).where(ours).values(state=OUR_NAMES["state"]))
 
 
+def _fill_our_sales_tax(engine: Engine) -> None:
+    """Until #431 CARDLOT charged one state's tax, by rules in its code. The business that used it keeps those rules, as
+    answers it can see and change; what it booked is marked as that state's, and no amount changes."""
+    state = OUR_NAMES["state"]
+    rules = {
+        "state": state,
+        "files": "quarter",
+        "rates": [{"percent": "6", "from_date": "", "place": ""}],
+        "shipping_taxed": False,
+        "shows_include_tax": True,
+        "trade_in_off": False,
+    }
+    with Session(engine) as session:
+        ours = or_(BusinessProfile.legal_name == OUR_NAMES["legal_name"], BusinessProfile.state == state)
+        charged = select(Sale.id).where(Sale.tax_cents != 0).limit(1)  # it can only be this state's
+        if session.scalar(select(BusinessProfile.id).where(ours)) is None and session.scalar(charged) is None:
+            return
+        session.merge(BusinessChoice(key="sales_tax", value=[rules]))
+        tax_account = select(Account.id).where(Account.code == "2230")
+        session.execute(update(JournalLine).where(JournalLine.account_id.in_(tax_account)).values(tax_state=state))
+        session.commit()
+
+
+def _fill_our_owners(engine: Engine) -> None:
+    """Books from before the owners were a list are ours: the same three, the same accounts, a third each."""
+    with Session(engine) as session:
+        add_our_owners(session)
+        session.commit()
+
+
+def add_our_owners(session: Session) -> None:
+    from .services import business, owners  # imported here: the services import this module
+
+    for name, (capital_code, draws_code) in OUR_OWNERS.items():
+        login = session.scalar(select(User.id).where(func.lower(User.username) == name.lower()))
+        owner = Owner(key=name.lower(), name=name, user_id=login, capital_code=capital_code, draws_code=draws_code)
+        session.add(owner)
+        session.flush()  # one by one: the odd cent of a split follows their order
+        share = owners.WHOLE // len(OUR_OWNERS)
+        session.add(OwnerShare(owner_id=owner.id, from_day=owners.SINCE_THE_START, share=share))
+    profile = business.profile(session)
+    for field, answer in OUR_TYPE.items():
+        setattr(profile, field, answer)
+    session.add(profile)
+
+
 def _fill_show_jobs(engine: Engine) -> None:
     """Every shop starts with the usual jobs and picks who does them."""
     with Session(engine) as session:
@@ -263,6 +325,20 @@ def _mark_first_job_needs(engine: Engine) -> None:
     with engine.begin() as connection:
         for job, needs in FIRST_NEEDS.items():
             connection.execute(update(ShowJob).where(ShowJob.job == job).values(needs=needs))
+
+
+def _fill_expense_kinds(engine: Engine) -> None:
+    """Kinds are never deleted, so only a CARDLOT that never had the list has none."""
+    with Session(engine) as session:
+        if session.scalar(select(ExpenseKind.id).limit(1)) is None:
+            session.add_all(_first_expense_kinds())
+            session.commit()
+
+
+def _first_expense_kinds() -> list[ExpenseKind]:
+    from .services.expense_kinds import first_kinds  # imported here: the services import this module
+
+    return first_kinds()
 
 
 def _new_column_definition(column: Column, engine: Engine) -> str:

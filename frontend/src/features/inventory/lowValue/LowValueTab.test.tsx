@@ -1,3 +1,4 @@
+import { MICHIGAN_ON_DAY } from "../../../test/michiganTax";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SlowStock, SoldPrices } from "./PileFacts";
@@ -112,6 +113,7 @@ describe("low-value cards tab", () => {
       if (path.startsWith("/api/inventory/low-value/count?")) {
         return new Response(JSON.stringify({ cards: 1000, cost_cents: 5000 }));
       }
+      if (path.startsWith("/api/business/sales-tax/on/")) return new Response(JSON.stringify(MICHIGAN_ON_DAY));
       if (path === "/api/performance/lots") return new Response(JSON.stringify([LOT]));
       if (init.method === "GET") return new Response(JSON.stringify(POOL));
       sent.push({ path, method: init.method!, body: init.body ? JSON.parse(String(init.body)) : null });
@@ -221,7 +223,7 @@ describe("low-value cards tab", () => {
     expect(save).toBeDisabled();
     type(/Sold for/, "5");
     type(/^Buyer \*/, "TEST Buyer");
-    expect(screen.getByText(/The buyer pays \$5.30, \$0.30 of it Michigan sales tax/)).toBeInTheDocument();
+    expect(await screen.findByText(/The buyer pays \$5.30, \$0.30 of it sales tax/)).toBeInTheDocument();
     fireEvent.click(save);
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].body).toMatchObject({

@@ -282,6 +282,21 @@ class Account(Base):
         return self.is_bank or self.is_credit_card
 
 
+class ExpenseKind(Base):
+    """What an expense can be for, such as rent, and the account it goes to (#586). The business's own list, under
+    Settings › My business. Kinds are hidden, never deleted."""
+
+    __tablename__ = "expense_kinds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(40), unique=True)  # never changes, however often it is renamed
+    name: Mapped[str] = mapped_column(String(60))
+    # A code and not a link: a new business picks its chart of accounts after it got this list.
+    account_code: Mapped[str] = mapped_column(String(20))
+    earlier_account_codes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class Channel(enum.StrEnum):
     """Where a sale or event happened (B0: every entry carries a channel)."""
 
@@ -826,6 +841,9 @@ class CardShow(Base):
     name: Mapped[str] = mapped_column(String(120))
     show_date: Mapped[date] = mapped_column(Date)
     place: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Where its sales tax goes (services/sales_tax.py): "" is the business's own state, and a state's usual rate.
+    tax_state: Mapped[str] = mapped_column(String(2), default="", server_default="")
+    tax_place: Mapped[str] = mapped_column(String(80), default="", server_default="")
     # The calendar event it was made from, and which of its days (#150). See services/calendar_shows.py.
     calendar_event_id: Mapped[int | None] = mapped_column(
         ForeignKey("calendar_events.id", ondelete="SET NULL"), nullable=True
@@ -1217,6 +1235,10 @@ class JournalLine(Base):
     contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
     # A grading fee added to its card's cost. Empty only on lines saved before this column, until ``init_db`` fills it.
     is_grading: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
+    # Only on sales tax (#431): the state it is for, and in a trade the amount it was worked out on. No state means the
+    # business's own, no amount means everything our cards in the trade sold for.
+    tax_state: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    taxable_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     entry: Mapped[JournalEntry] = relationship(back_populates="lines")
     account: Mapped[Account] = relationship()
@@ -1283,6 +1305,8 @@ class Sale(Base):
     shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
     shipping_refunded_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     tax_cents: Mapped[int] = mapped_column(Integer, default=0)
+    # The tax is on the shipping too (#431), so shipping that is refunded brings its tax back.
+    shipping_taxed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True, index=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     # What PayPal or Venmo kept on a sale we took ourselves (#272, part 5). None: not entered yet, so its profit is
@@ -1405,6 +1429,7 @@ class MatchMethod(enum.StrEnum):
 
     CUSTOM_LABEL = "custom_label"
     ITEM_ID = "item_id"
+    SHOW = "show"
     MANUAL = "manual"
 
 
@@ -1581,10 +1606,44 @@ class BusinessProfile(Base):
     serial_prefix: Mapped[str] = mapped_column(String(5), default="", server_default="")  # "" means CL
     logo_name: Mapped[str] = mapped_column(String(80), default="", server_default="")  # the file, or "" for none
     first_month: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # of the business year, 1 to 12
-    # Where the business is, as the post office's two letters; "" until picked. Sales tax does not read it yet (#431).
+    # Where the business is, as the post office's two letters; "" until picked. Sales tax reads it (sales_tax.py).
     state: Mapped[str] = mapped_column(String(2), default="", server_default="")
     # The account the business banks in (accounts.id). 0: the one our own books have always used.
     bank_account_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # What the business is and how it files its federal income taxes: two answers, because two one-owner LLCs can file
+    # differently (#429, #514). Keys of business.LEGAL_STRUCTURES and business.TAX_TREATMENTS; "" until answered.
+    legal_structure: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    tax_treatment: Mapped[str] = mapped_column(String(20), default="", server_default="")
+
+
+class Owner(Base):
+    """Someone who owns part of the business, now or once (#429). Not a login: an owner may never sign in, and a worker
+    who signs in is no owner. ``key`` is what entries, drives and drafts are saved with, so it never changes."""
+
+    __tablename__ = "owners"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(20), unique=True)
+    name: Mapped[str] = mapped_column(String(60))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # Their own accounts, by code. "" until the chart has them (services/owner_accounts.py).
+    capital_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    draws_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
+
+    user: Mapped[User | None] = relationship()
+
+
+class OwnerShare(Base):
+    """What an owner has from ``from_day`` on. The rows of one day are the whole business: whoever has no row there
+    is no owner from that day. Nothing is overwritten, so a change in June leaves May alone."""
+
+    __tablename__ = "owner_shares"
+    __table_args__ = (UniqueConstraint("from_day", "owner_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"))
+    from_day: Mapped[date] = mapped_column(Date)
+    share: Mapped[int] = mapped_column(Integer)  # of owners.WHOLE
 
 
 class BusinessChoice(Base):
@@ -1744,7 +1803,7 @@ class WaitingSale(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     buyer_name: Mapped[str] = mapped_column(String(120))
-    buyer_state: Mapped[str] = mapped_column(String(2), default="MI")
+    buyer_state: Mapped[str] = mapped_column(String(2), default="")
     payment_method: Mapped[str] = mapped_column(String(20), default="paypal")
     shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
     cards: Mapped[list[dict]] = mapped_column(JSON, default=list)

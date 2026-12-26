@@ -6,25 +6,25 @@
 // The vendor is typed as text, so `vendor_id` stays null.
 
 import { useEffect, useMemo, useState } from "react";
+import { firstPick } from "../../../lib/owners";
+import { WhichOwner } from "../../inventory/purchase/WhichOwner";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
 import { useEscapeToClose } from "../../../lib/useEscape";
+import { useLoad } from "../../bookkeeping/useLoad";
 import "../../inventory/inventory.css";
 import {
-  PARTNER_LABELS,
   formatCents,
-  type PartnerName,
   type PaymentMethod,
   type PersonalPaymentChoice,
   waysToPay,
 } from "../../inventory/purchase/purchaseLogic";
 import { NameBox } from "../../inventory/suggest/FormBoxes";
 import { buildExpenseRequest, postExpense } from "./expenseApi";
-import { CATEGORIES, buildExpensePreview, type ExpenseCategory } from "./expenseLogic";
-
-const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
+import { loadExpenseKinds } from "./expenseKindsApi";
+import { buildExpensePreview } from "./expenseLogic";
 
 /** Today's date on this device, as YYYY-MM-DD. */
 function todayLocal(): string {
@@ -36,13 +36,15 @@ function todayLocal(): string {
 
 export function ExpenseModal({ v }: ViewProps) {
   useEscapeToClose(v.closeExpense);
-  const [category, setCategory] = useState<ExpenseCategory | "">("");
+  const [category, setCategory] = useState("");
+  const kinds = useLoad(loadExpenseKinds);
+  const shownKinds = (kinds.data ?? []).filter((kind) => !kind.hidden);
   const [vendor, setVendor] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [amount, setAmount] = useState("");
   const [salesTax, setSalesTax] = useState("");
   const [payment, setPayment] = useState<PaymentMethod>("bank");
-  const [partner, setPartner] = useState<PartnerName>("lucas");
+  const [partner, setPartner] = useState(firstPick);
   const [personalChoice, setPersonalChoice] = useState<PersonalPaymentChoice>(null);
   const [note, setNote] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
@@ -60,7 +62,7 @@ export function ExpenseModal({ v }: ViewProps) {
   }, [receiptUrl]);
 
   const input = { category, amount, salesTax, payment, partner, personalChoice, hasReceipt: receipt !== null };
-  const preview = buildExpensePreview(input);
+  const preview = buildExpensePreview(input, shownKinds);
 
   const save = async () => {
     setSaving(true);
@@ -95,15 +97,11 @@ export function ExpenseModal({ v }: ViewProps) {
         <div className="purchase-grid">
           <label>
             <span className="lbl">What was it for? *</span>
-            <select
-              className="in"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as ExpenseCategory | "")}
-            >
+            <select className="in" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">Pick one</option>
-              {CATEGORIES.map((each) => (
-                <option key={each.value} value={each.value}>
-                  {each.label}
+              {shownKinds.map((kind) => (
+                <option key={kind.key} value={kind.key}>
+                  {kind.name}
                 </option>
               ))}
             </select>
@@ -145,16 +143,7 @@ export function ExpenseModal({ v }: ViewProps) {
           </label>
           {payment === "partner_personal" ? (
             <>
-              <label>
-                <span className="lbl">Which partner paid *</span>
-                <select className="in" value={partner} onChange={(e) => setPartner(e.target.value as PartnerName)}>
-                  {PARTNER_ORDER.map((name) => (
-                    <option key={name} value={name}>
-                      {PARTNER_LABELS[name]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <WhichOwner value={partner} onChange={setPartner} />
               <label>
                 <span className="lbl">Pay back, or add to capital? *</span>
                 <select
@@ -211,9 +200,9 @@ export function ExpenseModal({ v }: ViewProps) {
             {warning}
           </div>
         ))}
-        {serverError ? (
+        {serverError || kinds.error ? (
           <div role="alert" className="purchase-error">
-            {serverError}
+            {serverError || kinds.error}
           </div>
         ) : null}
 

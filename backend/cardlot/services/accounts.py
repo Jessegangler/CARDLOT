@@ -1,4 +1,4 @@
-"""Account codes the posting rules use, and how a payment method or a partner maps to an account.
+"""Account codes the posting rules use, and how a payment method maps to an account.
 
 Codes are Xero's (flowchart B9 B). Bank-type accounts without a Xero code are found by name.
 """
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
 from ..models import Account, BusinessProfile
+from . import owner_accounts
 
 BUSINESS_BANK = "JLJCARDLOT LLC"
 PAYPAL = "PayPal"
@@ -34,6 +35,7 @@ SHIPPING_AND_POSTAGE = "5300"
 ADVERTISING = "6000"
 MERCHANT_FEES = "6040"
 EBAY_FEES = "6041"
+WHATNOT_FEES = "6042"
 EBAY_HOLDS = "6045"
 WHATNOT_HOLDS = "6046"
 COMMISSIONS_PAID = "6070"
@@ -95,18 +97,8 @@ FEE_ACCOUNT_BY_PAYMENT_METHOD = {
 }
 
 
-class Partner(enum.StrEnum):
-    JESSE = "jesse"
-    LUCAS = "lucas"
-    JAREN = "jaren"
-
-
-CAPITAL_ACCOUNT_BY_PARTNER = {Partner.JESSE: "3100", Partner.LUCAS: "3110", Partner.JAREN: "3120"}
-DRAWS_ACCOUNT_BY_PARTNER = {Partner.JESSE: "3200", Partner.LUCAS: "3210", Partner.JAREN: "3220"}
-
-
 class PersonalPaymentChoice(enum.StrEnum):
-    """B1 A / B6 C: when a partner paid personally, Jesse picks each time."""
+    """B1 A / B6 C: when an owner paid personally, the approver picks each time."""
 
     PAY_BACK = "pay_back"
     ADD_TO_CAPITAL = "add_to_capital"
@@ -153,19 +145,20 @@ def account_id(session: Session, code_or_name: str) -> int:
 def payment_account_id(
     session: Session,
     method: PaymentMethod,
-    partner: Partner | None = None,
+    partner: str | None = None,
     personal_choice: PersonalPaymentChoice | None = None,
 ) -> int:
-    """The account money comes out of (or goes into) for a payment method."""
+    """The account money comes out of (or goes into) for a payment method. ``partner`` is an owner's key."""
     if method.money_account_id is not None:
         return _money_account(session, method).id
     if method != PaymentMethod.PARTNER_PERSONAL:
         return account_id(session, ACCOUNT_BY_PAYMENT_METHOD[method])
     if partner is None or personal_choice is None:
-        raise BookkeepingError("A partner paid personally: say which partner, and pay back or add to capital.")
+        raise BookkeepingError("An owner paid personally: say which owner, and pay back or add to capital.")
+    owner = owner_accounts.owner_by_key(session, partner)
     if personal_choice == PersonalPaymentChoice.PAY_BACK:
         return account_id(session, DUE_TO_MEMBER)
-    return account_id(session, CAPITAL_ACCOUNT_BY_PARTNER[partner])
+    return owner_accounts.capital_account_id(session, owner)
 
 
 def _money_account(session: Session, method: PaymentMethod) -> Account:

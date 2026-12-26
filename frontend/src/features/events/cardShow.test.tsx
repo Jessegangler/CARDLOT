@@ -1,3 +1,4 @@
+import { MICHIGAN, MICHIGAN_ON_DAY } from "../../test/michiganTax";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { emptyBuy } from "../inventory/showMode/buyLogic";
@@ -22,6 +23,9 @@ const show = {
   sales: [] as unknown[],
   buys: [] as unknown[],
   drafts: [] as object[],
+  tax_state: "",
+  tax_place: "",
+  tax: MICHIGAN,
 };
 const judge = {
   id: 9,
@@ -133,6 +137,7 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.startsWith("/api/names/")) return new Response("[]");
   if (path === "/api/inventory/cards/filter-choices")
     return new Response(JSON.stringify({ lots: ["TEST Dealer Purchase 1"] }));
+  if (path.startsWith("/api/business/sales-tax/on/")) return new Response(JSON.stringify(MICHIGAN_ON_DAY));
   if (path === "/api/inventory/low-value") return new Response(JSON.stringify({ cards: 1000, cost_cents: 5000 }));
   if (path.startsWith("/api/inventory/cards")) {
     const found = [judge, trout].filter((card) => card.description.toLowerCase().includes(searched(path)));

@@ -4,13 +4,14 @@ Contents:
 * READ-ME-FIRST.txt: a one-page cover sheet with the key totals and what each file is for;
 The year is the business year; "Dec 31" below means its last day.
 
-* profit-and-loss.csv, balance-sheet.csv (Dec 31, with partner capital), trial-balance.csv;
+* profit-and-loss.csv, balance-sheet.csv (Dec 31, with each owner's capital), trial-balance.csv;
 * general-ledger.csv: every booked line of the year, so any number can be traced;
 * cost-of-goods-by-card.csv: each card sold in the year with its price, cost and profit;
 * refunds-and-returns.csv: what was given back or came back in the year, with its date, also for older sales;
 * unsold-inventory.csv: cards in stock on Dec 31, at cost;
-* sales-tax-by-quarter.csv: the Michigan return figures for Q1 to Q4;
-* partner-shares.csv: the year's net profit and each partner's third, for the 1065 and the K-1s;
+* sales-tax.csv: the figures of each state and filing period, where the business collects sales tax;
+* partner-shares.csv: the year's net profit and each partner's share, for the 1065 and the K-1s. Only for a business
+  that splits its profit;
 * platform-sales.csv: eBay and Whatnot income in the books, to check against their 1099-Ks;
 * mileage-log.csv: every drive of the calendar year the business year starts in, with totals per driver;
 * receipts/: every receipt kept with an entry dated in the year;
@@ -23,7 +24,7 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import astuple, dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -43,15 +44,18 @@ from ..models import (
     SaleItemOutcome,
     SalePileItem,
 )
-from ..money import fmt, split_even
+from ..money import fmt
 from . import (
     business,
     dashboard,
     low_value_cards,
     mileage_file,
+    owners,
     periods,
     problems,
     reports,
+    sales_tax,
+    sales_tax_returns,
     statements,
     stock_on_date,
 )
@@ -61,25 +65,28 @@ from .report_files import Table, csv_text, grid_table, statement_grid
 from .sale_changes import SaleChange, SalesOnDay, sale_changes
 from .uploads import UPLOADS_FOLDER
 
-QUARTERS = ("Q1", "Q2", "Q3", "Q4")
-QUARTER_END_MONTHS = (3, 6, 9, 12)
+SALES_TAX_FILE = "sales-tax.csv"
 COVER_SHEET = "READ-ME-FIRST.txt"
+PARTNER_SHARES = "partner-shares.csv"
 # What each file in the package is for, in the order the cover sheet lists them.
 FILE_GUIDE = {
     "profit-and-loss.csv": "Income and expenses for the year.",
-    "balance-sheet.csv": "Assets, liabilities and each partner's capital on {last}.",
+    "balance-sheet.csv": "Assets, liabilities and each owner's capital on {last}.",
     "trial-balance.csv": "Every account's balance on {last}.",
     "general-ledger.csv": "Every booked line of the year, to trace any number.",
     "cost-of-goods-by-card.csv": "Each card sold: price, cost and profit.",
     "refunds-and-returns.csv": "Refunds, returns and cancelled sales by date, older sales included.",
     "unsold-inventory.csv": "Cards in stock on {last}, at cost.",
-    "sales-tax-by-quarter.csv": "Michigan sales tax figures, Q1 to Q4.",
-    "partner-shares.csv": "Net profit and each partner's third (1065 and K-1s).",
+    SALES_TAX_FILE: "Sales tax figures for each state and filing period.",
+    PARTNER_SHARES: "Net profit and each partner's share (1065 and K-1s).",
     "platform-sales.csv": "eBay and Whatnot income, to check against their 1099-Ks.",
     "mileage-log.csv": "Drives from Jan 1 to Dec 31, {year}, with totals per driver.",
     "receipts/": "Receipts kept with the year's entries, named <entry>-<receipt>-<name>.",
     "uploads/": "The original statements, payout files and imports behind the year.",
 }
+COUNT_WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
+EQUAL_SHARES = {2: "one half", 3: "one third", 4: "one quarter"}
+SHARE_NOUNS = {"1/3": "third"}
 # The platforms that send a 1099-K.
 PLATFORMS = {"ebay": "eBay", "whatnot": "Whatnot"}
 
@@ -90,23 +97,29 @@ class TaxSummary:
 
     year: int
     net_profit_cents: int
-    partner_shares: dict[str, int]
+    partner_shares: dict[str, int]  # by name; empty when nothing is split
+    share_words: dict[str, str]  # what each has: "40%", "1/3", or "40%, then 50%"
+    no_split_because: str
     platform_sales: dict[str, int]
     giveaways: low_value_cards.Pool  # low-value cards, and logged ones
 
 
 def tax_summary(session: Session, year: int) -> TaxSummary:
-    """Each partner's share is the one the profit split books (periods.split_year_profit), cent for cent."""
+    """Each partner's share is the one the profit split books (periods.split_year_profit), cent for cent. When that
+    can't be split, there are no shares either, and it says why."""
     first, last = business.year_bounds(session, year)
     profit = reports.net_profit_cents(session, first, last)
-    shares = split_even(profit, len(periods.PARTNERS_IN_SPLIT))
+    why = periods.why_no_split(session, year)
+    shares = [] if why else periods.owners_shares(session, year)
     from_pile = low_value_cards.given_away(session, first, last)
     logged = problems.cards_given_away(session, first, last)
     sales = dashboard.sales_by_channel(session, first, last)
     return TaxSummary(
         year=year,
         net_profit_cents=profit,
-        partner_shares={partner.value: share for partner, share in zip(periods.PARTNERS_IN_SPLIT, shares, strict=True)},
+        partner_shares={owner.name: share for owner, share in shares},
+        share_words={owner.name: owners.words_between(session, owner, first, last) for owner, _ in shares},
+        no_split_because=why,
         platform_sales={channel: sales[channel] for channel in PLATFORMS},
         giveaways=low_value_cards.Pool(from_pile.cards + logged.cards, from_pile.cost_cents + logged.cost_cents),
     )
@@ -133,13 +146,21 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
         "cost-of-goods-by-card.csv": _cost_of_goods_by_card(session, first, last, SalesOnDay(changes, last)),
         "refunds-and-returns.csv": _refunds_and_returns([c for c in changes if first <= c.day <= last]),
         "unsold-inventory.csv": _unsold_inventory(session, last),
-        "sales-tax-by-quarter.csv": _sales_tax_by_quarter(session, first, last),
+        **_sales_tax(session, first, last, changes),
         **_tax_summary_tables(summary),
         "mileage-log.csv": mileage_file.log_table(session, year),
     }
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as package:
-        package.writestr(COVER_SHEET, _cover_sheet(summary, first, last))
+        cover = _cover_sheet(
+            summary,
+            business.profile(session).legal_structure,
+            first,
+            last,
+            sales_tax.home_rule(session, last),
+            has_sales_tax=SALES_TAX_FILE in tables,
+        )
+        package.writestr(COVER_SHEET, cover)
         for name, table in tables.items():
             package.writestr(name, csv_text(table))
         for upload in _uploads_of_year(session, files_dir, first, last):
@@ -301,28 +322,25 @@ def _unsold_inventory(session: Session, last: date) -> Table:
     return table
 
 
-def _sales_tax_by_quarter(session: Session, first: date, last: date) -> Table:
-    """The four calendar quarters that end within the business year: sales tax doesn't follow the business year."""
-    table = [["Quarter", "Michigan taxable", "Out of state", "Shipping left out", "Tax collected", "Tax owed at end"]]
-    ending = [
-        (year, quarter)
-        for year in (first.year, last.year)
-        for quarter, month in zip(QUARTERS, QUARTER_END_MONTHS, strict=True)
-        if (first.year, first.month) <= (year, month) <= (last.year, last.month)
+def _sales_tax(session: Session, first: date, last: date, changes: Sequence[SaleChange]) -> dict[str, Table]:
+    """One list per state, by how often it is filed. No file for a business that collects no sales tax."""
+    table = [
+        [
+            "State",
+            "Period",
+            "Taxable",
+            "Not taxed by this state",
+            "Shipping left out",
+            "Tax collected",
+            "Tax owed at end",
+        ]
     ]
-    for year, quarter in dict.fromkeys(ending):
-        figures = periods.sales_tax_quarter(session, f"{year}-{quarter}")
-        table.append(
-            [
-                figures.quarter,
-                fmt(figures.michigan_taxable_cents),
-                fmt(figures.out_of_state_cents),
-                fmt(figures.shipping_left_out_cents),
-                fmt(figures.tax_collected_cents),
-                fmt(figures.tax_owed_cents),
-            ]
-        )
-    return table
+    for tax in sales_tax.states(session):
+        for period in sales_tax_returns.periods_ending_between(tax.files, first, last):
+            figures = sales_tax_returns.sales_tax_return(session, tax.state, period, changes)
+            state, name, *cents = astuple(figures)
+            table.append([state, name, *map(fmt, cents)])
+    return {SALES_TAX_FILE: table} if len(table) > 1 else {}
 
 
 def _uploads_of_year(session: Session, files_dir: Path | None, first: date, last: date) -> list[Path]:
@@ -343,13 +361,15 @@ def _uploads_of_year(session: Session, files_dir: Path | None, first: date, last
 
 
 def _tax_summary_tables(summary: TaxSummary) -> dict[str, Table]:
-    shares = [["Partner", "Share", "Net profit share"]]
-    shares += [[partner.title(), "1/3", fmt(cents)] for partner, cents in summary.partner_shares.items()]
-    shares.append(["Total", "", fmt(summary.net_profit_cents)])
     platforms = [["Platform", f"Income in the books, {summary.year}"]]
     platforms += [[PLATFORMS[channel], fmt(cents)] for channel, cents in summary.platform_sales.items()]
     platforms.append(["A 1099-K shows gross sales before fees and refunds, so it is usually higher.", ""])
-    return {"partner-shares.csv": shares, "platform-sales.csv": platforms}
+    if not summary.partner_shares:
+        return {"platform-sales.csv": platforms}
+    shares = [["Partner", "Share", "Net profit share"]]
+    shares += [[name, summary.share_words[name], fmt(cents)] for name, cents in summary.partner_shares.items()]
+    shares.append(["Total", "", fmt(summary.net_profit_cents)])
+    return {PARTNER_SHARES: shares, "platform-sales.csv": platforms}
 
 
 def _receipts_of_year(session: Session, files_dir: Path | None, first: date, last: date) -> list[tuple[Path, str]]:
@@ -370,29 +390,47 @@ def _receipts_of_year(session: Session, files_dir: Path | None, first: date, las
     return found
 
 
-def _cover_sheet(summary: TaxSummary, first: date, last: date) -> str:
+def _cover_sheet(
+    summary: TaxSummary, structure: str, first: date, last: date, home_tax: sales_tax.TaxRule, *, has_sales_tax: bool
+) -> str:
     """Key totals first, then one line per file, so the accountant knows where to look before opening anything."""
     lines = [
         f"CARDLOT tax-time package, {summary.year}",
-        "A three-partner LLC taxed as a partnership; each partner holds one third.",
+        _split_line(summary, structure),
         *_business_year_lines(first, last),
         "",
         "Key totals",
         f"  Net profit: {fmt(summary.net_profit_cents)}",
     ]
-    lines += [f"  {partner.title()}'s third: {fmt(cents)}" for partner, cents in summary.partner_shares.items()]
+    lines += [
+        f"  {name}'s {SHARE_NOUNS.get(summary.share_words[name], summary.share_words[name])}: {fmt(cents)}"
+        for name, cents in summary.partner_shares.items()
+    ]
     lines += [
         f"  {PLATFORMS[channel]} income (1099-K check): {fmt(cents)}"
         for channel, cents in summary.platform_sales.items()
     ]
-    lines += _giveaway_lines(summary.giveaways)
+    lines += _giveaway_lines(summary.giveaways, home_tax)
     lines += ["", "Files (CSV files open in Excel)"]
     last_day = f"{last:%b} {last.day}"
     lines += [
-        f"  {name:<28} {purpose.format(last=last_day, year=summary.year)}" for name, purpose in FILE_GUIDE.items()
+        f"  {name:<28} {purpose.format(last=last_day, year=summary.year)}"
+        for name, purpose in FILE_GUIDE.items()
+        if (name != SALES_TAX_FILE or has_sales_tax) and (name != PARTNER_SHARES or summary.partner_shares)
     ]
     lines += ["", "Made by CARDLOT from what was entered in it. Not tax or legal advice: check it before you file."]
     return "\r\n".join(lines) + "\r\n"
+
+
+def _split_line(summary: TaxSummary, structure: str) -> str:
+    """How the profit is split, or why the package doesn't split it."""
+    count = len(summary.partner_shares)
+    if not count:
+        return summary.no_split_because
+    words = set(summary.share_words.values())
+    noun = "LLC" if structure == "llc" else "business"
+    each = f"each partner holds {EQUAL_SHARES[count]}" if len(words) == 1 and count in EQUAL_SHARES else "shares below"
+    return f"A {COUNT_WORDS.get(count, count)}-partner {noun} taxed as a partnership; {each}."
 
 
 def _business_year_lines(first: date, last: date) -> list[str]:
@@ -405,15 +443,15 @@ def _business_year_lines(first: date, last: date) -> list[str]:
     ]
 
 
-def _giveaway_lines(giveaways: low_value_cards.Pool) -> list[str]:
-    """Giving stock away can owe Michigan use tax on its purchase price (Mich. Admin. Code R 205.112). The app cannot
-    know whether tax was paid when the cards were bought, so it asks the accountant instead of booking anything."""
-    if not giveaways.cards:
+def _giveaway_lines(giveaways: low_value_cards.Pool, home_tax: sales_tax.TaxRule) -> list[str]:
+    """Giving stock away can owe use tax on its purchase price, where there is a sales tax. The app cannot know
+    whether tax was paid when the cards were bought, so it asks the accountant instead of booking anything."""
+    if not giveaways.cards or not home_tax.percent:
         return []
     return [
         "",
         "For the accountant to confirm",
         f"  {giveaways.cards:,} cards were given away as marketing. Their cost, {fmt(giveaways.cost_cents)},",
         "  is in 6000 Advertising and not in 5000 Cost of Goods Sold.",
-        "  Is Michigan use tax (6% of that cost) due on them? None is booked.",
+        f"  Is {home_tax.state} use tax ({home_tax.percent.normalize():f}% of that cost) due on them? None is booked.",
     ]

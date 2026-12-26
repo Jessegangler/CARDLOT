@@ -69,6 +69,7 @@ APPROVER_ONLY = """
     PUT /business/sports
     PUT /business/home-links
     PUT /business/price-groups
+    PUT /business/sales-tax
     GET /business/features
     PUT /business/features/{key}
     POST /bookkeeping/accounts/recommended
@@ -80,6 +81,9 @@ APPROVER_ONLY = """
     POST /bookkeeping/accounts/delete
     POST /bookkeeping/accounts/tax-rate
     POST /bookkeeping/accounts/import
+    GET /bookkeeping/expense-kinds/accounts
+    POST /bookkeeping/expense-kinds
+    PATCH /bookkeeping/expense-kinds/{key}
     POST /bookkeeping/starting-balances
     POST /bookkeeping/starting-balances/preview
     POST /bookkeeping/starting-balances/undo
@@ -109,7 +113,7 @@ APPROVER_ONLY = """
     DELETE /bookkeeping/bank-connections/{connection_id}
     POST /bookkeeping/periods/{month}/lock
     POST /bookkeeping/periods/{month}/unlock
-    POST /bookkeeping/tax-quarters/{quarter}/payment
+    POST /bookkeeping/sales-tax/{state}/{period}/payment
     POST /bookkeeping/year-end/{year}/profit-split
     GET /backups
     PUT /backups/second-folder
@@ -142,6 +146,10 @@ APPROVER_ONLY = """
     PUT /sabo/ebay-auto-end
     POST /bookkeeping/xero-comparison
     GET /connections/ebay-notices
+    GET /business/owners/shares
+    PUT /business/owners/shares
+    DELETE /business/owners/shares
+    PUT /business/owners/{owner_id}
     GET /roles
     POST /roles
     PUT /roles/{role_id}

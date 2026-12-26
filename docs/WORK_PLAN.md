@@ -45,13 +45,13 @@ The first five, in order. Each is one or more small PRs, and each ends with its 
 After these five: year-end package and profit split (B8 C), the remaining reports and PDF/xlsx export, the
 nightly problems job, Xero history and opening-balance import (B10 D), and the Whatnot import.
 
-**Whatnot payout import (still to build, after the first real Whatnot files).** The after-show results (PR 51)
-mark a sold card Sold, channel Whatnot, before any money arrives; its cost stays in 1290 until the payout books
-the sale and its cost of goods. So the import must accept cards already Sold on Whatnot (match them by show and
-card, from `whatnot_show_cards`), not refuse them as "already sold". Until a show's payout is booked, the
-"unsold cost vs 1290" checks (month-end `inventory_matches`, the go-live inventory check, the year-end unsold
-inventory) show a gap equal to those cards' cost; that gap is expected, and the payout clears it.
-Cards sold for someone else must be split with `consigned_sales.share_price` there, as eBay payouts are.
+**Whatnot payout import (#139): done, not tried with a real file yet.** Drop the Ledger and the weekly reports
+together in Reconcile. The after-show results mark a sold card Sold on Whatnot before any money arrives; its cost
+stays in 1290 until the payout books the sale and its cost of goods. The import finds such a card by the show, the
+price and the title, and asks when that isn't certain. Until a show's payout is booked, the "unsold cost vs 1290"
+checks (month-end `inventory_matches`, the go-live inventory check, the year-end unsold inventory) show a gap equal
+to those cards' cost; that gap is expected, and the payout clears it. Tips and other lines without an account wait in
+9000. Jesse checks the first real payout himself: the layouts come from Whatnot's help pages.
 
 ## 2. Frontend (history)
 
@@ -128,6 +128,7 @@ The endpoints (fill in the fields as each lands; replaces the `BACKEND` notes in
 | `GET /api/bookkeeping/sale-records?search&waiting` -> the newest 50 `[{id, channel, sale_date, reference, order_number, payment_method, shipping_cents, shipping_refunded_cents, tax_cents, can_refund, has_fees, items: [{id, card_id, serial, description, price_cents, refunded_cents, cost_cents, outcome, waiting}]}]` (`waiting=true`: every sale with a refunded card nobody has marked as back or gone; `can_refund` is false for eBay, whose refunds come in with the payout) | Inventory › Returns and lost cards | refunds and returns | **live** |
 | `GET /api/documents?folder&search&deleted` -> `{folders, documents: [{id, name, folder, size, content_type, uploaded_by, uploaded_at, url, deleted_by, deleted_at, earlier_versions}]}`, `POST /api/documents` (multipart `file` and `folder`), `POST .../:id/versions` (multipart `file`), `GET .../:id/file` (always a download), `PATCH .../:id` `{name, folder}`, `DELETE .../:id` and `POST .../:id/restore`. The accountant only reads, in two folders | Operations › Documents (#151) | 2 | **live** |
 | `POST /api/bookkeeping/events/expense`, `/mileage`, `/other-income`, `/contribution`, `/contributions` (cash from several partners; also `GET`, and `PUT` and `DELETE .../:entry_id` to change or undo), `/contribution-cards`, `/draw`, `/pay-back`, `/transfer` | Expense, Mileage, Partner money, Cash withdrawal and deposit | 2 | **live** |
+| `GET /api/bookkeeping/expense-kinds` -> `[{key, name, account_code, account, hidden}]`, `POST` `{name, account_code}`, `PATCH .../:key` `{name, account_code, hidden}` (what is left out stays), `GET .../accounts` -> `[{code, label}]`, the accounts a kind may go to. The expense event's `category` is a kind's `key` | New expense, Settings › My business | #586 | **live** |
 | `POST /api/bookkeeping/statements/preview` (multipart `file`, `account_id`; optional `columns`, `day_first`, `plus_is_out`) -> how a statement of any bank, credit card or app is read, or `has_own_importer`: then it goes to `/uploads`. `POST /api/bookkeeping/statements` (the same, plus `seen` and `bring_in_doubts`) -> `{added, already_in}` (#432) | Bank accounts, Imports and exports | 3, 4 | **live** |
 | `POST /api/bookkeeping/uploads` (multipart `files`; optional `expected_kind`, `date_from`, `date_to`, and `account_name`, the account a statement is for) -> `[{file_name, kind, payouts}]`. eBay payout CSV, bank CSV, Xero Journal Report (.xlsx, go-live history, Jesse only) and inventory sheet (.xlsx, once) -> each result has `kind` and `summary` | Dashboard drop zone, Xero import | 3, 4 | **live** |
 | `GET /api/bookkeeping/payouts?status`, `GET .../payouts/:id` (lines with card, profit, review_reason, failed_checks) | Dashboard, payout review | 3 | **live** |
@@ -151,7 +152,7 @@ The endpoints (fill in the fields as each lands; replaces the `BACKEND` notes in
 | `POST /api/person-data/find` `{name}` -> `{places: [{key, where, text, sure}], rename_by_hand: [text]}`, `POST /api/person-data/delete` `{name, keys}` -> `{changed, left}` (`left` as `find` answers) | Settings › Backups (the owner only) | issue 446 | **live** |
 | `GET /api/bookkeeping/periods/:month/close-checks` -> `[{key, label, ok, detail, blocking}]` | Month end | 5 | **live** |
 | `POST .../periods/:month/lock`, `POST .../periods/:month/unlock` `{reason}` | Month end (Jesse only) | 5 | **live** |
-| `GET /api/bookkeeping/tax-quarters/:quarter` (e.g. `2026-Q4`), `POST .../tax-quarters/:quarter/payment` | Month end, sales tax | 5 | **live** |
+| `GET /api/bookkeeping/sales-tax/:state/:period` (`2026-12`, `2026-Q4` or `2026`), `POST .../payment` | Month end, sales tax | 5 | **live** |
 | `GET /api/bookkeeping/reports/profit-and-loss?date_from&date_to`, `/balance-sheet?as_of`, `/trial-balance?as_of` (each takes `compare` = how many earlier periods, `by` = month, quarter or year) -> `{title, period, columns, rows}` in reading order; `/account-transactions?date_from&date_to&account_id` (repeat `account_id`, or leave it out for every account) -> each account with its balances and `rows`; `/journals?date_from&date_to` -> every booked entry with `lines`, `posted_by`; `/daily-balances?account_id&date_from&date_to` -> `[{day, balance_cents}]`. All take `format=pdf`, `xlsx` or `csv` | Reports, drill-down | 5, Xero depth | **live** |
 | `POST /api/bookkeeping/year-end/:year/profit-split` | Year end (Jesse only) | after 5 | **live** |
 | `GET /api/bookkeeping/year-end/:year/package` (zip: reports, general ledger, COGS by card, unsold inventory, sales tax by quarter, the year's uploads) | Year end, Reports (download button) | after 5 | **live** |
