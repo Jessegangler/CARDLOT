@@ -1,6 +1,7 @@
 // Settings › Users and roles: every real login, and picking someone's role. The server checks every change too, and keeps
 // at least one approver (backend/cardlot/services/roles.py).
 
+import { uses } from "../../lib/features";
 import { can, hasAll } from "../../lib/whoIsIn";
 import type { Role } from "../../app/session";
 import { Avatar } from "../../lib/Avatar";
@@ -12,7 +13,11 @@ const ABOUT: Record<Role, string> = {
   partner: "can enter everything as a draft; the approver posts it",
   manager: "runs the cards, the sales and the buying, without the bank and bookkeeping",
   seller: "sells, runs shows and takes payments, without seeing what cards cost",
-  lister: "adds details and photos to cards and lists them on eBay, without seeing what they cost",
+  // Read when shown: with eBay turned off (#492) it isn't named.
+  get lister() {
+    const lists = uses("ebay") ? " and lists them on eBay" : "";
+    return `adds details and photos to cards${lists}, without seeing what they cost`;
+  },
   helper: "can look at cards and the calendar, but not change anything",
   accountant: "can look at everything and download reports, but not change anything",
 };

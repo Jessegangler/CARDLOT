@@ -6,7 +6,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SlidingRow } from "../../lib/SlidingRow";
-import { MENUS, menuOf, ORGANISATION_MENU, type BooksTab, type GoTo, type MenuItem } from "./navigation";
+import { booksApi } from "./api";
+import {
+  MENUS,
+  menuOf,
+  ORGANISATION_MENU,
+  payoutPlatforms,
+  type BooksTab,
+  type GoTo,
+  type MenuItem,
+} from "./navigation";
+import { useLoad } from "./useLoad";
 
 /** One clickable line in a dropdown. */
 interface DropdownItem {
@@ -29,6 +39,10 @@ export function TopMenu({
   const [openLabel, setOpenLabel] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const currentMenu = menuOf(current);
+  // Without eBay and Whatnot (#492), Payouts stays only while there are payouts to look at.
+  const noPlatform = payoutPlatforms().length === 0;
+  const pastPayouts = useLoad(async () => (noPlatform ? booksApi.payouts() : null));
+  const isOffered = (item: MenuItem) => item.tab !== "payouts" || !noPlatform || Boolean(pastPayouts.data?.length);
 
   useEffect(() => {
     if (openLabel === null) return;
@@ -48,7 +62,7 @@ export function TopMenu({
 
   /** Menu items open a screen, and close the dropdown first. */
   const toItems = (items: MenuItem[]): DropdownItem[] =>
-    items.map((item) => ({
+    items.filter(isOffered).map((item) => ({
       label: item.label,
       onSelect: () => {
         setOpenLabel(null);

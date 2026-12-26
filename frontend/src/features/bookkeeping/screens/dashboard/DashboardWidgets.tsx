@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { businessYear, yearStart } from "../../../../lib/businessYear";
+import { uses, usesChannel } from "../../../../lib/features";
 import type { DashboardFigures, ProfitFigures } from "../../api";
 import { accountLabel, money, shortDate } from "../../format";
 import type { GoTo } from "../../navigation";
@@ -242,6 +243,8 @@ export function NetProfitYearToDate({
 
 /** Income per channel, as bars of one colour (a comparison of sizes, not of kinds). */
 export function SalesByChannel({ sales }: { sales: Record<string, number> }) {
+  // A channel that is turned off (#492) shows only where it has past sales.
+  const shown = Object.entries(sales).filter(([channel, cents]) => cents !== 0 || usesChannel(channel));
   const largest = Math.max(1, ...Object.values(sales));
   if (Object.values(sales).every((cents) => cents === 0)) {
     return (
@@ -254,7 +257,7 @@ export function SalesByChannel({ sales }: { sales: Record<string, number> }) {
   return (
     <table className="bkTable bkChannelTable">
       <tbody>
-        {Object.entries(sales).map(([channel, cents]) => (
+        {shown.map(([channel, cents]) => (
           <tr key={channel}>
             <td>{CHANNEL_LABELS[channel] ?? channel}</td>
             <td className="bkChannelBarCell" aria-hidden="true">
@@ -268,7 +271,13 @@ export function SalesByChannel({ sales }: { sales: Record<string, number> }) {
   );
 }
 
+/** 6041 in the chart of accounts, the one account on the watchlist that is about eBay alone. */
+const EBAY_FEES_CODE = "6041";
+
 export function AccountWatchlist({ accounts }: { accounts: DashboardFigures["watchlist"] }) {
+  const shown = accounts.filter(
+    (account) => account.code !== EBAY_FEES_CODE || uses("ebay") || account.month_cents || account.ytd_cents,
+  );
   return (
     <table className="bkTable">
       <thead>
@@ -279,7 +288,7 @@ export function AccountWatchlist({ accounts }: { accounts: DashboardFigures["wat
         </tr>
       </thead>
       <tbody>
-        {accounts.map((account) => (
+        {shown.map((account) => (
           <tr key={account.account_id}>
             <td>{accountLabel(account)}</td>
             <td className="num">{money(account.month_cents)}</td>
