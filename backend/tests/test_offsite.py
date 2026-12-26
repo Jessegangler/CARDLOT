@@ -9,6 +9,7 @@ import pytest
 
 from cardlot import offsite as module
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
+from cardlot.front_desk import accounts
 from cardlot.front_desk.businesses import Businesses
 from cardlot.front_desk.versions import Versions
 from cardlot.models import Card, Role, User
@@ -71,6 +72,7 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setenv("RESTIC_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setattr(module, "KEYS_DIR", tmp_path / "keys")
     made = MadeUpServer(tmp_path)
+    accounts.open_database(made.desk).dispose()
     with Businesses(made.desk)._list() as businesses:
         for number, name in ((1, "TEST Alpha"), (2, "TEST Beta")):
             businesses.execute(
@@ -221,3 +223,39 @@ def test_links_in_a_business_folder_are_not_followed(server, tmp_path):
     server.lose()
     server.offsite.bring_back()
     assert not (server.data / "1/backups/files/link").exists()
+
+
+def test_a_deleted_business_leaves_every_copy_and_the_others_stay(server, tmp_path):
+    server.offsite.copy()
+    server.offsite.copy()
+    shutil.rmtree(server.data / "2")
+    with sqlite3.connect(server.desk / "front-desk.db") as desk:
+        desk.execute("DELETE FROM businesses WHERE number = 2")
+        desk.execute(
+            "INSERT INTO audit_log (at, username, action, object_type, object_id, detail) VALUES ('2026-12-26', '', 'business.delete', 'business', '2', '')"
+        )
+    desk.close()
+    server.offsite.copy()
+    assert server.offsite.state().forgotten == [2]
+
+    copies = server.offsite.restic._newest_first()
+    assert len(copies) == 3
+    lists = 0
+    for copy in copies:
+        shutil.rmtree(tmp_path / "look", ignore_errors=True)
+        server.offsite.restic.bring(tmp_path / "look", snapshot=copy)
+        here = module._under(tmp_path / "look", server.data)
+        assert [each.name for each in here.iterdir()] == ["1"]
+        lists += module._under(tmp_path / "look", server.own / "front-desk.db").exists()
+    assert lists == 1
+    server.lose()
+    server.offsite.bring_back()
+    assert server.ask(1, "SELECT COUNT(*) FROM cards") == 2
+
+
+def test_a_folder_that_is_gone_is_no_reason_to_forget_anything(server):
+    server.offsite.copy()
+    shutil.rmtree(server.data / "2")
+    with pytest.raises(OffsiteFailed, match="Business 2 has no books"):
+        server.offsite.copy()
+    assert server.offsite.state().forgotten == []

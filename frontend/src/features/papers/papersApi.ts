@@ -34,6 +34,7 @@ export const PAPER_LINKS: Record<string, string> = {
   refunds: "Refunds and cancelling",
   helpers: "Who helps us",
   "not-advice": "Not tax or legal advice",
+  security: "Report a security problem",
 };
 
 const PAGE = "#/papers/";

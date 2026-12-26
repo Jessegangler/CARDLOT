@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from .front_desk.businesses import DESK_DIR, LIST_FILE, Businesses
+from .front_desk.closing import DELETED
 from .front_desk.versions import Versions
 from .server_updater import DATA_DIR, MANAGE, businesses_here
 from .services.backups import FILES_FOLDER, BackupPlan, count_contents, newest_good
@@ -64,6 +65,7 @@ class State:
     tested_business: int = 0
     test_seconds: int = 0  # how long bringing that one back took
     test_problem: str = ""
+    forgotten: list[int] = field(default_factory=list)  # deleted businesses that left every copy
 
 
 @dataclass
@@ -92,8 +94,19 @@ class Restic:
 
     def newest(self) -> str:
         """The id of the newest copy, or nothing."""
+        return next(iter(self._newest_first()), "")
+
+    def _newest_first(self) -> list[str]:
         found = json.loads(self._run("snapshots", "--json", "--host", HOST) or "[]")
-        return max(found, key=lambda each: datetime.fromisoformat(each["time"]))["id"] if found else ""
+        return [each["id"] for each in sorted(found, key=lambda each: datetime.fromisoformat(each["time"]))[::-1]]
+
+    def forget(self, folders: list[Path], old_list: Path) -> None:
+        """Takes ``folders`` out of every copy, and ``old_list`` out of all but the newest."""
+        everywhere = [word for folder in folders for word in ("--exclude", str(folder))]
+        self._run("rewrite", "--quiet", "--host", HOST, "--forget", *everywhere)
+        if older := self._newest_first()[1:]:
+            self._run("rewrite", "--quiet", "--forget", "--exclude", str(old_list), *older)
+        self._run("prune", "--quiet")
 
     def bring(self, target: Path, only: Path | None = None, snapshot: str = "latest") -> None:
         """One copy, with its folders under ``target``."""
@@ -165,12 +178,26 @@ class Offsite:
                 started = _now()
                 self.restic.send([self._desk_copy, *folders])
                 self._note(copied_at=started)
+                if left is None:  # or the copy it still has to come from gets another number
+                    self._forget_deleted()
             except (OffsiteFailed, OSError, sqlite3.Error) as failed:
                 problems.append(str(failed))
             if problems:
                 self._not_copied(" ".join(problems))
             self._note(copy_problem="")
             self.report("Every business is copied.")
+
+    def _forget_deleted(self) -> None:
+        """Closing an account promises that everything goes (#587), so also what is in the older copies. By the front
+        desk's own log, and never because a folder is gone: that can be a broken disk. The older lists go too, because
+        they hold the logins. The newest one doesn't have those any more."""
+        with closing(sqlite3.connect(self._desk_copy)) as desk:
+            logged = desk.execute("SELECT object_id FROM audit_log WHERE action = ?", (DELETED,)).fetchall()
+        done = self.state().forgotten
+        gone = sorted({int(number) for (number,) in logged} - set(done))
+        if gone:
+            self.restic.forget([self.data_dir / str(number) for number in gone], self._desk_copy)
+            self._note(forgotten=[*done, *gone])
 
     def _not_copied(self, problem: str) -> NoReturn:
         self._note(copy_problem=problem)

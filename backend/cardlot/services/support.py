@@ -32,16 +32,25 @@ DOWNLOADS = {
 }
 
 
+def _visit(session: Session) -> SupportVisit | None:
+    newest = session.scalar(select(SupportVisit).order_by(SupportVisit.id.desc()).limit(1))
+    return newest if newest is not None and as_utc(newest.ends_at) > datetime.now(UTC) else None
+
+
 def until(session: Session) -> datetime | None:
     """Until when support may look, or None."""
-    ends_at = session.scalar(select(SupportVisit.ends_at).order_by(SupportVisit.id.desc()).limit(1))
-    return as_utc(ends_at) if ends_at is not None and as_utc(ends_at) > datetime.now(UTC) else None
+    visit = _visit(session)
+    return as_utc(visit.ends_at) if visit is not None else None
 
 
 def let_in(session: Session, user: User) -> datetime:
     """Again while it still lasts makes it 24 hours from now."""
     ends_at = datetime.now(UTC) + LASTS
-    session.add(SupportVisit(let_in_by_id=user.id, ends_at=ends_at))
+    visit = _visit(session)
+    if visit is None:
+        session.add(SupportVisit(let_in_by_id=user.id, ends_at=ends_at))
+    else:
+        visit.let_in_by_id, visit.ends_at = user.id, ends_at
     audit.log(session, user, "support.let_in")
     return ends_at
 
@@ -56,26 +65,29 @@ def stop(session: Session, user: User) -> None:
 
 def enter(session: Session, name: str) -> User:
     """The front desk says who it is, for the business's History."""
-    if until(session) is None:
+    visit = _visit(session)
+    if visit is None:
         raise NotFound(OVER)
     audit.log(session, None, "support.came_in", detail=name)
-    return _support()
+    return _support(visit)
 
 
 def signed_in(session: Session) -> User:
-    if until(session) is None:
+    visit = _visit(session)
+    if visit is None:
         raise NotSignedIn(OVER)
-    return _support()
+    return _support(visit)
 
 
 def is_support(user: User) -> bool:
-    return user.id == 0
+    return user.id < 0
 
 
-def _support() -> User:
-    """Never saved. The number is no real login's."""
+def _support(visit: SupportVisit) -> User:
+    """Never saved. The number is no real login's, and another one at each visit: who came in at an earlier visit has to
+    come in again, so that History has a line for every visit."""
     return User(
-        id=0,
+        id=-visit.id,
         username="cardlot-support",
         display_name="CARDLOT support",
         role=Role.ACCOUNTANT,
