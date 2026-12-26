@@ -39,6 +39,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
   const platformSales = Object.entries(s?.platform_sales ?? {}).filter(
     ([channel, cents]) => cents !== 0 || usesChannel(channel),
   );
+  const placeSales = Object.entries(s?.place_sales ?? {});
   const lastDay = new Date(`${yearEnd(year)}T12:00:00`);
   const lastMonth = lastDay.toLocaleString("en-US", { month: "long" });
   const splitDay = `${lastDay.toLocaleString("en-US", { month: "short" })} ${lastDay.getDate()}`;
@@ -131,13 +132,13 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
             ) : null}
           </LoadState>
         </Card>
-        {payoutPlatforms().length || platformSales.length ? (
+        {payoutPlatforms().length || platformSales.length || placeSales.length ? (
           <Card title="Platform sales for the 1099-Ks" flow="B8 C">
             <LoadState {...summary}>
               {s ? (
                 <table className="bkTable">
                   <tbody>
-                    {platformSales.map(([channel, cents]) => (
+                    {[...platformSales, ...placeSales].map(([channel, cents]) => (
                       <tr key={channel}>
                         <td>{PLATFORM_LABELS[channel] ?? channel}</td>
                         <td className="num">{money(cents)}</td>

@@ -58,6 +58,7 @@ from . import (
     reports,
     sales_tax,
     sales_tax_returns,
+    selling_places,
     statements,
     stock_on_date,
     tax_files,
@@ -108,6 +109,7 @@ class TaxSummary:
     no_split_because: str
     filing: tax_filing.Filing  # the forms and questions that fit how the business files
     platform_sales: dict[str, int]
+    place_sales: dict[str, int]  # at the business's own places that sold something, by name (#493)
     giveaways: low_value_cards.Pool  # low-value cards, and logged ones
 
 
@@ -129,6 +131,7 @@ def tax_summary(session: Session, year: int) -> TaxSummary:
         no_split_because=why,
         filing=tax_filing.filing(session, year),
         platform_sales={channel: sales[channel] for channel in PLATFORMS},
+        place_sales={name: sales[place] for place, name in selling_places.names(session).items() if place in sales},
         giveaways=low_value_cards.Pool(from_pile.cards + logged.cards, from_pile.cost_cents + logged.cost_cents),
     )
 
@@ -155,7 +158,9 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
         "trial-balance.csv": printed(statements.trial_balance(session, last)),
         "general-ledger.csv": _general_ledger(session, first, last),
         "cost-of-goods-by-card.csv": _cost_of_goods_by_card(session, first, last, SalesOnDay(changes, last)),
-        "refunds-and-returns.csv": _refunds_and_returns([c for c in changes if first <= c.day <= last]),
+        "refunds-and-returns.csv": _refunds_and_returns(
+            [c for c in changes if first <= c.day <= last], selling_places.names(session)
+        ),
         "unsold-inventory.csv": _unsold_inventory(session, last),
         **_sales_tax(session, first, last, changes),
         **_tax_summary_tables(summary),
@@ -239,13 +244,14 @@ def _cost_of_goods_by_card(session: Session, first: date, last: date, on_last_da
         .where(Sale.sale_date.between(first, last))
         .order_by(Sale.sale_date, Sale.id, SalePileItem.id)
     ).all()
+    places = selling_places.names(session)
     table = [
         ["Sale date", "Channel", "Order", "Serial", "Card", "Outcome", "Price", "Refunded", "Cost", "Net after fees"]
     ]
     table += [
         [
             sale.sale_date.isoformat(),
-            sale.channel.value,
+            places.get(sale.channel, sale.channel.value),
             sale.order_number,
             card.serial,
             card.description,
@@ -260,7 +266,7 @@ def _cost_of_goods_by_card(session: Session, first: date, last: date, on_last_da
     table += [
         [
             sale.sale_date.isoformat(),
-            sale.channel.value,
+            places.get(sale.channel, sale.channel.value),
             sale.order_number,
             "",
             f"{item.count:,} x {item.description}, kept by count",
@@ -275,7 +281,7 @@ def _cost_of_goods_by_card(session: Session, first: date, last: date, on_last_da
     return table
 
 
-def _refunds_and_returns(changes: Sequence[SaleChange]) -> Table:
+def _refunds_and_returns(changes: Sequence[SaleChange], places: dict[str, str]) -> Table:
     table = [
         [
             "Date",
@@ -297,7 +303,7 @@ def _refunds_and_returns(changes: Sequence[SaleChange]) -> Table:
                 change.day.isoformat(),
                 change.what,
                 change.sale.sale_date.isoformat(),
-                change.sale.channel.value,
+                places.get(change.sale.channel, change.sale.channel.value),
                 change.sale.order_number,
                 serial,
                 name,
@@ -382,9 +388,10 @@ def _tax_summary_tables(summary: TaxSummary) -> dict[str, Table]:
         shares += [[name, summary.share_words[name], fmt(cents)] for name, cents in summary.partner_shares.items()]
         shares.append(["Total", "", fmt(summary.net_profit_cents)])
         tables[PARTNER_SHARES] = shares
-    if summary.platform_sales:
+    if summary.platform_sales or summary.place_sales:
         platforms = [["Platform", f"Income in the books, {summary.year}"]]
         platforms += [[PLATFORMS[channel], fmt(cents)] for channel, cents in summary.platform_sales.items()]
+        platforms += [[name, fmt(cents)] for name, cents in summary.place_sales.items()]
         platforms.append(["A 1099-K shows gross sales before fees and refunds, so it is usually higher.", ""])
         tables["platform-sales.csv"] = platforms
     return tables
@@ -428,11 +435,12 @@ def _cover_sheet(
         f"  {PLATFORMS[channel]} income (1099-K check): {fmt(cents)}"
         for channel, cents in summary.platform_sales.items()
     ]
+    lines += [f"  {name} income (1099-K check): {fmt(cents)}" for name, cents in summary.place_sales.items()]
     lines += _filing_lines(summary)
     lines += _giveaway_lines(summary.giveaways, home_tax)
     lines += ["", "Files (CSV files open in Excel)"]
     last_day = f"{last:%b} {last.day}"
-    platforms = " and ".join(PLATFORMS[channel] for channel in summary.platform_sales)
+    platforms = " and ".join([*(PLATFORMS[channel] for channel in summary.platform_sales), *summary.place_sales])
     opened_first = tax_files.FIRST_FILES.get(summary.filing.treatment, ())
     lines += [
         f"  {name:<28} {FILE_GUIDE[name].format(last=last_day, year=summary.year, platforms=platforms)}"

@@ -11,6 +11,7 @@ import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { LookOnly } from "../../../lib/LookOnly";
+import { isPlace, placeOf, placesToSell } from "../../../lib/places";
 import { collectsSalesTax } from "../../../lib/salesTax";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { can } from "../../../lib/whoIsIn";
@@ -53,8 +54,9 @@ import {
   sellableCards,
   type PileCards,
   type SaleCard,
-  type SalePayment,
+  type SoldThrough,
   type SaleStep,
+  taxThrough,
   waysToBePaid,
 } from "./saleLogic";
 
@@ -78,13 +80,12 @@ export function NewSaleModal({ v }: ViewProps) {
   // Our own state until someone types another.
   const [typedState, setBuyerState] = useState<string | null>(null);
   const buyerState = typedState ?? taxOn.homeState;
-  const tax = taxOn.ruleFor(buyerState);
   // Cards ticked in the inventory table come in filled in; the ones that can't be sold are named once.
   const [ticked] = useState(() => sellableCards((v.saleCards ?? []) as CardRow[]));
   const [cards, setCards] = useState<SaleCard[]>(ticked.cards);
   const [fromPile, setFromPile] = useState<PileCards | null>(null);
   const [shipping, setShipping] = useState("");
-  const [payment, setPayment] = useState<SalePayment>("paypal");
+  const [payment, setPayment] = useState<SoldThrough>("paypal");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The sale waiting for payment that is open here, if any (#272, part 4).
@@ -98,6 +99,8 @@ export function NewSaleModal({ v }: ViewProps) {
   const [copied, setCopied] = useState("");
   const pile = useLoad(async () => (fromPile ? loadLowValueCards() : null), fromPile ? "pile" : "");
 
+  const place = placeOf(payment);
+  const tax = taxThrough(payment, taxOn.ruleFor(buyerState));
   const input = { buyerName, buyerState, cards, fromPile, shipping, tax };
   const preview = buildSalePreview(input);
   const namedPiles = pile.data?.piles ?? [];
@@ -146,13 +149,15 @@ export function NewSaleModal({ v }: ViewProps) {
   const save = () =>
     run(async () => {
       // An opened waiting sale is saved as it is on screen first, so what is booked is what was shown.
-      if (opened) await markWaitingPaid((await saveWaiting(input, payment, opened)).id, date, profit.feeCents);
+      if (opened && !isPlace(payment))
+        await markWaitingPaid((await saveWaiting(input, payment, opened)).id, date, profit.feeCents);
       else await postDirectSale(buildDirectSaleRequest(input, payment, date, v.canPost, profit.feeCents));
       v.saveSale(buyerName.trim(), formatCents(preview.totalCents));
     });
 
   const saveAsWaiting = () =>
     run(async () => {
+      if (isPlace(payment)) return; // paid there already
       setOpened(await saveWaiting(input, payment, opened));
       waitingList.reload();
     });
@@ -380,23 +385,45 @@ export function NewSaleModal({ v }: ViewProps) {
 
               <Step title="4. How they pay">
                 <div className="purchase-grid narrow">
-                  <label>
-                    <span className="lbl">Buyer pays with *</span>
-                    <select
-                      className="in"
-                      value={payment}
-                      onChange={(e) => {
-                        setPayment(e.target.value as SalePayment);
-                        setFee(null);
-                      }}
-                    >
-                      {waysToBePaid().map(([each, label]) => (
-                        <option key={each} value={each}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {placesToSell().length && !opened ? (
+                    <label>
+                      <span className="lbl">Where it sold *</span>
+                      <select
+                        className="in"
+                        value={place?.channel ?? ""}
+                        onChange={(e) => {
+                          setPayment((e.target.value || "paypal") as SoldThrough);
+                          setFee(null);
+                        }}
+                      >
+                        <option value="">Direct: they pay us</option>
+                        {placesToSell().map((each) => (
+                          <option key={each.id} value={each.channel}>
+                            {each.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                  {place ? null : (
+                    <label>
+                      <span className="lbl">Buyer pays with *</span>
+                      <select
+                        className="in"
+                        value={payment}
+                        onChange={(e) => {
+                          setPayment(e.target.value as SoldThrough);
+                          setFee(null);
+                        }}
+                      >
+                        {waysToBePaid().map(([each, label]) => (
+                          <option key={each} value={each}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <FeeBox payment={payment} totalCents={preview.totalCents} typed={fee} setTyped={setFee} />
                 </div>
                 {profit.feeProblem ? (
@@ -446,7 +473,7 @@ export function NewSaleModal({ v }: ViewProps) {
                 </button>
                 <button
                   className="btn2"
-                  hidden={mayOnlyLook}
+                  hidden={mayOnlyLook || Boolean(place)}
                   disabled={!preview.canSave || busy}
                   onClick={saveAsWaiting}
                 >

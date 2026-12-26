@@ -33,7 +33,8 @@ from ..models import (
 )
 from . import accounts as acct
 from . import business
-from .problems import OWN_SALE_CHANNELS, pile_cost, pile_price
+from .problems import pile_cost, pile_price
+from .selling_places import is_own_sale
 
 NAMES_A_SALE = re.compile(r"^(?:Refund |Cancel |.*, )sale (\d+)$")
 # Where the price of a refunded card comes out of: our sales, or for someone else's card its owner and our fee.
@@ -156,7 +157,7 @@ def _changes_of(
             lines = [line for line in entry.lines if line.card_id == card_id]
             given_back, cost_back = _debits(lines, PRICE_ACCOUNTS), _debits(lines, {acct.CARD_INVENTORY})
             for item in (item for item in sale.items if item.card_id == card_id):
-                all_given_back = sale.channel not in OWN_SALE_CHANNELS and bool(lines)
+                all_given_back = not is_own_sale(sale.channel) and bool(lines)
                 refunded = price_left[item] if all_given_back else min(price_left[item], given_back)
                 cost = min(cost_back, item.cost_cents) if item.outcome != SaleItemOutcome.SOLD else 0
                 if not refunded and not cost:
@@ -208,7 +209,7 @@ def _pile_changes(
     refunded = _pile_money_back(sale, entry, price_left)
     cards, cost = _pile_cards_back(session, sale, entry, cards_left, refunded)
     for item in sale.pile_items:
-        if sale.channel not in OWN_SALE_CHANNELS and cards[item]:  # the money itself went back in a payout
+        if not is_own_sale(sale.channel) and cards[item]:  # the money itself went back in a payout
             back_before = item.returned - cards_left[item] - cards[item]
             refunded[item] = pile_price(item, back_before, back_before + cards[item])
             price_left[item] -= refunded[item]
