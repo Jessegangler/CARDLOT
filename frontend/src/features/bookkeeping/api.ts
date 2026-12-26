@@ -550,7 +550,7 @@ export interface YearEndSummary {
   share_words: Record<string, string>;
   no_split_because: string;
   /** What fits how the business files its taxes; no forms while `review` says what to ask the accountant. */
-  filing: { title: string; forms: string; checklist: string[]; review: string };
+  filing: { title: string; treatment: string; forms: string; checklist: string[]; review: string };
   platform_sales: Record<string, number>;
   /** At the business's own places to sell (#493), by name; only those with sales in the year. */
   place_sales?: Record<string, number>;
