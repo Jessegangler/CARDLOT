@@ -40,7 +40,7 @@ def test_support_comes_in_only_when_the_owner_says_so(two, helper):  # noqa: F81
     assert timedelta(hours=23) < ends_at - datetime.now(UTC) <= timedelta(hours=24)
     assert to_help(two, helper) == ["TEST Alpha"] and to_help(two, sam) == []
     said = come_in(two, helper).json()["user"]
-    assert (said["display_name"], said["account"]) == ("CARDLOT support", "1.0")
+    assert (said["display_name"], said["account"]) == ("CARDLOT support", "1.-1")
     assert helper.get("/api/business").json()["display_name"] == "TEST Alpha"
     assert helper.get("/api/support").json()["is_support"] and not sam.get("/api/support").json()["is_support"]
     assert "cardlot-support" not in sam.get("/api/users").text  # nobody can give it a role or a password
@@ -82,6 +82,22 @@ def test_it_ends_by_itself_and_everyone_sees_it_until_then(two, helper):  # noqa
     assert ("sam", "support.let_in", "") in kept and ("system", "support.came_in", "TEST pat") in kept
     assert helper.get("/api/business").status_code == 401
     assert sam.get("/api/support").json()["until"] is None
+
+
+def test_each_visit_is_in_history(two, helper):  # noqa: F811
+    """Support was still signed in from the visit before, and came back without a line in History."""
+    sam = two.sign_in(SAM)
+    sam.post("/api/support")
+    come_in(two, helper)
+    sam.post("/api/support")  # longer, still the same visit
+    assert helper.get("/api/business").status_code == 200
+    sam.delete("/api/support")
+    sam.post("/api/support")
+    assert helper.get("/api/business").status_code == 401
+    assert come_in(two, helper).status_code == 200 and helper.get("/api/business").status_code == 200
+    with session_scope(two.server.apps[1].state.session_factory) as session:
+        came = session.scalars(select(AuditLog).where(AuditLog.action == "support.came_in")).all()
+        assert len(came) == 2
 
 
 def test_nobody_else_gets_in_this_way(two):  # noqa: F811

@@ -153,8 +153,11 @@ def has_front_desk(request: Request) -> bool:
 
 def current_user(request: Request, session: DbSession) -> User:
     if has_front_desk(request):
-        if request.headers.get(SUPPORT) == YES:
-            return support.signed_in(session)
+        if came_in_as := request.headers.get(SUPPORT):
+            user = support.signed_in(session)
+            if came_in_as != account_of(request, user):
+                raise NotSignedIn(support.OVER)
+            return user
         return desk_people.signed_in(session, request.headers.get(PERSON, ""))
     return user_for_token(session, session_token(request))
 
