@@ -18,6 +18,7 @@ from ..services import accounts as acct
 from ..services import (
     calendar_shows,
     card_shows,
+    sales_tax,
     show_booking,
     show_changes,
     show_drafts,
@@ -28,6 +29,7 @@ from ..services import (
 )
 from ..services.purchases import TradedCard
 from ..services.sales import SoldCard
+from .business import SalesTaxRuleOut
 from .events import NewCardIn, PaymentIn, TradedCardIn
 
 router = APIRouter(prefix="/api/card-shows", tags=["card shows"])
@@ -42,27 +44,33 @@ class SoldLineIn(BaseModel):
 
 
 class CardIn(BaseModel):
-    """Without a ``card_id`` it is ``count`` cards from the low-value pile, or one that isn't in CARDLOT.
+    """Without a ``card_id`` it is ``count`` cards from a low-value pile, or one that isn't in CARDLOT. ``pile_id`` is
+    for a pile with a name.
     ``paid_cents`` is what the buyer pays for this card, tax included. Left out, it shares the rest of the total."""
 
     card_id: int | None = None
     paid_cents: int | None = None
     count: int = Field(default=1, ge=1, le=1_000_000)
     description: str = Field(default="", max_length=200)
+    pile_id: int | None = None
 
 
 class SaleIn(BaseModel):
-    """``total_cents`` is what the buyer hands over: the sales tax is inside it."""
+    """``total_cents`` is what the buyer hands over: the sales tax is inside it. Where the tax comes on top at a show
+    (``tax`` in ShowOut), it is the price without it."""
 
     client_id: str = ClientId
     payment_method: acct.PaymentMethod
     total_cents: int
     cards: list[CardIn]
     buyer: str = Field(default="", max_length=120)
+    fee_cents: int | None = None
 
     def to_service(self) -> card_shows.NewSale:
         cards = [card_shows.CardToSell(**card.model_dump()) for card in self.cards]
-        return card_shows.NewSale(self.client_id, self.payment_method, self.total_cents, cards, self.buyer)
+        return card_shows.NewSale(
+            self.client_id, self.payment_method, self.total_cents, cards, self.buyer, self.fee_cents
+        )
 
 
 class LoggedSaleIn(BaseModel):
@@ -102,6 +110,13 @@ class PlanIn(BaseModel):
     name: str = Field(max_length=120)
     show_date: date
     place: str = Field(default="", max_length=120)
+
+
+class TaxPlaceIn(BaseModel):
+    """Where the show is. Both empty: the business's own state, at its usual rate."""
+
+    state: str = Field(default="", max_length=2)
+    place: str = Field(default="", max_length=80)
 
 
 class NewPlanIn(PlanIn):
@@ -183,6 +198,7 @@ def changes_of(row: CardShowSale | CardShowBuy) -> list[ChangeOut]:
 
 class LineOut(BaseModel):
     card_id: int | None
+    pile_id: int | None
     serial: str
     description: str
     count: int
@@ -200,6 +216,7 @@ class SaleOut(BaseModel):
     payment_method: str
     total_cents: int
     tax_cents: int
+    fee_cents: int | None
     lines: list[LineOut]
     changes: list[ChangeOut]
     entry_id: int | None
@@ -209,6 +226,7 @@ class SaleOut(BaseModel):
         lines = [
             LineOut(
                 card_id=line.card_id,
+                pile_id=line.pile_id,
                 serial=line.card.serial if line.card else "",
                 description=line.description,
                 count=line.count,
@@ -227,6 +245,7 @@ class SaleOut(BaseModel):
             payment_method=sale.payment_method,
             total_cents=card_shows.sale_total_cents(sale),
             tax_cents=card_shows.sale_tax_cents(sale),
+            fee_cents=sale.fee_cents,
             lines=lines,
         )
 
@@ -340,6 +359,9 @@ class ShowOut(BaseModel):
     show_date: date
     place: str
     state: show_events.EventState
+    tax_state: str
+    tax_place: str
+    tax: SalesTaxRuleOut  # so a show that goes offline still knows the tax
     start_cash_cents: int
     has_cash_box: bool
     lot: str  # filled in on every buy, unless someone types another one
@@ -360,6 +382,9 @@ class ShowOut(BaseModel):
             show_date=show.show_date,
             place=show.place,
             state=show_events.state_of(show),
+            tax_state=show.tax_state,
+            tax_place=show.tax_place,
+            tax=SalesTaxRuleOut.of(sales_tax.show_rule(object_session(show), show), show.tax_place),
             start_cash_cents=show.start_cash_cents,
             has_cash_box=show.has_cash_box,
             lot=card_shows.lot_name(object_session(show), show),
@@ -461,6 +486,15 @@ def plan(body: NewPlanIn, session: DbSession, user: CurrentUser) -> ShowOut:
 @router.get("/{show_id}")
 def get_show(show_id: int, session: DbSession, _user: CurrentUser) -> ShowOut:
     return ShowOut.of(card_shows.load_show(session, show_id))
+
+
+@router.put("/{show_id}/tax-place")
+def set_tax_place(show_id: int, body: TaxPlaceIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    """Whose sales tax the show charges. Only before anything is sold or traded there."""
+    show = card_shows.load_show(session, show_id)
+    card_shows.set_tax_place(session, user, show, body.state, body.place)
+    session.commit()
+    return ShowOut.of(show)
 
 
 @router.put("/{show_id}")

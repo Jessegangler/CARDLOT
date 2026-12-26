@@ -53,7 +53,7 @@ export function JournalDetail({
 export function JournalLines({ journal }: { journal: Pick<Journal, "lines" | "total_cents"> }) {
   return (
     <div className="wide-table">
-      <table className="bkTable jrnLines">
+      <table className="bkTable jrnLines bkStack">
         <thead>
           <tr>
             <th>Account</th>
@@ -66,17 +66,25 @@ export function JournalLines({ journal }: { journal: Pick<Journal, "lines" | "to
         <tbody>
           {journal.lines.map((line) => (
             <tr key={line.id}>
-              <td>{accountLabel({ code: line.account_code, name: line.account_name })}</td>
+              <td className="bkStackName">{accountLabel({ code: line.account_code, name: line.account_name })}</td>
               <td>{line.description}</td>
               <td>{line.tax_rate}</td>
-              <td className="num">{line.debit_cents ? money(line.debit_cents) : ""}</td>
-              <td className="num">{line.credit_cents ? money(line.credit_cents) : ""}</td>
+              <td className="num" data-label="Debit">
+                {line.debit_cents ? money(line.debit_cents) : ""}
+              </td>
+              <td className="num" data-label="Credit">
+                {line.credit_cents ? money(line.credit_cents) : ""}
+              </td>
             </tr>
           ))}
           <tr className="bkTotalRow">
             <td colSpan={3}>Total</td>
-            <td className="num">{money(journal.total_cents)}</td>
-            <td className="num">{money(journal.total_cents)}</td>
+            <td className="num" data-label="Debit">
+              {money(journal.total_cents)}
+            </td>
+            <td className="num" data-label="Credit">
+              {money(journal.total_cents)}
+            </td>
           </tr>
         </tbody>
       </table>

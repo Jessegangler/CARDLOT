@@ -135,17 +135,11 @@ class Updater:
         repo: Path = REPO_DIR,
         data_dir: Path | None = None,
         source: str = GITHUB_SOURCE,
-        frontend_needs: str = FRONTEND_DEPENDENCIES,
-        opened_with: str = "start-cardlot",
     ) -> None:
-        """``frontend_needs``: a change in this file or folder means the frontend has to be installed again.
-        ``opened_with``: how a person opens CARDLOT here, for when it doesn't open by itself."""
         self.machine = machine
         self.repo = repo
         self.data_dir = data_dir
         self.source = source  # never from the browser: only tests change it, to a folder
-        self.frontend_needs = frontend_needs
-        self.opened_with = opened_with
 
     # ----- 1. Check, with CARDLOT still open
 
@@ -275,7 +269,7 @@ class Updater:
         self.machine.start_cardlot()
         if self.machine.cardlot_answers():
             return "CARDLOT is open again."
-        return f"CARDLOT did not open again: start it with {self.opened_with}, and ask for help if it still doesn't."
+        return "CARDLOT did not open again: start it with start-cardlot, and ask for help if it still doesn't."
 
     # ----- Installing
 
@@ -289,7 +283,7 @@ class Updater:
         problems = []
         for needs, install in (
             (BACKEND_DEPENDENCIES, self.machine.install_backend),
-            (self.frontend_needs, self.machine.install_frontend),
+            (FRONTEND_DEPENDENCIES, self.machine.install_frontend),
         ):
             if any(name.startswith(needs) for name in changed):
                 try:

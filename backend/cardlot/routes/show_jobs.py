@@ -19,6 +19,7 @@ class JobIn(BaseModel):
     job: str = Field(max_length=120)
     owner: str = Field(default="", max_length=40)
     due_after: int = Field(default=0, ge=-MOST_DAYS, le=MOST_DAYS)
+    needs: str = Field(default="", max_length=20)
 
 
 class JobOut(BaseModel):
@@ -28,6 +29,7 @@ class JobOut(BaseModel):
     job: str
     owner: str
     due_after: int
+    needs: str
 
 
 @router.get("")

@@ -13,10 +13,11 @@ from pathlib import Path
 
 from sqlalchemy import delete
 
-from .. import audit
+from .. import audit, db_steps
 from ..db import init_db, make_engine, make_session_factory, session_scope
 from ..errors import BookkeepingError
-from ..models import AuthToken, PasswordLink
+from ..models import AuthToken, Invitation, PasswordLink, SupportVisit
+from . import desk_people
 from .backup_zip import unpack
 from .backups import (
     FILES_FOLDER,
@@ -56,6 +57,7 @@ def _restore_database(plan: BackupPlan, backup: Path, named: Path) -> Restored:
     incoming = database.with_name(database.name + UNFINISHED_SUFFIX)
     try:
         saved_first = None
+        desk_keys = desk_people.keys_in(database) if database.exists() else []
         if database.exists():
             _refuse_while_running(database)
             saved_first = _save_as_it_is(database, plan.backups_dir)
@@ -70,7 +72,7 @@ def _restore_database(plan: BackupPlan, backup: Path, named: Path) -> Restored:
         raise BookkeepingError(f"The backup was not restored: {error}") from error
     finally:
         incoming.unlink(missing_ok=True)
-    _sign_everyone_out(plan.db_url, named)
+    _sign_everyone_out(plan.db_url, named, desk_keys)
     return Restored(contents, saved_first)
 
 
@@ -82,6 +84,7 @@ def _check_backup(backup: Path, database: Path) -> Contents:
     try:
         with closing(sqlite3.connect(f"{backup.resolve().as_uri()}?mode=ro", uri=True)) as copy:
             damaged = copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+            db_steps.refuse_newer(copy.execute("PRAGMA user_version").fetchone()[0])
         if not damaged:
             return count_contents(backup)
     except sqlite3.Error as error:
@@ -117,14 +120,18 @@ def _save_as_it_is(database: Path, backups_dir: Path) -> Path:
     return saved
 
 
-def _sign_everyone_out(db_url: str, backup: Path) -> None:
-    """A backup can hold a session or password link that was ended since. It must not let anyone in again."""
+def _sign_everyone_out(db_url: str, backup: Path, desk_keys: list[desk_people.DeskKey]) -> None:
+    """A backup can hold a session, password link, invitation or visit of support that ended since. It must not let
+    anyone in again."""
     engine = make_engine(db_url)
     try:
         init_db(engine)  # the backup may be from before the newest columns
         with session_scope(make_session_factory(engine)) as session:
             session.execute(delete(AuthToken))
             session.execute(delete(PasswordLink))
+            session.execute(delete(Invitation))
+            session.execute(delete(SupportVisit))
+            desk_people.keep_keys(session, desk_keys)
             audit.log(session, None, "backup.restore", detail=backup.name)
     finally:
         engine.dispose()

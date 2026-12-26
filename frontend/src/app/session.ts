@@ -4,9 +4,14 @@
  */
 
 import { loadBusiness } from "../features/settings/businessApi";
+import { loadOwners } from "../features/settings/ownersApi";
+import { loadWorkerNames } from "../features/operations/workers/workersApi";
 import { ApiError, deleteJson, getJson, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
+import { setSignedInId } from "../lib/owners";
+import { openRightVersion } from "../lib/version";
 
 const NOT_SIGNED_IN = 401;
+const NO_BUSINESS_YET = 403;
 
 export type Role = "approver" | "partner" | "accountant" | "manager" | "seller" | "lister" | "helper";
 
@@ -19,6 +24,8 @@ export interface SignedInUser {
   business_role?: string | null;
   /** What they may do (lib/whoIsIn.ts). */
   permissions?: string[];
+  /** This person at this business (lib/account.ts). */
+  account?: string;
   /** Their profile picture, for signed-in people only; null shows the first letter. */
   picture_url?: string | null;
 }
@@ -28,6 +35,8 @@ export interface Me extends SignedInUser {
   sign_in_on: boolean;
   /** They can do nothing until they set up the second step. */
   second_step_missing?: boolean;
+  /** They can switch to another business on this server, or add one (#443). */
+  more_businesses?: boolean;
 }
 
 export const loadMe = () => getJson<Me>("/api/auth/me");
@@ -45,18 +54,20 @@ interface SignInResponse {
   user: SignedInUser;
 }
 
-/** The password was right, but there is a step to go: their code, or setting up the second step first (#438). */
-export type StepToGo = "code" | "setUp";
+/** The password was right, but there is a step to go: their code, or setting up the second step first (#438), or
+ * picking one of several businesses (#443). */
+export type StepToGo = "code" | "setUp" | "pick";
 
 interface PasswordAnswer {
   user: SignedInUser | null;
   code_needed?: boolean;
   second_step_missing?: boolean;
+  pick_business?: boolean;
 }
 
 /** Who the person is inside the app: the username with a capital first letter, e.g. "Jesse". It never changes, so
  * themes, to-dos, sticky notes and notifications are kept under it. Show displayName instead. */
-export function personKey(user: SignedInUser): string {
+export function personKey(user: Pick<SignedInUser, "username">): string {
   return user.username.charAt(0).toUpperCase() + user.username.slice(1);
 }
 
@@ -68,18 +79,25 @@ export function displayName(user: SignedInUser): string {
 
 /** ``code`` is the second step, for who has one: from their app, or a recovery code. */
 export async function signIn(username: string, password: string, code = ""): Promise<SignedInUser | StepToGo> {
-  const { user, second_step_missing } = await postJson<PasswordAnswer>("/api/auth/sign-in", {
+  const { user, second_step_missing, pick_business } = await postJson<PasswordAnswer>("/api/auth/sign-in", {
     username: username.trim().toLowerCase(),
     password,
     code,
   });
-  if (!user) return "code";
-  return second_step_missing ? "setUp" : withBusinessYear(user);
+  if (!user) return pick_business ? "pick" : "code";
+  return second_step_missing ? "setUp" : withBusiness(user);
 }
 
-/** Screens work out "this year" as they open, so the business year is read before the first one does. */
-async function withBusinessYear(user: SignedInUser): Promise<SignedInUser> {
-  await loadBusiness().catch(() => null); // Without an answer the year starts in January.
+/** Screens work out "this year" and list the owners and workers as they open, so these are read before the first does. */
+async function withBusiness(user: SignedInUser): Promise<SignedInUser> {
+  setSignedInId(user.id);
+  // Without an answer the year starts in January, and the lists of owners are empty.
+  await Promise.all([
+    loadBusiness().catch(() => null),
+    loadOwners().catch(() => null),
+    loadWorkerNames().catch(() => null),
+  ]);
+  if (openRightVersion()) await new Promise(() => {}); // nothing shows until the page is there again
   return user;
 }
 
@@ -98,11 +116,12 @@ export async function signOut(): Promise<void> {
  * Who is signed in in this browser. When nobody is, the server signs the browser in by itself while sign-in is off
  * (CARDLOT_SIGN_IN on the server). Null means sign-in is on: show the sign-in screen.
  */
-export async function restoreSession(): Promise<SignedInUser | "setUp" | null> {
+export async function restoreSession(): Promise<SignedInUser | "setUp" | "pick" | null> {
   try {
     const me = await onceServerIsUp(loadMe);
-    return me.second_step_missing ? "setUp" : await withBusinessYear(me);
-  } catch {
+    return me.second_step_missing ? "setUp" : await withBusiness(me);
+  } catch (problem) {
+    if (problem instanceof ApiError && problem.status === NO_BUSINESS_YET) return "pick";
     return autoSignIn();
   }
 }
@@ -111,7 +130,7 @@ async function autoSignIn(): Promise<SignedInUser | null> {
   try {
     // Only the server knows if sign-in is on, so wait for it.
     const { user } = await onceServerIsUp(() => postJson<SignInResponse>("/api/auth/auto-sign-in", {}));
-    return await withBusinessYear(user);
+    return await withBusiness(user);
   } catch {
     return null;
   }

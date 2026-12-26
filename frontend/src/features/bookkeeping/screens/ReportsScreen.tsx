@@ -1,5 +1,6 @@
 /** Reporting (B9 C): the list of reports, or the one a menu item or the list opened. */
 
+import { NotAdvice } from "../../papers/NotAdvice";
 import type { ScreenProps } from "../navigation";
 import { AccountTransactionsReport } from "./reports/AccountTransactionsReport";
 import { AllReports } from "./reports/AllReports";
@@ -19,6 +20,7 @@ export function ReportsScreen({ isApprover, focus, go }: ScreenProps) {
         </button>
       </div>
       <Report reportKey={key} opening={opening} isApprover={isApprover} go={go} />
+      <NotAdvice />
     </>
   );
 }

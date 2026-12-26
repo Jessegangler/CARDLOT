@@ -4,6 +4,9 @@ import { money, shortDate, todayIso } from "../format";
 import { Card, ErrorNote, LoadState, StatusPill } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 
+/** Entries that came over from another program are read-only. */
+const HISTORY_SOURCES = ["xero_history", "quickbooks_history"];
+
 /** One entry with its lines, and what the signed-in user may do with it. */
 export function EntryCard({
   entryId,
@@ -22,7 +25,8 @@ export function EntryCard({
     onChanged();
   };
   const e = entry.data;
-  const canReverse = e && isApprover && e.source !== "xero_history" && !e.reversed_by_entry_id && !e.reverses_entry_id;
+  const canReverse =
+    e && isApprover && !HISTORY_SOURCES.includes(e.source) && !e.reversed_by_entry_id && !e.reverses_entry_id;
 
   return (
     <Card title={e ? `${e.reference}` : "Entry"} flow={e ? `#${e.id} · ${e.source}` : undefined}>
@@ -35,7 +39,7 @@ export function EntryCard({
               {e.reverses_entry_id ? <span className="bkMuted">reverses #{e.reverses_entry_id}</span> : null}
               {e.reversed_by_entry_id ? <span className="bkMuted">reversed by #{e.reversed_by_entry_id}</span> : null}
             </div>
-            <table className="bkTable">
+            <table className="bkTable bkStack">
               <thead>
                 <tr>
                   <th>Account</th>
@@ -47,12 +51,16 @@ export function EntryCard({
               <tbody>
                 {e.lines.map((line) => (
                   <tr key={line.id}>
-                    <td>
+                    <td className="bkStackName">
                       {line.account_code} {line.account_name}
                     </td>
                     <td>{line.description}</td>
-                    <td className="num">{line.debit_cents ? money(line.debit_cents) : ""}</td>
-                    <td className="num">{line.credit_cents ? money(line.credit_cents) : ""}</td>
+                    <td className="num" data-label="Debit">
+                      {line.debit_cents ? money(line.debit_cents) : ""}
+                    </td>
+                    <td className="num" data-label="Credit">
+                      {line.credit_cents ? money(line.credit_cents) : ""}
+                    </td>
                   </tr>
                 ))}
               </tbody>

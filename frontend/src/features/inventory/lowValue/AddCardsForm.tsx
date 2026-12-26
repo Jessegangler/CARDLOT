@@ -1,16 +1,16 @@
 // Putting cards in the low-value pool, and correcting that later. The one question that matters for the books: is their cost in there already?
 
 import { useState } from "react";
+import { firstPick } from "../../../lib/owners";
+import { WhichOwner } from "../purchase/WhichOwner";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import {
-  PARTNER_LABELS,
-  PAYMENT_LABELS,
   formatCents,
   parseDollarsToCents,
-  type PartnerName,
   type PaymentMethod,
   type PersonalPaymentChoice,
+  waysToPay,
 } from "../purchase/purchaseLogic";
 import { Field, FormCard } from "./FormCard";
 import { addLowValueCards, changeAdded, type LowValueCards, type LowValueMove } from "./lowValueApi";
@@ -41,7 +41,7 @@ export function AddCardsForm({ pool, added, owner = "", lots, canPost, onSaved, 
   const [note, setNote] = useState(added?.note ?? "");
   const [lot, setLot] = useState(added?.lot ?? "");
   const [source, setSource] = useState<CostSource>(added ? AS_IT_WAS : owner ? IN_BOOKS : "");
-  const [partner, setPartner] = useState<PartnerName>("jesse");
+  const [partner, setPartner] = useState(firstPick);
   const [choice, setChoice] = useState<PersonalPaymentChoice>(null);
   const { busy, error, run } = useAction();
 
@@ -104,7 +104,7 @@ export function AddCardsForm({ pool, added, owner = "", lots, canPost, onSaved, 
           <select className="in" value={source} onChange={(e) => setSource(e.target.value as CostSource)}>
             {added ? <option value={AS_IT_WAS}>Keep it as it was saved</option> : <option value="">Pick one</option>}
             <option value={IN_BOOKS}>Yes, it is in Card Inventory (1290)</option>
-            {Object.entries(PAYMENT_LABELS).map(([method, label]) => (
+            {waysToPay().map(([method, label]) => (
               <option key={method} value={method}>
                 No, book it now: {label}
               </option>
@@ -113,16 +113,7 @@ export function AddCardsForm({ pool, added, owner = "", lots, canPost, onSaved, 
         </label>
         {partnerPaid ? (
           <>
-            <label>
-              <span className="lbl">Which partner paid *</span>
-              <select className="in" value={partner} onChange={(e) => setPartner(e.target.value as PartnerName)}>
-                {Object.entries(PARTNER_LABELS).map(([name, label]) => (
-                  <option key={name} value={name}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <WhichOwner value={partner} onChange={setPartner} />
             <label>
               <span className="lbl">Pay back, or add to capital? *</span>
               <select

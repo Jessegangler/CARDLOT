@@ -1,10 +1,11 @@
 /** Tables of sales: by period, by price and by channel, and the way from sales down to profit. Whole cents. */
 
 import { usesChannel } from "../../lib/features";
-import { PRICE_GROUPS } from "../../lib/priceGroups";
+import { allPlaces, placesToSell } from "../../lib/places";
+import { getPriceGroups } from "../../lib/priceGroups";
 import type { Bucket } from "./dateRange";
 import type { ExpenseRow, Sale } from "./performanceApi";
-import { CHANNEL_LABELS } from "./purchases/purchasesLogic";
+import { CHANNEL_LABELS, channelName } from "./purchases/purchasesLogic";
 import { groupOf, metricOf, salesBetween, total, type Split } from "./salesLogic";
 
 export interface BreakdownRow {
@@ -43,20 +44,23 @@ export function byPeriod(sales: Sale[], bars: Bucket[]): BreakdownRow[] {
 
 /** Whether a card sold at a price in the band with this label. */
 export function inPriceBand(sale: Sale, label: string): boolean {
-  const index = PRICE_GROUPS.findIndex((group) => group.label === label);
+  const groups = getPriceGroups();
+  const index = groups.findIndex((group) => group.label === label);
   if (index < 0) return false;
   // The first group takes anything below its top, a price under zero too.
-  const from = index === 0 ? -Infinity : PRICE_GROUPS[index].from;
-  return sale.price_cents >= from && sale.price_cents < PRICE_GROUPS[index].to;
+  const from = index === 0 ? -Infinity : groups[index].from;
+  return sale.price_cents >= from && sale.price_cents < groups[index].to;
 }
 
 export function byPrice(sales: Sale[]): BreakdownRow[] {
-  return PRICE_GROUPS.map(({ label }) =>
-    breakdownRow(
-      label,
-      sales.filter((sale) => inPriceBand(sale, label)),
-    ),
-  ).filter((row) => row.cards > 0);
+  return getPriceGroups()
+    .map(({ label }) =>
+      breakdownRow(
+        label,
+        sales.filter((sale) => inPriceBand(sale, label)),
+      ),
+    )
+    .filter((row) => row.cards > 0);
 }
 
 /** One row per group, most profit first. */
@@ -69,8 +73,14 @@ export function byGroup(sales: Sale[], split: Split): BreakdownRow[] {
   return [...groups].map(([label, group]) => breakdownRow(label, group)).sort((a, b) => b.profitCents - a.profitCents);
 }
 
-/** The three places the business sells. */
+/** The three places every business can sell. */
 export const SELLING_CHANNELS = ["ebay", "whatnot", "in_person"];
+
+/** Where this business sells: the ones above that it uses, and its own places (#493). */
+export const sellingChannels = (): string[] => [
+  ...SELLING_CHANNELS.filter(usesChannel),
+  ...placesToSell().map((place) => place.channel),
+];
 
 /** One row per selling channel the business uses, also before its first sale, and per channel with sales. Trades are not a selling channel, so they are left out. */
 export function byChannel(sales: Sale[]): BreakdownRow[] {
@@ -78,8 +88,8 @@ export function byChannel(sales: Sale[]): BreakdownRow[] {
     sales.filter((sale) => sale.channel !== "trade"),
     "channel",
   );
-  const withoutSales = SELLING_CHANNELS.filter(usesChannel)
-    .map((channel) => CHANNEL_LABELS[channel])
+  const withoutSales = sellingChannels()
+    .map(channelName)
     .filter((label) => !rows.some((row) => row.label === label))
     .map((label) => breakdownRow(label, []));
   return [...rows, ...withoutSales];
@@ -89,7 +99,7 @@ export function byChannel(sales: Sale[]): BreakdownRow[] {
 const SELLING_FEE_ACCOUNTS = new Set(["6040", "6041", "6042"]);
 
 /** Real accounts have ids above zero, so a channel's place in this list, below zero, can't be mixed up with one. */
-const CHANNELS = ["unknown", ...Object.keys(CHANNEL_LABELS)];
+const channelIds = () => ["unknown", ...Object.keys(CHANNEL_LABELS), ...allPlaces().map((place) => place.channel)];
 
 /** The fees and shipping on the sales, as expense rows by month and channel, for the months whose selling fees are not
  * booked. They come from the inventory sheet: a platform sale made in the app has fees only once its payout is in, and
@@ -106,7 +116,7 @@ export function unbookedFees(sales: Sale[], booked: ExpenseRow[]): ExpenseRow[] 
     const key = `${month} ${sale.channel}`;
     const row = rows.get(key) ?? {
       month,
-      account_id: -1 - CHANNELS.indexOf(sale.channel),
+      account_id: -1 - channelIds().indexOf(sale.channel),
       code: "",
       name: `${sale.channel === "unknown" ? "Selling" : groupOf(sale, "channel")} fees and shipping (spreadsheet)`,
       amount_cents: 0,

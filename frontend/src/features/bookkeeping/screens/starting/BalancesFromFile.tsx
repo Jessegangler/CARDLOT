@@ -140,7 +140,16 @@ export function BalancesFromFile({
   );
 }
 
-function FileRow({ row, chart, onChange }: { row: Row; chart: Chart; onChange: (changes: Partial<Row>) => void }) {
+/** An account of a file, and the menu for where it goes. */
+export function FileRow({
+  row,
+  chart,
+  onChange,
+}: {
+  row: Row;
+  chart: Chart;
+  onChange: (changes: Partial<Row>) => void;
+}) {
   const signed = signedCents(row, chart);
   return (
     <tr>

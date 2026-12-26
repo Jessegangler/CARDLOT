@@ -21,7 +21,13 @@ def test_setup_status_counts_each_kind_of_data(tmp_path, monkeypatch):
 
     status = client.get("/api/bookkeeping/setup").json()
 
-    assert status == {"accounts": 0, "xero_history_entries": 0, "cards": 0, "statement_lines": 0}  # a new install
+    assert status == {
+        "accounts": 0,
+        "xero_history_entries": 0,
+        "quickbooks_history_entries": 0,
+        "cards": 0,
+        "statement_lines": 0,
+    }  # a new install
 
 
 def test_new_install_fills_its_chart_from_the_recommended_one(tmp_path, monkeypatch):

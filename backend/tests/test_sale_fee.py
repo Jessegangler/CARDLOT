@@ -87,7 +87,7 @@ def test_cash_and_zelle_keep_no_fee(client, headers):
     refused = client.post(
         f"{URL}/direct-sale", json=sale(card_id, payment_method="zelle", fee_cents=100), headers=headers
     )
-    assert refused.status_code == 400 and "Only PayPal and Venmo" in refused.json()["detail"]
+    assert refused.status_code == 400 and "keep no fee" in refused.json()["detail"]
     too_much = client.post(f"{URL}/direct-sale", json=sale(card_id, fee_cents=99999), headers=headers)
     assert too_much.status_code == 400
 

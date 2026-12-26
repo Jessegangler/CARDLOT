@@ -9,9 +9,10 @@ from __future__ import annotations
 import hashlib
 from datetime import date
 from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
@@ -35,9 +36,13 @@ from .card_facts import CardFacts
 router = APIRouter(prefix="/api/bookkeeping/events", tags=["bookkeeping events"])
 
 
+# models.Owner.key: the services say which owners there are.
+OwnerKey = Annotated[str, Field(max_length=20)]
+
+
 class PaymentIn(BaseModel):
     method: acct.PaymentMethod
-    partner: acct.Partner | None = None
+    partner: OwnerKey | None = None
     personal_choice: acct.PersonalPaymentChoice | None = None
 
     def to_service(self) -> purchases.Payment:
@@ -173,6 +178,13 @@ class PurchaseIn(EventIn):
     lot: str = Field(default="", max_length=120)
     # Made by the screen when the form opens. Sent again with the same one, the purchase isn't booked twice.
     client_id: str | None = Field(default=None, min_length=8, max_length=60)
+
+    @field_validator("channel")
+    @classmethod
+    def _bought_there(cls, channel: Channel) -> Channel:
+        if channel.place_id is not None:
+            raise ValueError("A place of your own is only for selling.")
+        return channel
 
     def fingerprint(self) -> str:
         """Without the lot: the screen numbers the next one when it saves again."""
@@ -326,6 +338,7 @@ class DirectSaleIn(EventIn):
     shipping_cents: int = 0
     buyer_id: int | None = None
     fee_cents: int | None = None  # what PayPal or Venmo kept; leave out when not known yet (#272)
+    place_id: int | None = None  # one of our own places to sell (#493); it says itself where its money goes
 
 
 class FeeIn(BaseModel):
@@ -338,7 +351,7 @@ class ShowSaleIn(BaseModel):
     card_id: int
     price_cents: int
     payment_method: acct.PaymentMethod
-    buyer_state: str = sales.MICHIGAN
+    buyer_state: str = ""  # empty: the business's own state
 
 
 class ShowSalesIn(EventIn):
@@ -378,6 +391,10 @@ class ReturnReceivedIn(CancelIn):
     condition_ok: bool
 
 
+class PileReturnedIn(CancelIn):
+    cards_back: int
+
+
 class WriteOffIn(CancelIn):
     card_id: int
     reason: str
@@ -401,7 +418,7 @@ class WrittenOffOut(BaseModel):
 
 @router.post("/direct-sale")
 def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> SaleOut:
-    """B4 A: a paid DM sale. Michigan buyers get 6% tax on the card price."""
+    """B4 A: a paid DM sale. A buyer in a state where we collect gets its sales tax on top (services/sales_tax.py)."""
     sale = pile_sales.record_direct_sale(
         session,
         user,
@@ -415,6 +432,7 @@ def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> Sa
         buyer_id=body.buyer_id,
         post_now=body.post_now,
         fee_cents=body.fee_cents,
+        place_id=body.place_id,
     )
     session.commit()
     return SaleOut(
@@ -520,6 +538,23 @@ def return_received(
     return EventOut(entry=entry_detail(entry)) if entry else None
 
 
+@router.post("/sale-pile-items/{pile_item_id}/returned")
+def pile_cards_returned(
+    pile_item_id: int, body: PileReturnedIn, session: DbSession, user: CurrentUser
+) -> EventOut | None:
+    """Low-value cards that eBay sold by count are back in their pile. Returns null when there is nothing to book."""
+    entry = problems.pile_cards_returned(
+        session,
+        user,
+        pile_item_id=pile_item_id,
+        cards_back=body.cards_back,
+        entry_date=body.entry_date,
+        post_now=body.post_now,
+    )
+    session.commit()
+    return EventOut(entry=entry_detail(entry)) if entry else None
+
+
 @router.post("/write-off")
 def write_off(body: WriteOffIn, session: DbSession, user: CurrentUser) -> EventOut:
     entry = problems.write_off_card(
@@ -556,7 +591,7 @@ def _entry(session: DbSession, entry_id: int | None) -> JournalEntry:
 
 
 class ExpenseIn(EventIn):
-    category: expenses.ExpenseCategory
+    category: str  # the key of an ExpenseKind
     amount_cents: int
     payment: PaymentIn
     sales_tax_cents: int = 0
@@ -578,7 +613,7 @@ class MileageIn(BaseModel):
     so none is paid twice; all must be this partner's and not yet posted, or nothing is booked."""
 
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     trips: list[TripIn]
     post_now: bool = False
     leg_ids: list[int] = []
@@ -592,7 +627,7 @@ class OtherIncomeIn(EventIn):
 
 class ContributionIn(BaseModel):
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     contribution_type: partners.ContributionType
     value_cents: int
     how_valued: str
@@ -604,14 +639,14 @@ class ContributionsIn(BaseModel):
 
     entry_date: date
     contribution_type: partners.ContributionType
-    amounts: dict[acct.Partner, int]
+    amounts: dict[OwnerKey, int]
     how_valued: str
     post_now: bool = False
 
 
 class ContributionChange(BaseModel):
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     contribution_type: partners.ContributionType
     value_cents: int
     how_valued: str
@@ -629,7 +664,7 @@ class ContributionOut(BaseModel):
 
 class CardContributionIn(BaseModel):
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     cards: list[NewCardIn]
     how_valued: str
     post_now: bool = False
@@ -637,14 +672,14 @@ class CardContributionIn(BaseModel):
 
 class DrawIn(BaseModel):
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     amount_cents: int
     agreement_note: str
 
 
 class PayBackIn(BaseModel):
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     amount_cents: int
     post_now: bool = False
 
@@ -720,7 +755,7 @@ def list_contributions(session: DbSession, _user: CurrentUser) -> list[Contribut
             entry_id=each.entry.id,
             entry_date=each.entry.entry_date,
             status=each.entry.status.value,
-            partner=each.partner.value,
+            partner=each.partner,
             contribution_type=each.contribution_type.value,
             value_cents=each.value_cents,
             how_valued=each.how_valued,

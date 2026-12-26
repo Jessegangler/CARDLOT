@@ -18,6 +18,9 @@
     {"date": "2026-11-14", "what": "Show table", "cents": 8000, "paid": "statement"},
     {"date": "2026-11-21", "what": "Show table", "cents": 8000, "paid": "cash"}
   ],
+  "trades": [
+    {"id": "T1", "date": "2026-11-22", "gives": "2021 Optic Justin Fields holo", "worth_cents": 2500, "gets": "2023 Topps Corbin Carroll RC", "gets_worth_cents": 2000, "cash_received_cents": 500, "tax_place": "Shows"}
+  ],
   "payouts": [{"sales": ["S2"]}, {"sales": ["S5"]}, {"sales": ["S8"]}],
   "other_lines": [{"what": "Cash Out to their bank (a transfer)", "cents": -50000}]
 }

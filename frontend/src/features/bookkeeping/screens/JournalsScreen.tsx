@@ -161,20 +161,22 @@ export function JournalsScreen({ isApprover, focus }: ScreenProps) {
           emptyText={all.length ? "No journals match." : "No manual journals yet."}
         >
           <div className="wide-table">
-            <table className="bkTable">
+            <table className="bkTable bkStack">
               <thead>
                 <tr>
                   {canTick ? (
                     <th className="bkTick">
-                      <input
-                        type="checkbox"
-                        aria-label="Tick every journal shown"
-                        disabled={!tickable.length}
-                        checked={tickable.length > 0 && tickedIds.length === tickable.length}
-                        onChange={(e) =>
-                          setTicked(new Set(e.target.checked ? tickable.map((journal) => journal.id) : []))
-                        }
-                      />
+                      <label className="bkTickBox">
+                        <input
+                          type="checkbox"
+                          aria-label="Tick every journal shown"
+                          disabled={!tickable.length}
+                          checked={tickable.length > 0 && tickedIds.length === tickable.length}
+                          onChange={(e) =>
+                            setTicked(new Set(e.target.checked ? tickable.map((journal) => journal.id) : []))
+                          }
+                        />
+                      </label>
                     </th>
                   ) : null}
                   {COLUMNS.map((item) => (
@@ -280,17 +282,19 @@ function JournalRow({
     <tr className={tick?.on ? "jrnRow bkRowTicked" : "jrnRow"} onClick={onToggle}>
       {tick ? (
         <td className="bkTick" onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            aria-label={`Tick ${journal.narration}`}
-            title={tick.disabled ? "Only journals written by hand here can be voided" : undefined}
-            checked={tick.on}
-            disabled={tick.disabled}
-            onChange={tick.onChange}
-          />
+          <label className="bkTickBox">
+            <input
+              type="checkbox"
+              aria-label={`Tick ${journal.narration}`}
+              title={tick.disabled ? "Only journals written by hand here can be voided" : undefined}
+              checked={tick.on}
+              disabled={tick.disabled}
+              onChange={tick.onChange}
+            />
+          </label>
         </td>
       ) : null}
-      <td>
+      <td className="bkStackName">
         <button
           className="acctLink"
           aria-expanded={open}
@@ -306,9 +310,15 @@ function JournalRow({
         <JournalStatusPill status={journal.status} />
       </td>
       <td style={{ whiteSpace: "nowrap" }}>{shortDate(journal.entry_date)}</td>
-      <td className="num">{money(journal.total_cents)}</td>
-      <td className="num">{money(journal.total_cents)}</td>
-      <td className="num">{journal.files || ""}</td>
+      <td className="num" data-label="Debit">
+        {money(journal.total_cents)}
+      </td>
+      <td className="num" data-label="Credit">
+        {money(journal.total_cents)}
+      </td>
+      <td className="num" data-label="Files">
+        {journal.files || ""}
+      </td>
     </tr>
   );
 }

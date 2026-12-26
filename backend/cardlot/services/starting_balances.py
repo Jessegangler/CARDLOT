@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from ..db import start_transaction
 from ..errors import BookkeepingError
 from ..imports.balance_list import BalanceRow
-from ..models import Account, AccountKind, EntrySource, JournalEntry, JournalLine, User
+from ..models import HISTORY_SOURCES, Account, AccountKind, EntrySource, JournalEntry, JournalLine, User
 from ..money import Cents, dollars
 from ..permissions import Permission, require
 from . import accounts as acct
@@ -182,7 +182,7 @@ def start(
         raise BookkeepingError("The books start today at the latest. Nothing was saved.")
     _refuse_entries_before(session, balance_date)
     entry_lines = [
-        ledger.LineInput(_account_id(session, user, line), line.debit_cents, line.credit_cents, REFERENCE)
+        ledger.LineInput(account_id_for(session, user, line), line.debit_cents, line.credit_cents, REFERENCE)
         for line in lines
         if line.debit_cents or line.credit_cents
     ]
@@ -220,8 +220,8 @@ def undo(session: Session, user: User | None) -> JournalEntry:
 def _why_no_start(session: Session) -> str:
     if ledger.starting_entry(session) is not None:
         return "The books already have their starting balances. Undo those first."
-    if session.scalar(select(JournalEntry.id).where(JournalEntry.source == EntrySource.XERO_HISTORY).limit(1)):
-        return "The books already have their whole history from Xero, so they need no starting balances."
+    if session.scalar(select(JournalEntry.id).where(JournalEntry.source.in_(HISTORY_SOURCES)).limit(1)):
+        return "The books already have their whole history from another program, so they need no starting balances."
     return ""
 
 
@@ -266,10 +266,11 @@ def _cards_not_in_books(session: Session) -> Cents:
 
 def _owners_account_id(session: Session, user: User) -> int:
     found = acct.find_account_id(session, OWNERS_ACCOUNT)
-    return found or _account_id(session, user, StartLine(new_name=OWNERS_ACCOUNT, new_type=EQUITY_TYPE))
+    return found or account_id_for(session, user, StartLine(new_name=OWNERS_ACCOUNT, new_type=EQUITY_TYPE))
 
 
-def _account_id(session: Session, user: User, line: StartLine) -> int:
+def account_id_for(session: Session, user: User, line: StartLine) -> int:
+    """The account the person picked, or the new one it makes."""
     if line.account_id is not None:
         return line.account_id
     if line.new_type not in KIND_BY_XERO_TYPE:

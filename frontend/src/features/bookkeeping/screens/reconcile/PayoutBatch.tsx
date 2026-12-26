@@ -1,10 +1,11 @@
 /**
- * Several eBay payouts at once: drop the CSV files, see each payout beside the deposit it belongs to with the entries
- * it will post, and OK them together. Anything uncertain waits here without holding up the rest. Whatnot payout files
- * will come in here too once the server can read them (docs/WORK_PLAN.md).
+ * Several payouts at once: drop the CSV files, see each payout beside the deposit it belongs to with the entries
+ * it will post, and OK them together. Anything uncertain waits here without holding up the rest. For a
+ * Whatnot payout, drop the Ledger together with its weekly reports.
  */
 
 import { Fragment, useState } from "react";
+import { uses } from "../../../../lib/features";
 import { booksApi, type BatchResult, type BatchReview } from "../../api";
 import { money, shortDate } from "../../format";
 import { ErrorNote } from "../../ui";
@@ -69,7 +70,7 @@ export function PayoutBatch({ onBooked, onOpenPayout }: PayoutBatchProps) {
         <PayoutDropZone busy={action.busy} onFiles={review} />
       ) : (
         <>
-          <b>Review your eBay payouts</b>
+          <b>Review your payouts</b>
           <table className="bkTable">
             <thead>
               <tr>
@@ -118,14 +119,19 @@ function PayoutDropZone({ busy, onFiles }: { busy: boolean; onFiles: (files: Fil
         if (!busy) onFiles([...e.dataTransfer.files]);
       }}
     >
-      <b>{busy ? "Reading the payouts…" : "Drop your eBay payout files here, one or several at once"}</b>
+      <b>{busy ? "Reading the payouts…" : "Drop your payout files here, one or several at once"}</b>
       <span className="bkMuted">Each one finds its deposit and fills in its cost of goods. You OK them together.</span>
+      {uses("whatnot") ? (
+        <span className="bkMuted">
+          Whatnot: drop the Ledger and the Weekly Orders Reports of the same weeks together.
+        </span>
+      ) : null}
       <input
         type="file"
         hidden
         multiple
         accept=".csv"
-        aria-label="eBay payout files"
+        aria-label="Payout files"
         disabled={busy}
         onChange={(e) => {
           onFiles([...(e.target.files ?? [])]);

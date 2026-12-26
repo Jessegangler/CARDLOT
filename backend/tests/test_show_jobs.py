@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import pytest
 from conftest import get_user, sign_in
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from cardlot.db import init_db, make_engine
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import ShowJob
 from cardlot.services import show_jobs
-from cardlot.services.show_jobs import FIRST_JOBS, JobInput
+from cardlot.services.show_jobs import FIRST_JOBS, FIRST_NEEDS, JobInput
 
 
 def test_every_shop_starts_with_the_usual_jobs_and_nobody_chosen(tmp_path):
@@ -30,6 +31,27 @@ def test_every_shop_starts_with_the_usual_jobs_and_nobody_chosen(tmp_path):
     with Session(engine) as session:
         assert show_jobs.jobs(session) == []
     engine.dispose()
+
+
+def test_the_mileage_job_is_marked_also_in_a_list_saved_before_jobs_could_be(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path / 'books.db'}")
+    init_db(engine)
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE show_jobs DROP COLUMN needs"))  # as an older CARDLOT left it
+
+    init_db(engine)
+
+    with Session(engine) as session:
+        assert {each.job: each.needs for each in show_jobs.jobs(session) if each.needs} == FIRST_NEEDS
+    engine.dispose()
+
+
+def test_a_job_can_only_be_about_a_part_there_is(session):
+    approver = get_user(session, "test-approver")
+    with pytest.raises(BookkeepingError):
+        show_jobs.save(session, approver, [JobInput("Pack TEST table", "", 0, needs="nothing")])
+    saved = show_jobs.save(session, approver, [JobInput("Pack TEST table", "", 0, needs="grading")])
+    assert [each.needs for each in saved] == ["grading"]
 
 
 def test_only_the_approver_changes_the_list_and_kept_jobs_keep_their_number(session):

@@ -1,15 +1,16 @@
 // Every lost card on the Returns and lost cards tab: mark one lost in the mail, keep its claim up to date, and put it
 // back when it turns up after all. A claim that is still to be filed is also a sticky note on Home (home/ClaimNotes.tsx).
 
+import { boardIds } from "../../../lib/owners";
 import { uses } from "../../../lib/features";
 import { useState, type ReactNode } from "react";
 import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
-import { PARTNERS } from "../../home/todosApi";
 import { dayLabel, todayLocal } from "../../performance/dateRange";
 import { cardLink, useCardSaved } from "../cards/cardLink";
 import { Field, FormCard } from "../lowValue/FormCard";
 import { claimDue, claimStatus } from "./lostCardLogic";
+import { NotReceivedList } from "./NotReceived";
 import { loadLostCards, postCameBack, postLostInMail, saveClaim, type Claim, type LostCard } from "./lostCardsApi";
 
 const CLAIM_HELP =
@@ -60,6 +61,7 @@ export function LostCards({ me, onSaved }: LostCardsTabProps) {
             </a>
           </div>
         ) : null}
+        {uses("ebay") ? <NotReceivedList /> : null}
         <Problem text={lost.error} />
         {lost.data?.map((card) => (
           <LostCardRow key={card.card_id} card={card} onSaved={saved} onClaimSaved={lost.reload} />
@@ -71,7 +73,7 @@ export function LostCards({ me, onSaved }: LostCardsTabProps) {
 }
 
 function LostInMailForm({ me, onSaved, onClose }: LostCardsTabProps & { onClose: () => void }) {
-  const [owner, setOwner] = useState(PARTNERS.some((name) => name === me) ? me : "");
+  const [owner, setOwner] = useState(boardIds().some((name) => name === me) ? me : "");
   const [serial, setSerial] = useState("");
   const [shippedOn, setShippedOn] = useState("");
   const { busy, error, run } = useAction();
@@ -209,7 +211,7 @@ function OwnerSelect({ owner, change }: { owner: string; change: (owner: string)
   return (
     <select className="in" value={owner} onChange={(e) => change(e.target.value)}>
       <option value="">Everyone</option>
-      {PARTNERS.map((name) => (
+      {boardIds().map((name) => (
         <option key={name}>{name}</option>
       ))}
     </select>
