@@ -15,6 +15,7 @@ jobs:
       frontend: ${{ steps.pick.outputs.frontend }}
       backend: ${{ steps.pick.outputs.backend }}
       receiver: ${{ steps.pick.outputs.receiver }}
+      watcher: ${{ steps.pick.outputs.watcher }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,6 +57,21 @@ jobs:
     defaults:
       run:
         working-directory: receiver
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
+  # The same.
+  watcher:
+    needs: changes
+    if: needs.changes.outputs.watcher == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: watcher
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

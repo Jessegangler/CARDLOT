@@ -121,6 +121,7 @@ from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker, UpdateNews, running_version
 from .sign_in_keys import KeyFileProblem, SignInKeys
+from .troubles import CountSlowPages, Troubles
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +209,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
+        if business_id:
+            app.state.troubles.listen()
         if ebay is not None:  # first of all: eBay may have sold cards while CARDLOT was closed (#231)
             threading.Thread(
                 target=ebay_orders.keep_checking, args=(session_factory, ebay, stop, files_dir), daemon=True
@@ -227,6 +230,7 @@ def create_app(
             threading.Thread(target=download_maker.keep_tidy, args=(stop,), daemon=True).start()
         yield
         stop.set()
+        app.state.troubles.stop()
         ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
 
     app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan, dependencies=[Depends(check_permission)])
@@ -239,6 +243,7 @@ def create_app(
     app.state.practice_copy = practice_copy
     app.state.address = address
     app.state.business_id = business_id
+    app.state.troubles = Troubles()
     app.state.mailer = mailer
     app.state.restart = _close_to_be_opened_again if online else None
     app.state.second_step_key = second_step.load_key(files_dir.parent if files_dir else None)
@@ -321,6 +326,7 @@ def create_app(
         for_front_desk.include_router(front_desk.router)
         add_error_answers(for_front_desk)
         app.mount("/front-desk", for_front_desk)
+        app.add_middleware(CountSlowPages, troubles=app.state.troubles)
 
     app.state.update_checker = update_checker or UpdateChecker()
 

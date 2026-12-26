@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -43,6 +43,7 @@ class Business:
     name: str
     state: str
     delete_on: date | None = None  # while its account closes (closing.py): it can be read, but not changed
+    made_at: str = field(default="", compare=False)
 
 
 class Server(Protocol):
@@ -80,11 +81,11 @@ class Businesses:
         """Also the ones still being made."""
         with self._list() as connection:
             rows = connection.execute(
-                "SELECT number, name, state, delete_on FROM businesses ORDER BY number"
+                "SELECT number, name, state, delete_on, made_at FROM businesses ORDER BY number"
             ).fetchall()
         return [
-            Business(number, name, state, date.fromisoformat(delete_on) if delete_on else None)
-            for number, name, state, delete_on in rows
+            Business(number, name, state, date.fromisoformat(delete_on) if delete_on else None, made_at)
+            for number, name, state, delete_on, made_at in rows
         ]
 
     def open_ones(self) -> list[Business]:
