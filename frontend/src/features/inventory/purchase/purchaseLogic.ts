@@ -107,7 +107,7 @@ export interface PurchaseInput {
   partner: PartnerName;
   /** Only used when `payment` is "partner_personal". */
   personalChoice: PersonalPaymentChoice;
-  /** Does this vendor accept our Michigan resale certificate (Form 3372)? Recorded on the vendor contact. */
+  /** Does this vendor accept our resale certificate? Recorded on the vendor contact. */
   vendorAcceptsResaleCertificate: boolean;
 }
 
@@ -223,7 +223,7 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
       creditCents: 0,
     });
     if (input.vendorAcceptsResaleCertificate) {
-      warnings.push("This vendor accepts our resale certificate (Form 3372). Ask for the sales tax back.");
+      warnings.push("This vendor accepts our resale certificate. Ask for the sales tax back.");
     }
   }
 

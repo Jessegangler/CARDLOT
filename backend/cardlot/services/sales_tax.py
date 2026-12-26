@@ -20,7 +20,7 @@ from . import business, business_choices
 
 SALES_TAX_CHOICE = "sales_tax"
 FILING_PERIODS = ("month", "quarter", "year")
-ASK_SOMEONE = "Check with your state or accountant, then answer it in Settings, under Sales tax."
+ASK_SOMEONE = "Check with your state or accountant, then answer it in Settings, under My business."
 HIGHEST_PERCENT = Decimal(25)  # above it, someone typed 725 for 7.25
 MOST_DECIMALS = 4
 PLACE_LENGTH = CardShow.tax_place.type.length

@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { collectsSalesTax } from "../../lib/salesTax";
 import { SlidingRow } from "../../lib/SlidingRow";
 import { booksApi } from "./api";
 import {
@@ -42,7 +43,10 @@ export function TopMenu({
   // Without eBay and Whatnot (#492), Payouts stays only while there are payouts to look at.
   const noPlatform = payoutPlatforms().length === 0;
   const pastPayouts = useLoad(async () => (noPlatform ? booksApi.payouts() : null));
-  const isOffered = (item: MenuItem) => item.tab !== "payouts" || !noPlatform || Boolean(pastPayouts.data?.length);
+  const isOffered = ({ tab }: MenuItem) => {
+    if (tab === "payouts") return !noPlatform || Boolean(pastPayouts.data?.length);
+    return tab !== "sales-tax" || collectsSalesTax();
+  };
 
   useEffect(() => {
     if (openLabel === null) return;

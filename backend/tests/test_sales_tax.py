@@ -1,5 +1,9 @@
 """Sales tax in any state (#431). The businesses, rates and buyers are made up; the figures are worked out by hand."""
 
+import csv
+import io
+import zipfile
+from dataclasses import astuple
 from datetime import date
 
 import pytest
@@ -9,7 +13,17 @@ from sqlalchemy import delete, select
 from cardlot.db import init_db, make_engine, session_scope
 from cardlot.errors import BookkeepingError
 from cardlot.models import BusinessChoice, BusinessProfile, CardShow, JournalEntry, JournalLine
-from cardlot.services import card_shows, ledger, problems, purchases, sales, sales_tax, waiting_sales
+from cardlot.services import (
+    card_shows,
+    ledger,
+    problems,
+    purchases,
+    sales,
+    sales_tax,
+    sales_tax_returns,
+    waiting_sales,
+    year_end,
+)
 from cardlot.services.accounts import PaymentMethod
 
 DAY = date(2026, 12, 10)
@@ -85,6 +99,7 @@ def trade(session, user, received):
         cards_out=[purchases.TradedCard(ours.id, 10000)],
         cards_in=[purchases.NewCard("TEST theirs", 10000 - received)],
         cash_received_cents=received,
+        post_now=True,
     ).entry
 
 
@@ -246,3 +261,47 @@ def test_the_settings_and_the_tax_of_a_day_over_http(client):
     assert (michigan["percent"], texas["percent"], texas["shipping_taxed"]) == (6, 7.25, None)
     accountant = sign_in(client, "test-accountant")
     assert client.put(url, json=[], headers=accountant).status_code == 403
+
+
+def test_a_return_per_state_and_filing_period(session, user):
+    """7.25%, shipping taxed, filed every month. December, in cents:
+
+    TX sale 4000 + 500 shipping, tax 326; the same one refunded in January; a trade with 2000 cash, 1865 and 135 tax.
+    MI sale 4000, tax 240, its 500 shipping not taxed. An OH sale of 4000 with 500 shipping is taxed nowhere.
+    """
+    collect_tax(session, TEXAS, MICHIGAN_TAX)
+    refunded = sell(session, user, "TX")
+    sell(session, user, "MI")
+    sell(session, user, "OH")
+    trade(session, user, received=2000)
+    problems.cancel_sale(session, user, sale_id=refunded.id, entry_date=date(2027, 1, 5), post_now=True)
+
+    def figures(state, period):
+        return astuple(sales_tax_returns.sales_tax_return(session, state, period))[2:]
+
+    assert figures("TX", "2026-12") == (4500 + 1865, 8000, 1000, 326 + 135, 461)
+    assert figures("TX", "2027-01") == (-4500, 0, 0, -326, 135)
+    assert figures("MI", "2026-Q4") == (4000, 8000, 1500, 240, 240)
+
+    sales_tax_returns.pay_sales_tax(
+        session, user, entry_date=date(2027, 1, 20), state="TX", period="2026-12", amount_cents=461
+    )
+    assert figures("TX", "2027-01")[-1] == -326 and figures("MI", "2027-Q1")[-1] == 240
+
+    package = zipfile.ZipFile(io.BytesIO(year_end.year_end_package(session, 2026, None)))
+    rows = list(csv.reader(io.StringIO(package.read("sales-tax.csv").decode())))[1:]
+    assert [row[0] for row in rows] == ["TX"] * 12 + ["MI"] * 4
+    assert rows[11] == ["TX", "2026-12", "63.65", "80.00", "10.00", "4.61", "4.61"]
+
+
+def test_a_business_without_sales_tax_has_no_tax_file(session, user):
+    collect_tax(session)
+    package = zipfile.ZipFile(io.BytesIO(year_end.year_end_package(session, 2026, None)))
+    assert "sales-tax.csv" not in package.namelist()
+    assert "sales tax" not in package.read("READ-ME-FIRST.txt").decode().lower()
+
+
+@pytest.mark.parametrize("wrong", ["2026-Q5", "2026-Q0", "2026-13", "soon", ""])
+def test_a_period_that_does_not_exist(wrong):
+    with pytest.raises(BookkeepingError, match="not a month, quarter or year"):
+        sales_tax_returns.period_bounds(wrong)

@@ -10,13 +10,22 @@ from conftest import get_user
 from sqlalchemy import select
 
 from cardlot.models import AuditLog, Channel, JournalEntry
-from cardlot.services import entry_undo, low_value_cards, periods, pile_sales, problems, purchases, sales, year_end
+from cardlot.services import (
+    entry_undo,
+    low_value_cards,
+    pile_sales,
+    problems,
+    purchases,
+    sales,
+    sales_tax_returns,
+    year_end,
+)
 from cardlot.services.accounts import PaymentMethod
 
 BOUGHT = date(2026, 12, 1)
 SOLD = date(2026, 12, 10)
 JANUARY = date(2027, 1, 2)
-SOLD_TABLE, REFUNDS, TAX = "cost-of-goods-by-card.csv", "refunds-and-returns.csv", "sales-tax-by-quarter.csv"
+SOLD_TABLE, REFUNDS, TAX = "cost-of-goods-by-card.csv", "refunds-and-returns.csv", "sales-tax.csv"
 
 
 @pytest.fixture
@@ -64,7 +73,7 @@ def test_a_january_return_is_reported_in_january(session, approver):
     refund(session, approver, sale, date(2026, 12, 20), 1000)  # part of the price, still in December
     december = package(session, 2026)
     assert december[SOLD_TABLE][1][5:8] == ["sold", "40.00", "10.00"]
-    assert december[TAX][4][1] == "30.00"
+    assert december[TAX][4][2] == "30.00"
 
     refund(session, approver, sale, JANUARY, 3000, shipping_refund_cents=500)
     problems.return_received(
@@ -84,7 +93,7 @@ def test_a_january_return_is_reported_in_january(session, approver):
         ("2027-01-02", "2026-12-10", "TEST card", ["30.00", "", ""]),
         ("2027-01-03", "2026-12-10", "TEST card", ["", "", "15.00"]),
     ]
-    assert january[SOLD_TABLE][1:] == [] and january[TAX][1][1:4] == ["-30.00", "0.00", "-5.00"]
+    assert january[SOLD_TABLE][1:] == [] and january[TAX][1][2:5] == ["-30.00", "0.00", "-5.00"]
 
 
 @pytest.mark.parametrize("how", ["cancelled", "undone", "one of two", "lost"])
@@ -148,14 +157,14 @@ def test_a_trade_undone_in_january_leaves_december_alone(session, approver):
         cash_method=PaymentMethod.SHOW_CASH,
         post_now=True,
     ).entry
-    december = periods.sales_tax_quarter(session, "2026-Q4")
+    december = sales_tax_returns.sales_tax_return(session, "MI", "2026-Q4")
 
     entry_undo.reverse_entry(session, approver, entry, JANUARY)
 
-    after = periods.sales_tax_quarter(session, "2026-Q4")
-    assert after.michigan_taxable_cents == december.michigan_taxable_cents == 9434
-    january = periods.sales_tax_quarter(session, "2027-Q1")
-    assert (january.michigan_taxable_cents, january.tax_collected_cents) == (-9434, -566)
+    after = sales_tax_returns.sales_tax_return(session, "MI", "2026-Q4")
+    assert after.taxable_cents == december.taxable_cents == 9434
+    january = sales_tax_returns.sales_tax_return(session, "MI", "2027-Q1")
+    assert (january.taxable_cents, january.tax_collected_cents) == (-9434, -566)
 
 
 def test_low_value_cards_that_come_back_in_january(session, approver):
@@ -179,7 +188,7 @@ def test_low_value_cards_that_come_back_in_january(session, approver):
     assert package(session, 2026) == december
     january = package(session, 2027)[REFUNDS]
     assert january[1][6:] == ["10 x TEST commons, kept by count", "8.00", "", "0.40"]
-    assert periods.sales_tax_quarter(session, "2026-Q4").michigan_taxable_cents == 2000
+    assert sales_tax_returns.sales_tax_return(session, "MI", "2026-Q4").taxable_cents == 2000
 
 
 def sell_two_pile_lines(session, approver):
@@ -212,6 +221,6 @@ def test_refunding_one_of_two_alike_pile_lines_leaves_the_other_for_later(sessio
         problems.refund_sale(
             session, approver, sale_id=sale.id, entry_date=day, refunds=[], pile_refunds=back, post_now=True
         )
-    assert periods.sales_tax_quarter(session, "2026-Q4").michigan_taxable_cents == 600
-    assert periods.sales_tax_quarter(session, "2027-Q1").michigan_taxable_cents == -600
+    assert sales_tax_returns.sales_tax_return(session, "MI", "2026-Q4").taxable_cents == 600
+    assert sales_tax_returns.sales_tax_return(session, "MI", "2027-Q1").taxable_cents == -600
     assert [row[7:] for row in package(session, 2027)[REFUNDS][1:]] == [["6.00", "", "0.50"]]

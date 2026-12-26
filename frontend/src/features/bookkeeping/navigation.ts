@@ -86,7 +86,7 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; 
   },
   "sales-tax": {
     title: "Sales tax",
-    subtitle: "Michigan sales tax by quarter, and the payment to the state.",
+    subtitle: "What to file for each state, and the payment to the state.",
     flow: "B8 B",
   },
   imports: {

@@ -113,7 +113,7 @@ APPROVER_ONLY = """
     DELETE /bookkeeping/bank-connections/{connection_id}
     POST /bookkeeping/periods/{month}/lock
     POST /bookkeeping/periods/{month}/unlock
-    POST /bookkeeping/tax-quarters/{quarter}/payment
+    POST /bookkeeping/sales-tax/{state}/{period}/payment
     POST /bookkeeping/year-end/{year}/profit-split
     GET /backups
     PUT /backups/second-folder
