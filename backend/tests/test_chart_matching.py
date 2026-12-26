@@ -10,7 +10,7 @@ from sqlalchemy import select
 from cardlot.errors import BookkeepingError
 from cardlot.models import Account
 from cardlot.services import accounts as acct
-from cardlot.services import chart_admin, chart_matching, expenses
+from cardlot.services import chart_admin, chart_matching, expenses, owner_accounts
 from cardlot.services.chart import NOT_OURS, recommended_chart
 
 ask = big_scenario.ask  # the same fixture, on the chart below
@@ -18,8 +18,10 @@ USES = "/api/bookkeeping/accounts/uses"
 
 
 def give_it_other_codes(session):
-    """1290 becomes A1290, and an account of the same kind that means something else gets 1290."""
-    for account in session.scalars(select(Account).where(Account.code.is_not(None))).all():
+    """1290 becomes A1290, and an account of the same kind that means something else gets 1290. Not the owners' own
+    accounts: CARDLOT made those itself and knows their codes."""
+    owners = owner_accounts.codes(session)
+    for account in session.scalars(select(Account).where(Account.code.is_not(None), Account.code.not_in(owners))).all():
         ours, account.code = account.code, f"A{account.code}"
         session.flush()
         decoy = Account(code=ours, name=f"TEST not {account.name}", kind=account.kind, xero_type=account.xero_type)

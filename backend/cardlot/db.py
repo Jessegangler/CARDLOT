@@ -38,6 +38,8 @@ from .models import (
     JournalEntry,
     JournalLine,
     Notification,
+    Owner,
+    OwnerShare,
     SaboFinding,
     Sale,
     SalePileItem,
@@ -70,6 +72,9 @@ def make_engine(url: str) -> Engine:
 # Our own books, from before the name could be typed: they keep printing what they printed. The one place in the
 # code that may hold these names.
 OUR_NAMES = {"legal_name": "JLJCARDLOT LLC", "display_name": "CARDLOT LLC", "state": "MI"}
+# The owners the code was written for (#429), each a third, with the capital and draws account they have always had.
+OUR_OWNERS = {"Jesse": ("3100", "3200"), "Lucas": ("3110", "3210"), "Jaren": ("3120", "3220")}
+OUR_TYPE = {"legal_structure": "llc", "tax_treatment": "partnership"}
 
 
 def init_db(engine: Engine) -> None:
@@ -81,6 +86,7 @@ def init_db(engine: Engine) -> None:
     had_books = inspect(engine).has_table(JournalEntry.__tablename__)
     had_goal_targets = inspect(engine).has_table(GoalTarget.__tablename__)
     had_business = inspect(engine).has_table(BusinessProfile.__tablename__)
+    had_owners = inspect(engine).has_table(Owner.__tablename__)
     had_show_jobs = inspect(engine).has_table(ShowJob.__tablename__)
     Base.metadata.create_all(engine)
     if engine.dialect.name == "postgresql":
@@ -100,6 +106,8 @@ def init_db(engine: Engine) -> None:
         _fill_our_state(engine)
     if had_books and "journal_lines.tax_state" in added:
         _fill_our_sales_tax(engine)
+    if had_books and not had_owners:
+        _fill_our_owners(engine)
     if not had_show_jobs:
         _fill_show_jobs(engine)
     elif "show_jobs.needs" in added:
@@ -263,6 +271,28 @@ def _fill_our_sales_tax(engine: Engine) -> None:
         tax_account = select(Account.id).where(Account.code == "2230")
         session.execute(update(JournalLine).where(JournalLine.account_id.in_(tax_account)).values(tax_state=state))
         session.commit()
+
+
+def _fill_our_owners(engine: Engine) -> None:
+    """Books from before the owners were a list are ours: the same three, the same accounts, a third each."""
+    with Session(engine) as session:
+        add_our_owners(session)
+        session.commit()
+
+
+def add_our_owners(session: Session) -> None:
+    from .services import business, owners  # imported here: the services import this module
+
+    for name, (capital_code, draws_code) in OUR_OWNERS.items():
+        owner = Owner(key=name.lower(), name=name, capital_code=capital_code, draws_code=draws_code)
+        session.add(owner)
+        session.flush()  # one by one: the odd cent of a split follows their order
+        share = owners.WHOLE // len(OUR_OWNERS)
+        session.add(OwnerShare(owner_id=owner.id, from_day=owners.SINCE_THE_START, share=share))
+    profile = business.profile(session)
+    for field, answer in OUR_TYPE.items():
+        setattr(profile, field, answer)
+    session.add(profile)
 
 
 def _fill_show_jobs(engine: Engine) -> None:

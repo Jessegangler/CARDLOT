@@ -202,6 +202,7 @@ _ROUTES: dict[Permission, str] = {
         G /bookkeeping/expense-kinds
         G /business/sales-tax
         G /business/sales-tax/on/{day}
+        G /business/owners
         G /notifications
         P /notifications/read
     """,
@@ -546,6 +547,10 @@ _ROUTES: dict[Permission, str] = {
         U /business/price-groups
         U /business/sales-tax
         G /business/features
+        G /business/owners/shares
+        U /business/owners/shares
+        D /business/owners/shares
+        U /business/owners/{owner_id}
         U /business/features/{key}
         U /show-jobs
         U /sabo/ebay/listing-settings
