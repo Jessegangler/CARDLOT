@@ -1,7 +1,7 @@
 // Where the business collects sales tax (#431): backend/cardlot/services/sales_tax.py.
 
 import { getJson, putJson } from "../../lib/apiClient";
-import { setCollectsSalesTax } from "../../lib/salesTax";
+import { setCollectsSalesTax, type TaxRule } from "../../lib/salesTax";
 
 export type FilingPeriod = "month" | "quarter" | "year";
 
@@ -30,6 +30,15 @@ export interface SalesTaxSettings {
 }
 
 const SALES_TAX = "/api/business/sales-tax";
+
+/** One for each state, and one for each place with a rate of its own. A state that isn't there has no sales tax. */
+export interface TaxOnDay {
+  home_state: string;
+  rules: (TaxRule & { place: string })[];
+}
+
+/** What to charge on one day, "2026-12-25". */
+export const loadSalesTaxOn = (day: string) => getJson<TaxOnDay>(`${SALES_TAX}/on/${day}`);
 
 export const loadSalesTax = () => getJson<SalesTaxSettings>(SALES_TAX);
 

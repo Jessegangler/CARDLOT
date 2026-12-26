@@ -1,7 +1,6 @@
 /**
  * Show mode requests (backend/cardlot/routes/card_shows.py). Every change answers with the whole show. Ids are made on
  * the device, so a request that is sent twice counts once.
- * Every sale has Michigan's 6% inside its price: we only sell at shows in Michigan.
  */
 
 import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
@@ -24,7 +23,7 @@ export interface SaleLineIn {
 export interface SaleIn {
   client_id: string;
   payment_method: ShowPayment;
-  /** What the buyer hands over. The server takes the tax out and splits the rest over the cards. */
+  /** The price as typed. The server takes the tax out or puts it on top, and splits the rest over the cards. */
   total_cents: number;
   cards: SaleLineIn[];
   buyer: string;

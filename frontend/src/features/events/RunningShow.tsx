@@ -91,10 +91,11 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
           <SellPanel
             draft={drafts.sale}
             setDraft={(part) => entries.change("sale", part)}
+            tax={show.tax}
             onTheirWay={waiting.flatMap((entry) => (entry.kind === "sale" ? entry.draft : []))}
             hideCosts={entries.hideCosts}
             setHideCosts={entries.setHideCosts}
-            onSell={() => (checkSale(drafts.sale).problem ? undefined : entries.finish("sale"))}
+            onSell={() => (checkSale(drafts.sale, show.tax).problem ? undefined : entries.finish("sale"))}
           />
         ) : null}
 
@@ -138,7 +139,15 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
         ) : null}
       </div>
       <div className="show-mode-side">
-        <UnbookedEntries entries={entries} elsewhere={elsewhere} busy={busy} offline={offline} run={run} open={open} />
+        <UnbookedEntries
+          tax={show.tax}
+          entries={entries}
+          elsewhere={elsewhere}
+          busy={busy}
+          offline={offline}
+          run={run}
+          open={open}
+        />
         <RunningList v={v} show={show} update={update} hideCosts={entries.hideCosts} />
       </div>
       {trading ? (
@@ -147,6 +156,7 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
           v={v}
           atShow={{
             name: show.name,
+            tax: show.tax,
             hideCosts: entries.hideCosts,
             close: () => setTrading(false),
             save: (vendor, trade) => {

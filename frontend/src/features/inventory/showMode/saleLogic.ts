@@ -1,14 +1,16 @@
 /**
- * One buyer's sale at a show (#233): the cards, and one price for all of them with the sales tax inside. The price is
+ * One buyer's sale at a show (#233): the cards, and one price for all of them. The sales tax is inside it or comes
+ * on top, as the state of the show has it. The price is
  * split over the cards by what each is roughly worth, as services/show_prices.py does when it books the sale. Pure
  * functions in whole cents.
  */
 
+import { showTax, type TaxRule } from "../../../lib/salesTax";
 import type { CardRow } from "../cards/cardsApi";
 import { costOf } from "../lowValue/lowValueLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { SaleIn } from "./showModeApi";
-import { newClientId, taxInsideCents, type ShowPayment, type ShowSale } from "./showModeLogic";
+import { newClientId, type ShowPayment, type ShowSale } from "./showModeLogic";
 
 /** How many low-value cards there are, and what they cost together. */
 export interface Pile {
@@ -99,11 +101,12 @@ export function lineName(line: { count: number; description: string }): string {
 }
 
 /** A sale in the books, ready to correct. It gets an id of its own. */
-export function draftOf(sale: ShowSale, cards: SaleCard[]): Draft {
+export function draftOf(sale: ShowSale, cards: SaleCard[], tax: TaxRule): Draft {
+  const isOnTop = tax.shows_include_tax === false;
   return {
     ...emptyDraft(),
     cards,
-    total: typedPrice(sale.total_cents),
+    total: typedPrice(sale.total_cents - (isOnTop ? sale.tax_cents : 0)),
     payment: sale.payment_method,
     buyer: sale.buyer,
   };
@@ -127,7 +130,7 @@ export function splitByWeight(total: number, weights: number[]): number[] {
 
 export interface CheckedPrices {
   totalCents: number;
-  /** What each card goes for: in a sale, tax included. */
+  /** What each card goes for, as typed: in a sale, with the tax still inside if it is. */
   shares: number[];
   /** What is in the way of saving, or empty. */
   problem: string;
@@ -158,18 +161,25 @@ export function checkPrices(total: string, cards: { price: string; weight: numbe
   return { totalCents, shares: own.map((one) => one ?? rest[next++]), problem: "" };
 }
 
-/** Works out what the buyer pays for each card. */
-export function checkSale(draft: Draft): CheckedPrices {
+export interface CheckedSale extends CheckedPrices {
+  /** What they hand over: `totalCents`, and the tax if it comes on top. */
+  buyerPaysCents: number;
+}
+
+/** Works out what the buyer pays for each card, and in all. */
+export function checkSale(draft: Draft, tax: TaxRule): CheckedSale {
   const cards = draft.cards.map((card) => ({ price: card.paid, weight: card.weight }));
-  return checkPrices(draft.total, cards, "Type what the buyer pays.");
+  const prices = checkPrices(draft.total, cards, "Type what the buyer pays.");
+  const { paysCents, problem } = showTax(tax, prices.totalCents);
+  return { ...prices, problem: prices.problem || problem, buyerPaysCents: paysCents };
 }
 
 /** Sold for less than it cost, once the tax is out? */
-export function isBelowCost(card: SaleCard, shareCents: number): boolean {
-  return shareCents - taxInsideCents(shareCents) < card.cost_cents;
+export function isBelowCost(card: SaleCard, shareCents: number, tax: TaxRule): boolean {
+  return showTax(tax, shareCents).priceCents < card.cost_cents;
 }
 
-export function toSend(draft: Draft): SaleIn {
+export function toSend(draft: Draft, tax: TaxRule): SaleIn {
   const cards = draft.cards.map((card) => ({
     card_id: card.id,
     count: card.count,
@@ -179,7 +189,7 @@ export function toSend(draft: Draft): SaleIn {
   return {
     client_id: draft.id,
     payment_method: draft.payment,
-    total_cents: checkSale(draft).totalCents,
+    total_cents: checkSale(draft, tax).totalCents,
     cards,
     buyer: draft.buyer.trim(),
   };
