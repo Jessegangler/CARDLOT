@@ -205,6 +205,36 @@ Count on an hour for the new server, and a few minutes for each business. The we
 - [The watcher](../watcher/README.md) runs at another company. It sends a message when CARDLOT is down or something is
   wrong, and has the public status page.
 
+## Our own access
+
+For whoever keeps the server running. **Do these before a real business is on it.**
+
+- **A key and a code to sign in to the server.** Set it up while you are signed in, and keep that window open until a
+  second one gets in:
+  1. `apt-get install -y libpam-google-authenticator`, then `google-authenticator` as the user you sign in with. Scan
+     the code with an authenticator app, and keep the emergency codes.
+  2. In `/etc/pam.d/sshd`, put `auth required pam_google_authenticator.so` in place of the line `@include common-auth`.
+  3. Put this in `/etc/ssh/sshd_config.d/00-cardlot.conf`, and do `sshd -t && systemctl restart ssh`:
+
+     ```
+     PasswordAuthentication no
+     KbdInteractiveAuthentication yes
+     AuthenticationMethods publickey,keyboard-interactive
+     ```
+
+- **The same second step everywhere else that opens CARDLOT:** the server's host, the web address, GitHub, Cloudflare,
+  eBay, Plaid, the storage for the copy and the mailbox that all of these send a new password to.
+- **Every key in one password manager** that two people can open, and nowhere else but on the server: the settings in
+  `/etc/cardlot`, and `second-step.key`. Never in a chat, an email or the repo. When someone stops helping, change what
+  they knew, and do `cardlot-desk may-help-no-more <email>`.
+- **Encrypted disks:** pick a host that says so, or turn it on when you make the server. The copy at the other company
+  is always locked before it goes.
+- **Only made-up data** in tests, in the practice copy and on a server to try things on. Never a copy of a real business.
+- **Packages from outside** are checked for known holes every Monday (`.github/workflows/packages.yml`). What it finds
+  becomes an issue.
+- **A security problem** can be reported by anyone, at the bottom of every page. What to do after a break-in, and whom to
+  tell by when, is in the folder for the lawyer.
+
 ## What is where
 
 | What                                                                                                 | Where                                                                                                                                             |

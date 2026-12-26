@@ -35,6 +35,7 @@ PAPERS = {
     "refunds": True,
     "helpers": True,
     "not-advice": False,
+    "security": False,
 }
 DRAFT = "DRAFT, not reviewed by a lawyer"
 WHAT_CHANGED = "What changed:"
