@@ -10,10 +10,11 @@
    - Never store account, card or ID numbers in code or fixtures.
    ========================================================================== */
 
+import { currentAccount, setAccount } from "../lib/account";
 import { onRefused } from "../lib/apiClient";
 import { can, setPermissions } from "../lib/whoIsIn";
 import { ROLE_NAMES } from "../features/settings/usersApi";
-import { passwordLinkToken } from "./passwordLink";
+import { invitationToken, passwordLinkToken } from "./passwordLink";
 import { appInitialState } from "./initialState.js";
 import { addressOf, hasOpenPage, insteadOf, opening, pageAt, turnedOffPage } from "./pageAddress";
 import { PARTNER_COLORS } from "../lib/partnerColors";
@@ -72,7 +73,7 @@ export class AppLogic {
 
   /** Signs the user straight in if the server allows it (see session.ts), or else shows the sign-in screen. */
   async resumeSession() {
-    if (passwordLinkToken()) {
+    if (passwordLinkToken() || invitationToken()) {
       this.setState({ screen: "login" }); // the link from the email opens its own page there, signed in or not
       return;
     }
@@ -83,6 +84,10 @@ export class AppLogic {
     }
     if (!user) {
       this.setState({ screen: "login" });
+      return;
+    }
+    if (this.isSomeoneElse(user)) {
+      window.location.reload();
       return;
     }
     this.takeAccess(user);
@@ -107,9 +112,16 @@ export class AppLogic {
     );
   }
 
+  /** This page was opened by another person, or for another business, and may still hold what was theirs (#443). Then it
+   * has to load again. The one before is remembered after Log out for this. */
+  isSomeoneElse(user) {
+    return currentAccount() !== "" && currentAccount() !== (user.account ?? "");
+  }
+
   /** What this person may do, before the first page opens and after a change. */
   takeAccess(user) {
     setPermissions(user.permissions);
+    setAccount(user.account);
     this.setState({ meId: user.id, role: user.role, roleName: user.business_role || ROLE_NAMES[user.role] || "" });
   }
 
@@ -123,7 +135,7 @@ export class AppLogic {
       if (meId !== this.state.meId) return;
       // Someone else signed in from another tab: what is saved here would go under their name, so open as them.
       // Or a new role needs the second step first.
-      if (meId && (user.id !== meId || user.second_step_missing)) window.location.reload();
+      if (meId && (user.id !== meId || this.isSomeoneElse(user) || user.second_step_missing)) window.location.reload();
       else this.takeAccess(user);
     } catch {
       // Offline or signed out: the next answer, or the sign-in screen, puts it right.
@@ -161,6 +173,10 @@ export class AppLogic {
       const user = await signIn(s.loginName || "", s.loginPassword || "", s.loginCode || "");
       if (typeof user === "string") {
         this.setState({ loginStep: user });
+        return;
+      }
+      if (this.isSomeoneElse(user)) {
+        window.location.reload();
         return;
       }
       this.takeAccess(user);
