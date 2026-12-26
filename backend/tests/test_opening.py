@@ -7,6 +7,7 @@ import pytest
 from conftest import sign_in
 
 from cardlot.db import session_scope
+from cardlot.imports.any_sheet.statuses import read_status
 from cardlot.models import Card, CardStatus, JournalEntry, SealedOpening
 from cardlot.services import low_value_cards
 
@@ -116,3 +117,17 @@ def test_the_purchase_of_an_opened_box_cannot_be_taken_back(client, headers, box
     url = f"/api/bookkeeping/entries/{entry_id}/reverse"
     refused = client.post(url, json={"reversal_date": DAY}, headers=headers)
     assert refused.status_code == 400 and "can't be taken out again" in refused.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["Not opened", "never opened", "Not opened yet", "not yet opened", "un-opened", "Unopened", "hasn't been opened",
+     "to be opened", "not ripped", "unripped"],
+)  # fmt: skip
+def test_a_box_that_was_not_opened_is_in_stock(words):
+    assert read_status(words) == CardStatus.HOLD
+
+
+@pytest.mark.parametrize("words", ["Opened", "ripped", "opened on stream"])
+def test_a_box_that_was_opened_is_not_in_stock(words):
+    assert read_status(words) == CardStatus.OPENED

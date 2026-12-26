@@ -6,7 +6,7 @@ import pytest
 from conftest import get_user
 
 from cardlot.models import ShowResult
-from cardlot.services import entry_undo, low_value_cards, periods, problems, purchases, sales, whatnot
+from cardlot.services import entry_undo, low_value_cards, opening, periods, problems, purchases, sales, whatnot
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.stock_on_date import stock_on
 from cardlot.services.whatnot import CardResult, PickedCard
@@ -108,3 +108,70 @@ def test_nothing_that_happens_in_january_changes_december(session, approver):
     show = whatnot.create_show(session, approver, "TEST stream", JANUARY, [PickedCard(streamed.id, 1000)])
     whatnot.record_results(session, approver, show, [CardResult(streamed.id, ShowResult.SOLD, 1500)])
     assert matches(session, "2026-12")
+
+
+@pytest.mark.parametrize("opened", [1, 2, 3])
+def test_opened_boxes_were_not_in_stock_before_they_were_bought(session, approver, opened):
+    """The purchase names only the box, at its full cost, also once that cost is on the cards that came out."""
+    before_it = date(2026, 11, 30)
+    box = purchases.record_purchase(
+        session,
+        approver,
+        entry_date=BOUGHT,
+        reference="TEST boxes",
+        cards=[purchases.NewCard("TEST hobby box", 10001, group_count=3, details={"kind": "sealed_box"})],
+        cards_total_cents=10001,
+        payment=BANK,
+        post_now=True,
+    ).cards[0]
+    came = []
+    for _ in range(opened):
+        cost_cents = box.cost_cents // box.group_count
+        pulls = [purchases.NewCard("TEST pull", cost_cents - 1000), purchases.NewCard("TEST pull", 1000)]
+        came += opening.open_one(session, approver, box.id, pulls, SOLD_IN_DECEMBER).cards
+
+    def all_right():
+        session.flush()
+        assert stock_on(session, before_it).cards == []
+        assert stock_on(session, SOLD_IN_DECEMBER).cost_cents == stock_on(session, MONTH_END).cost_cents == 10001
+        assert all(matches(session, month) for month in ("2026-11", "2026-12", "2027-01"))
+
+    all_right()
+    # What happens to the cards later doesn't matter either: one is sold and comes back, the other goes to a grader.
+    item = sell(session, approver, came[0], JANUARY).items[0]
+    all_right()
+    refund = problems.ItemRefund(item.id, item.price_cents)
+    problems.refund_sale(session, approver, sale_id=item.sale_id, entry_date=JANUARY, refunds=[refund], post_now=True)
+    problems.return_received(
+        session, approver, sale_item_id=item.id, condition_ok=True, entry_date=JANUARY, post_now=True
+    )
+    purchases.send_to_grader(
+        session,
+        approver,
+        entry_date=JANUARY,
+        reference="TEST grading",
+        card_ids=[came[1].id],
+        fee_per_card_cents=2000,
+        shipping_and_insurance_cents=0,
+        payment=BANK,
+        post_now=True,
+    )
+    all_right()
+
+
+def test_a_box_that_came_out_of_a_case_was_not_in_stock_before_the_case(session, approver):
+    case = purchases.record_purchase(
+        session,
+        approver,
+        entry_date=BOUGHT,
+        reference="TEST case",
+        cards=[purchases.NewCard("TEST case", 9000, details={"kind": "sealed_box"})],
+        cards_total_cents=9000,
+        payment=BANK,
+        post_now=True,
+    ).cards[0]
+    boxes = [purchases.NewCard("TEST box", 9000, group_count=2, details={"kind": "sealed_box"})]
+    box = opening.open_one(session, approver, case.id, boxes, SOLD_IN_DECEMBER).cards[0]
+    opening.open_one(session, approver, box.id, [purchases.NewCard("TEST pull", 4500)], SOLD_IN_DECEMBER)
+    assert stock_on(session, date(2026, 11, 30)).cards == []
+    assert stock_on(session, MONTH_END).cost_cents == 9000 and matches(session, "2026-11")
