@@ -1,8 +1,9 @@
 // The round account button at the top right and its menu (#177): who is signed in, their picture, the theme and the
 // Settings pages. It took over the gear's menu. Log out shows only while sign-in is on.
 
-import { useRef, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import type { ViewProps } from "./types";
+import { WhatsNew } from "../features/whatsNew/WhatsNew";
 import { Avatar } from "../lib/Avatar";
 import { can } from "../lib/whoIsIn";
 import { useClickAway } from "../lib/useClickAway";
@@ -15,6 +16,7 @@ export function AccountMenu({ v }: ViewProps) {
   const open = !!v.settingsMenuOpen;
   const menu = useClickAway(open, v.closeSettingsMenu);
   const picker = useRef<HTMLInputElement>(null);
+  const [readingNews, setReadingNews] = useState(false);
   const name = String(v.accountName ?? "");
   const go = (tab: string) => () => v.openSettings(tab);
 
@@ -80,6 +82,16 @@ export function AccountMenu({ v }: ViewProps) {
               Backups
             </button>
           ) : null}
+          <button
+            role="menuitem"
+            className="sp"
+            onClick={() => {
+              v.closeSettingsMenu();
+              setReadingNews(true);
+            }}
+          >
+            What's new
+          </button>
           <div className="acctLine" />
           {v.switchBusiness ? (
             <button role="menuitem" className="sp" onClick={v.switchBusiness}>
@@ -95,6 +107,7 @@ export function AccountMenu({ v }: ViewProps) {
           )}
         </div>
       ) : null}
+      {readingNews ? <WhatsNew onClose={() => setReadingNews(false)} /> : null}
     </div>
   );
 }

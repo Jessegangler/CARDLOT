@@ -5,6 +5,7 @@
  */
 
 import { Fragment, useState } from "react";
+import { uses } from "../../../../lib/features";
 import { booksApi, type BatchResult, type BatchReview } from "../../api";
 import { money, shortDate } from "../../format";
 import { ErrorNote } from "../../ui";
@@ -120,9 +121,11 @@ function PayoutDropZone({ busy, onFiles }: { busy: boolean; onFiles: (files: Fil
     >
       <b>{busy ? "Reading the payouts…" : "Drop your payout files here, one or several at once"}</b>
       <span className="bkMuted">Each one finds its deposit and fills in its cost of goods. You OK them together.</span>
-      <span className="bkMuted">
-        Whatnot: drop the Ledger and the Weekly Orders Reports of the same weeks together.
-      </span>
+      {uses("whatnot") ? (
+        <span className="bkMuted">
+          Whatnot: drop the Ledger and the Weekly Orders Reports of the same weeks together.
+        </span>
+      ) : null}
       <input
         type="file"
         hidden

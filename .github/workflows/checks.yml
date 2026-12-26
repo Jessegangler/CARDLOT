@@ -78,6 +78,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e ".[dev]"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq restic # tests/test_offsite.py
       - run: ruff format --check .
       - run: ruff check .
       - run: pytest -q
