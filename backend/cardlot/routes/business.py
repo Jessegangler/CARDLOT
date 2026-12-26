@@ -38,6 +38,11 @@ class BankChoice(BaseModel):
     name: str
 
 
+class SportChoices(BaseModel):
+    hidden: list[str] = []
+    added: list[str] = []
+
+
 class PaymentAccountOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -54,7 +59,10 @@ class BusinessOut(BusinessIn):
     first_month_fixed_because: str = ""  # why it can't change any more; "" while it can
     bank_choices: list[BankChoice] = []
     bank_fixed_because: str = ""
+    price_group_tops: list[int] = []  # where each price group ends, in cents (#494)
     features_off: list[str] = []  # what the business doesn't use, so the screens leave it out (#492)
+    sports: SportChoices = SportChoices()  # what the sport pick lists offer (#494)
+
     payment_accounts: list[PaymentAccountOut] = []  # to pay with or be paid into, beside bank, cash, PayPal and Venmo
 
 
@@ -83,7 +91,10 @@ def _out(session: DbSession, user: User, row: BusinessProfile) -> BusinessOut:
     out.bank_account_id = business.bank_account_id(session)
     out.bank_choices = [BankChoice.model_validate(row) for row in business.bank_choices(session)]
     out.bank_fixed_because = business.bank_fixed_because(session)
+    out.price_group_tops = business_choices.price_group_tops(session)
     out.features_off = features.turned_off(session)
+    out.sports = SportChoices(**business_choices.sport_choices(session))
+
     if any(may(user, needed) for needed in NAMES_PAYMENT_ACCOUNTS):
         out.payment_accounts = [PaymentAccountOut.model_validate(each) for each in acct.payment_accounts(session)]
     return out
@@ -131,6 +142,20 @@ def save_home_links(body: list[HomeLink], session: DbSession, user: CurrentUser)
     links = business_choices.save_home_links(session, user, [link.model_dump() for link in body])
     session.commit()
     return [HomeLink(**link) for link in links]
+
+
+@router.put("/sports")
+def save_sports(body: SportChoices, session: DbSession, user: CurrentUser) -> SportChoices:
+    choices = business_choices.save_sport_choices(session, user, body.hidden, body.added)
+    session.commit()
+    return SportChoices(**choices)
+
+
+@router.put("/price-groups")
+def save_price_groups(body: list[int], session: DbSession, user: CurrentUser) -> list[int]:
+    tops = business_choices.save_price_group_tops(session, user, body)
+    session.commit()
+    return tops
 
 
 @router.get("/features")

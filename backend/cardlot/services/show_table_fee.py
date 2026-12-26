@@ -72,7 +72,7 @@ def _fees(session: Session, wanted: ColumnElement[bool]) -> list[TableFee]:
         .join(Account, Account.id == JournalLine.account_id)
         .where(
             wanted,
-            Account.code == FEE_ACCOUNT,
+            Account.books_as == FEE_ACCOUNT,
             JournalEntry.status.in_(BOOKED_STATUSES),
             JournalEntry.reversed_by_entry_id.is_(None),
             JournalEntry.reverses_entry_id.is_(None),

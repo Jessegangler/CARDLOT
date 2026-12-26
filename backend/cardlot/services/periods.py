@@ -31,7 +31,7 @@ from ..models import (
 from ..money import dollars, split_even
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, feeds, ledger, reports, stock_on_date
+from . import business, features, feeds, ledger, reports, stock_on_date
 from .booking import book
 from .ledger import LineInput
 from .sale_changes import sale_changes
@@ -89,8 +89,6 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
     inventory_cards = stock_on_date.stock_on(session, last).cost_cents
     bank_id = acct.account_id(session, acct.BUSINESS_BANK)
     bank_difference = _bank_difference_cents(session, bank_id, last, books.get(bank_id, 0))
-    ebay_held = books.get(acct.account_id(session, acct.EBAY_HOLDS), 0)
-    whatnot_held = books.get(acct.account_id(session, acct.WHATNOT_HOLDS), 0)
     owed = -books.get(acct.account_id(session, acct.DUE_TO_MEMBER), 0)
     return [
         CloseCheck(
@@ -118,16 +116,26 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
             inventory_books == inventory_cards,
             f"books {dollars(inventory_books)}, cards {dollars(inventory_cards)}",
         ),
-        CloseCheck(
-            "holds",
-            "6045 / 6046 holds reviewed",
-            True,
-            f"eBay {dollars(ebay_held)}, Whatnot {dollars(whatnot_held)} still held",
-            blocking=False,
-        ),
+        *_holds_check(session, books),
         CloseCheck("due_to_member", "2220 Due to Member paid", owed == 0, f"{dollars(owed)} owed", blocking=False),
         *([_profit_split_check(session, year)] if last == business.year_bounds(session, year)[1] else []),
     ]
+
+
+def _holds_check(session: Session, books: dict[int, int]) -> list[CloseCheck]:
+    """A reminder of what eBay and Whatnot still hold back. One the business doesn't use (#492) is named only while
+    money is held there."""
+    off = features.turned_off(session)
+    codes, held = [], []
+    for feature, name, code in (("ebay", "eBay", acct.EBAY_HOLDS), ("whatnot", "Whatnot", acct.WHATNOT_HOLDS)):
+        cents = books.get(acct.account_id(session, code), 0)
+        if feature not in off or cents:
+            codes.append(code)
+            held.append(f"{name} {dollars(cents)}")
+    if not held:
+        return []
+    label = f"{' / '.join(codes)} holds reviewed"
+    return [CloseCheck("holds", label, True, f"{', '.join(held)} still held", blocking=False)]
 
 
 def _profit_split_check(session: Session, year: int) -> CloseCheck:

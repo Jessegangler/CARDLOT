@@ -30,6 +30,19 @@ export interface Account {
   used_by_posting_rules: boolean;
 }
 
+/** One thing CARDLOT books, and the account of this chart it goes to (#432). */
+export interface AccountUse {
+  /** Our own code for it, whatever the account's is. */
+  code: string;
+  name: string;
+  kind: AccountKind;
+  /** Null: nothing yet, so whatever books there is refused. */
+  account_id: number | null;
+  suggested_account_id: number | null;
+  /** CARDLOT has booked there already, so it stays. */
+  is_fixed: boolean;
+}
+
 /** What the Add account, Add bank account and edit forms send. */
 export interface AccountInput {
   name: string;
@@ -265,6 +278,8 @@ export interface PayoutLine {
   card: Card | null;
   cards_sold: number;
   serials: string[];
+  /** The low-value cards it sold by count, in words. */
+  pile: string | null;
   match_method: string | null;
   net_after_fees_cents: number | null;
   profit_cents: number | null;
@@ -582,6 +597,56 @@ export interface FetchedPayouts {
   problems: string[];
 }
 
+interface StatementLines {
+  count: number;
+  money_in_cents: number;
+  money_out_cents: number;
+  /** The first ones. */
+  lines: { row: number; line_date: string; description: string; amount_cents: number }[];
+}
+
+/** How CARDLOT reads a statement: backend/cardlot/routes/statements.py. */
+export interface StatementPreview {
+  /** PayPal, Venmo or the business bank's own file: it goes to `upload`, and nothing else here counts. */
+  has_own_importer: boolean;
+  /** What a column can be, and the words for it. */
+  choices: Record<string, string>;
+  columns: { index: number; heading: string; column: string | null; samples: string[] }[];
+  /** What no column was found for, in words. */
+  missing: string[];
+  asks_day_first: boolean;
+  asks_plus_is_out: boolean;
+  day_first: boolean | null;
+  plus_is_out: boolean | null;
+  /** Nothing is left to ask. */
+  is_clear: boolean;
+  new: StatementLines | null;
+  /** The same day and amount is in already, in other words. */
+  maybe_in: StatementLines | null;
+  already_in: number;
+  left_out: { row: number; reason: string; text: string }[];
+  left_out_count: number;
+  warnings: string[];
+  seen: string;
+}
+
+/** What a person said about a statement. Left out: CARDLOT works it out, or asks. */
+export interface StatementAnswers {
+  columns: Record<number, string | null>;
+  dayFirst?: boolean;
+  plusIsOut?: boolean;
+}
+
+function statementForm(file: File, accountId: number, answers: StatementAnswers): FormData {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("account_id", String(accountId));
+  form.append("columns", JSON.stringify(answers.columns));
+  if (answers.dayFirst !== undefined) form.append("day_first", String(answers.dayFirst));
+  if (answers.plusIsOut !== undefined) form.append("plus_is_out", String(answers.plusIsOut));
+  return form;
+}
+
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
   dashboard: () => getJson<DashboardFigures>(`${BOOKS}/dashboard`),
@@ -594,6 +659,10 @@ export const booksApi = {
   accounts: () => getJson<Account[]>(`${BOOKS}/accounts`),
   accountOptions: () => getJson<AccountOptions>(`${BOOKS}/accounts/options`),
   postingRuleCheck: () => getJson<{ missing: string[] }>(`${BOOKS}/accounts/posting-rule-check`),
+  accountUses: () => getJson<AccountUse[]>(`${BOOKS}/accounts/uses`),
+  /** Our code -> the account it is, or null to have a new one made. */
+  matchAccounts: (accounts: Record<string, number | null>) =>
+    putJson<AccountUse[]>(`${BOOKS}/accounts/uses`, { accounts }),
   addRecommendedAccounts: (postingRuleAccountsOnly: boolean) =>
     postJson<{ added: string[] }>(`${BOOKS}/accounts/recommended`, {
       posting_rule_accounts_only: postingRuleAccountsOnly,
@@ -663,6 +732,22 @@ export const booksApi = {
     return postForm<UploadResult[]>(`${BOOKS}/uploads`, form);
   },
 
+  /** How a statement of any bank, credit card or app is read (#432). Saves nothing. */
+  previewStatement: (file: File, accountId: number, answers: StatementAnswers) =>
+    postForm<StatementPreview>(`${BOOKS}/statements/preview`, statementForm(file, accountId, answers)),
+  /** `seen` is of the preview, so what is saved is what was looked at. */
+  importStatement: (
+    file: File,
+    accountId: number,
+    answers: StatementAnswers,
+    agreed: { seen: string; bringInDoubts: boolean },
+  ) => {
+    const form = statementForm(file, accountId, answers);
+    form.append("seen", agreed.seen);
+    form.append("bring_in_doubts", String(agreed.bringInDoubts));
+    return postForm<{ added: number; already_in: number }>(`${BOOKS}/statements`, form);
+  },
+
   startingBalances: () => getJson<StartingBalances>(`${BOOKS}/starting-balances`),
   /** Saves nothing: what is in the file, and where each account would go. */
   previewStartingBalances: (file: File) => {
@@ -691,6 +776,9 @@ export const booksApi = {
   /** A lot: every card it had, and how many of one that is a group. */
   matchPayoutLot: (payoutId: number, lineId: number, cards: { card_id: number; count: number }[]) =>
     postJson<Payout>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/match`, { cards }),
+  /** Low-value cards sold by count. Without `pileId`: the ones in no named pile. */
+  matchPayoutPile: (payoutId: number, lineId: number, pileId: number | null, count: number) =>
+    postJson<Payout>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/match`, { pile: { pile_id: pileId, count } }),
   payoutsFromEbay: () => postJson<FetchedPayouts>(`${BOOKS}/payouts/from-ebay`, {}),
   approvePayout: (id: number) => postJson<Payout>(`${BOOKS}/payouts/${id}/approve`, {}),
 

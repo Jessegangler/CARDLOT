@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { getJson } from "../../../lib/apiClient";
+import { uses } from "../../../lib/features";
 import { serverTime } from "../../../lib/serverTime";
+import { uses } from "../../../lib/features";
+import { loadLowValueCards } from "../../inventory/lowValue/lowValueApi";
 import { loadEbayHealth } from "../../sabo/ebayHealthApi";
 import { booksApi, type Card as CardRow, type FetchedPayouts, type PayoutLine } from "../api";
 import { money, shortDate } from "../format";
@@ -17,6 +20,8 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
   const openId = focusedId(focus) ?? (list.find((payout) => payout.status === "draft") ?? list[0])?.id;
 
   const health = useLoad(loadEbayHealth);
+  // With eBay turned off (#492) it is still asked while connected, because its sales keep coming in.
+  const usesEbay = uses("ebay") || Boolean(health.data?.connected);
   const fetching = useAction();
   const [fetched, setFetched] = useState<FetchedPayouts | null>(null);
   const fromEbay = () =>
@@ -29,21 +34,25 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
   return (
     <div className="bkGrid bkPayouts">
       <Card title="All payouts" flow="B2">
-        <div className="bkRow" style={{ margin: "6px 0" }}>
-          <button className="btn2" disabled={fetching.busy} onClick={fromEbay}>
-            {fetching.busy ? "Asking eBay…" : "Get payouts from eBay"}
-          </button>
-          <span>Or drop the payout file: on eBay, Seller Hub › Payments › Reports.</span>
-        </div>
-        {health.data?.payouts_checked_at ? (
-          <div className="bkMuted">
-            CARDLOT looks by itself about once an hour. eBay last answered{" "}
-            {serverTime(health.data.payouts_checked_at).toLocaleString("en-US", {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-            .
-          </div>
+        {usesEbay ? (
+          <>
+            <div className="bkRow" style={{ margin: "6px 0" }}>
+              <button className="btn2" disabled={fetching.busy} onClick={fromEbay}>
+                {fetching.busy ? "Asking eBay…" : "Get payouts from eBay"}
+              </button>
+              <span>Or drop the payout file: on eBay, Seller Hub › Payments › Reports.</span>
+            </div>
+            {health.data?.payouts_checked_at ? (
+              <div className="bkMuted">
+                CARDLOT looks by itself about once an hour. eBay last answered{" "}
+                {serverTime(health.data.payouts_checked_at).toLocaleString("en-US", {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+                .
+              </div>
+            ) : null}
+          </>
         ) : null}
         <ErrorNote text={fetching.error} />
         {fetched ? (
@@ -62,7 +71,7 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
           loading={payouts.loading}
           error={payouts.error}
           empty={payouts.data?.length === 0}
-          emptyText="No payouts yet. Drop an eBay payout CSV on the dashboard."
+          emptyText={usesEbay ? "No payouts yet. Drop an eBay payout CSV on the dashboard." : "No payouts yet."}
         >
           <div className="wide-table">
             <table className="bkTable bkStack">
@@ -155,6 +164,7 @@ function PayoutCard({
                             </div>
                           </>
                         ) : null}
+                        {line.pile}
                         {line.review_reason ? (
                           <LineFix payoutId={p.id} line={line} canFix={p.status === "draft"} onFixed={changed} />
                         ) : null}
@@ -274,9 +284,53 @@ function LineFix({
             </button>
           </div>
           <span className="bkMuted">Sold as a lot? Type every serial. Several out of a group: CL-000412 x3.</span>
+          {uses("low_value") ? (
+            <PilePick
+              busy={action.busy}
+              onPick={(pileId, count) =>
+                void action.run(() => booksApi.matchPayoutPile(payoutId, line.id, pileId, count), onFixed)
+              }
+            />
+          ) : null}
           <ErrorNote text={action.error} />
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Low-value cards nobody logged one by one: which pile, and how many were sold in all. */
+function PilePick({ busy, onPick }: { busy: boolean; onPick: (pileId: number | null, count: number) => void }) {
+  const lowValue = useLoad(() => loadLowValueCards());
+  const [pileId, setPileId] = useState("");
+  const [count, setCount] = useState("");
+  const cards = Number(count);
+  return (
+    <div className="bkRow">
+      <select className="in" aria-label="Low-value pile" value={pileId} onChange={(e) => setPileId(e.target.value)}>
+        <option value="">Low-value cards</option>
+        {(lowValue.data?.piles ?? []).map((pile) => (
+          <option key={pile.id} value={pile.id}>
+            {pile.name}
+          </option>
+        ))}
+      </select>
+      <input
+        className="in"
+        inputMode="numeric"
+        placeholder="How many"
+        aria-label="How many low-value cards"
+        value={count}
+        onChange={(e) => setCount(e.target.value)}
+        style={{ width: "90px" }}
+      />
+      <button
+        className="btn2"
+        disabled={busy || !Number.isInteger(cards) || cards < 1}
+        onClick={() => onPick(pileId ? Number(pileId) : null, cards)}
+      >
+        Count them out
+      </button>
     </div>
   );
 }

@@ -33,7 +33,7 @@ from ..models import (
 )
 from . import accounts as acct
 from . import business
-from .problems import OWN_SALE_CHANNELS, pile_cost
+from .problems import OWN_SALE_CHANNELS, pile_cost, pile_price
 
 NAMES_A_SALE = re.compile(r"^(?:Refund |Cancel |.*, )sale (\d+)$")
 # Where the price of a refunded card comes out of: our sales, or for someone else's card its owner and our fee.
@@ -208,6 +208,10 @@ def _pile_changes(
     refunded = _pile_money_back(sale, entry, price_left)
     cards, cost = _pile_cards_back(session, sale, entry, cards_left, refunded)
     for item in sale.pile_items:
+        if sale.channel not in OWN_SALE_CHANNELS and cards[item]:  # the money itself went back in a payout
+            back_before = item.returned - cards_left[item] - cards[item]
+            refunded[item] = pile_price(item, back_before, back_before + cards[item])
+            price_left[item] -= refunded[item]
         if refunded[item] or cards[item]:
             yield SaleChange(entry.entry_date, entry.reference, sale, item, refunded[item], 0, cards[item], cost[item])
 
@@ -218,7 +222,7 @@ def _pile_money_back(
     """What this entry gave back on each pile item, taken off ``price_left``."""
     refunded = dict.fromkeys(sale.pile_items, 0)
     for line in entry.lines:
-        if line.card_id is not None or line.account.code not in PRICE_ACCOUNTS:
+        if line.card_id is not None or line.account.books_as not in PRICE_ACCOUNTS:
             continue
         cents = line.debit_cents
         alike = [item for item in sale.pile_items if f"{item.count:,} x {item.description}" == line.description]
@@ -267,4 +271,4 @@ def _pile_cards_back(
 
 
 def _debits(lines: Sequence[JournalLine], codes: set[str]) -> int:
-    return sum(line.debit_cents for line in lines if line.account.code in codes)
+    return sum(line.debit_cents for line in lines if line.account.books_as in codes)

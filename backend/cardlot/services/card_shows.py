@@ -476,15 +476,15 @@ def traded_cards(row: CardShowBuy) -> list[Card]:
 
 def trade_credits(row: CardShowBuy) -> list[tuple[Card, int]]:
     """Our cards in a trade, and what each counted for: its price in the books plus its share of the tax."""
-    ours = [line for line in row.entry.lines if line.card is not None and line.account.code == SALE_OF_GOODS]
+    ours = [line for line in row.entry.lines if line.card is not None and line.account.books_as == SALE_OF_GOODS]
     prices = [line.credit_cents for line in ours]
-    tax = sum(line.credit_cents for line in row.entry.lines if line.account.code == SALES_TAX)
+    tax = sum(line.credit_cents for line in row.entry.lines if line.account.books_as == SALES_TAX)
     shares = split_proportional(tax, prices) if tax else [0] * len(ours)
     return [(line.card, price + share) for line, price, share in zip(ours, prices, shares, strict=True)]
 
 
 def _inventory_lines(row: CardShowBuy) -> list[JournalLine]:
-    return [line for line in row.entry.lines if line.card is not None and line.account.code == CARD_INVENTORY]
+    return [line for line in row.entry.lines if line.card is not None and line.account.books_as == CARD_INVENTORY]
 
 
 def standing_buys(show: CardShow) -> list[CardShowBuy]:
@@ -567,10 +567,10 @@ def count_again(session: Session, user: User | None, show: CardShow, *, booked: 
     if entry is not None and entry.reversed_by_entry_id is not None:
         entry = None
     # Read from 9000: in an entry that also has sales, the cash lines are theirs too.
-    lines = [line for line in entry.lines if line.account.code == CLEARING] if entry else []
+    lines = [line for line in entry.lines if line.account.books_as == CLEARING] if entry else []
     if difference == sum(line.credit_cents - line.debit_cents for line in lines):
         return
-    if entry is not None and any(line.account.code == SALE_OF_GOODS for line in entry.lines):
+    if entry is not None and any(line.account.books_as == SALE_OF_GOODS for line in entry.lines):
         # Sales logged by an older CARDLOT share this entry (record_show_sales), so taking it back would lose them.
         raise BookkeepingError(
             "Some of this show's sales were booked together with its cash count. Open the show again, change this one, "

@@ -10,7 +10,7 @@ The figures come from the services the app already uses, so Sabo and the other p
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -41,7 +41,7 @@ from ..models import (
     utcnow,
 )
 from ..permissions import Permission, require
-from . import consignments, ebay_health, grading
+from . import consignments, ebay_health, features, grading
 from .inventory_summary import IN_STOCK_STATUSES, attention
 from .lots import lot_figures
 from .price_check import check_prices
@@ -76,6 +76,12 @@ class Watch:
     # Can't be switched off, and says more than a count: ``tell`` gives its line (#231, step 5).
     always_on: bool = False
     tell: Callable[[Session], str] | None = None
+    # ``about`` and ``source`` without the names of what the business turned off (#492), for a watch that names any.
+    reword: Callable[[Collection[str]], tuple[str, str]] | None = None
+
+    def words(self, off: Collection[str]) -> tuple[str, str]:
+        """What it looks for and where its figures come from, as shown to this business."""
+        return self.reword(off) if self.reword else (self.about, self.source)
 
 
 def _plural(count: int, one: str, many: str) -> str:
@@ -184,6 +190,26 @@ def _listed_too_low(session: Session, today: date, percent: int | None) -> list[
 def _listed_too_high(session: Session, today: date, percent: int | None) -> list[Card]:
     worth_each = _listed_and_worth(session, today)
     return [card for card, worth in worth_each if is_too_high(card.listed_price_cents, worth, percent)]
+
+
+def _used(off: Collection[str], places: tuple[tuple[str, str], ...]) -> str:
+    """The words for those places the business still uses, as "a, b and c"; "" when it uses none."""
+    words = [word for feature, word in places if feature not in off]
+    return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
+
+
+def _hold_worth_selling_words(off: Collection[str]) -> tuple[str, str]:
+    ebay = "ebay" not in off
+    about = f"Cards on Hold we've sold the same card for, {'away from eBay, ' if ebay else ''}for more than we paid"
+    where = _used(off, (("whatnot", "on Whatnot"), ("direct", "by DM"), ("in_person", "in person")))
+    source = f"Our own sales {where + ' ' if where else ''}in the last 180 days"
+    return about, source + (". eBay's prices are never used" if ebay else "")
+
+
+def _unshipped_words(off: Collection[str]) -> tuple[str, str]:
+    channels = _used(off, (("ebay", "eBay"), ("whatnot", "Whatnot"), ("direct", "DM")))
+    sales = f"{channels} sales" if channels else "Sales"
+    return "Sold cards that still have to ship", f"{sales}, until someone clicks Shipped"
 
 
 def _lots_paid_back(session: Session, today: date, percent: int | None) -> int:
@@ -373,6 +399,7 @@ WATCHES: list[Watch] = [
         number_words="% over cost",
         number_range=(0, 1000),
         cards=_hold_worth_selling,
+        reword=_hold_worth_selling_words,
     ),
     Watch(
         "listed_too_low",
@@ -559,6 +586,7 @@ WATCHES: list[Watch] = [
         number=2,
         number_words="days",
         bell=True,
+        reword=_unshipped_words,
     ),
     Watch(
         EBAY_STOPPED,
@@ -700,7 +728,7 @@ def run_checks(session: Session, today: date, now: datetime | None = None) -> li
         if row is None or not state.bell or row.rang_at is not None or state.watch.rings_itself:
             continue
         if row.hidden_until is None or row.hidden_until <= today:
-            session.add(_notice(state, count))
+            session.add(_notice(session, state, count))
             row.rang_at = now
     _ring_sat_too_long(session, today, watch_states(session))
     ebay_health.keep_notice(session, now)
@@ -739,7 +767,7 @@ def _ring_sat_too_long(session: Session, today: date, states: list[WatchState]) 
         session.add(SatTooLongRung(kind="weekly", purchase_date=today, lot=""))
         count = _cheap_cards_sat_too_long(session, today, cheap.number)
         if count:
-            session.add(_notice(cheap, count))
+            session.add(_notice(session, cheap, count))
 
 
 def bought_together(session: Session) -> dict[tuple[date | None, str], int]:
@@ -776,12 +804,13 @@ def _purchases_notice(session: Session, purchases: list) -> Notification:
     )
 
 
-def _notice(state: WatchState, count: int) -> Notification:
+def _notice(session: Session, state: WatchState, count: int) -> Notification:
     """One notice under the bell, of the watch's job's kind, so each person can switch Sabo's news off by job."""
     watch = state.watch
+    _, source = watch.words(features.turned_off(session))
     return Notification(
         title=f"Sabo: {watch.say(count, state.number)}",
-        body=f"Sabo found this on its check ({watch.source}). Change what Sabo watches on Sabo's page.",
+        body=f"Sabo found this on its check ({source}). Change what Sabo watches on Sabo's page.",
         screen=notice_screen(link_of(watch)),
         kind=f"sabo_{watch.job}",
     )

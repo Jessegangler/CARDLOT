@@ -204,7 +204,8 @@ def sales_by_channel(
 
 def _watchlist(session: Session, month_net: dict[int, int], year_net: dict[int, int]) -> list[WatchedAccount]:
     by_code = {
-        account.code: account for account in session.scalars(select(Account).where(Account.code.in_(WATCHLIST_CODES)))
+        account.books_as: account
+        for account in session.scalars(select(Account).where(Account.books_as.in_(WATCHLIST_CODES)))
     }
     watched = []
     for code in WATCHLIST_CODES:
@@ -215,7 +216,7 @@ def _watchlist(session: Session, month_net: dict[int, int], year_net: dict[int, 
         watched.append(
             WatchedAccount(
                 account.id,
-                account.code,
+                account.code or "",
                 account.name,
                 sign * month_net.get(account.id, 0),
                 sign * year_net.get(account.id, 0),

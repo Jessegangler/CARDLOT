@@ -130,13 +130,15 @@ def business_bank_name(session: Session) -> str:
 
 
 def find_account_id(session: Session, code_or_name: str) -> int | None:
-    """The id of the account with this Xero code, or this name for the uncoded bank accounts. None when the chart
-    does not have it, for screens that work before the books are set up. ``BUSINESS_BANK`` means the account picked
-    in Settings, when one is."""
+    """The id of the account used for this Xero code (``Account.books_as``), or with this name for the uncoded bank
+    accounts. None when the chart does not have it, for screens that work before the books are set up.
+    ``BUSINESS_BANK`` means the account picked in Settings, when one is."""
     if code_or_name == BUSINESS_BANK and (chosen := chosen_bank(session)):
         return chosen.id
     return session.scalars(
-        select(Account.id).where((Account.code == code_or_name) | (Account.name == code_or_name))
+        select(Account.id).where(
+            (Account.books_as == code_or_name) | ((Account.used_for == "") & (Account.name == code_or_name))
+        )
     ).first()
 
 

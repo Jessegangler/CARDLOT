@@ -34,14 +34,16 @@ from ..models import (
     PayoutStatus,
     Sale,
     SaleItem,
+    SalePileItem,
     User,
 )
 from ..money import split_even, split_proportional
 from ..permissions import Permission, may, require
 from . import accounts as acct
-from . import consigned_sales, ebay_group_orders, ebay_matching, ledger
+from . import consigned_sales, ebay_group_orders, ebay_matching, ledger, low_value_cards
 from .cards import SELLABLE_STATUSES, take_one_sold
 from .ledger import LineInput
+from .named_piles import check_pile
 from .show_prices import card_weight
 
 # B7 D: the deposit lands one day after eBay's payout date; entries are dated then (B10 A, cash basis).
@@ -64,6 +66,10 @@ CHECK_UNMATCHED = "{count} order line(s) have no card yet."
 REVIEW_SEVERAL = (
     "This order sold {count} cards at once, but only {here} of {serial} {is_are} here. Pick the group they came from, "
     "or correct its count first."
+)
+REVIEW_PILE_SHORT = (
+    "This order sold {count:,} low-value cards, but {pile} has {left:,} left. "
+    "Pick another pile, or count this one first."
 )
 REVIEW_SEVERAL_LOTS = "This order sold {count} of a listing with several cards. Pick every card that was sold."
 REVIEW_PURCHASE = "eBay purchase paid from eBay funds: record it as a purchase (B1). Held in 9000."
@@ -132,11 +138,7 @@ def match_line_to_cards(
     session: Session, user: User | None, payout: Payout, line_id: int, picked: Sequence[PickedCard]
 ) -> Payout:
     """The same for a lot: every card that this line sold."""
-    require(user, "match payout lines", Permission.KEEP_BOOKS)
-    _require_draft(payout)
-    line = next((line for line in payout.lines if line.id == line_id), None)
-    if line is None or line.kind != ORDER or line.card_id is not None:
-        raise BookkeepingError(f"Line {line_id} is not an unmatched order line of this payout.")
+    line = _line_to_match(user, payout, line_id)
     if not picked or any(each.count < 1 for each in picked):
         raise BookkeepingError("Pick at least one card.")
     if len({each.card_id for each in picked}) != len(picked):
@@ -152,6 +154,33 @@ def match_line_to_cards(
         raise BookkeepingError(line.review_reason)
     ebay_group_orders.cancelled(session, line.order_number)  # they may wait in the group it was taken for before
     return rebuild_entries(session, user, payout)
+
+
+def match_line_to_pile(
+    session: Session, user: User | None, payout: Payout, line_id: int, picked: ebay_matching.FromPile
+) -> Payout:
+    """The same for low-value cards sold by count: which pile, and how many cards in all."""
+    line = _line_to_match(user, payout, line_id)
+    if picked.count < 1:
+        raise BookkeepingError("Say how many low-value cards were sold.")
+    _attach_pile(session, payout, line, picked, MatchMethod.MANUAL)
+    if line.pile_item_id is None:
+        raise BookkeepingError(line.review_reason)
+    return rebuild_entries(session, user, payout)
+
+
+def _line_to_match(user: User | None, payout: Payout, line_id: int) -> PayoutLine:
+    require(user, "match payout lines", Permission.KEEP_BOOKS)
+    _require_draft(payout)
+    line = next((line for line in payout.lines if line.id == line_id), None)
+    if line is None or line.kind != ORDER or _is_placed(line):
+        raise BookkeepingError(f"Line {line_id} is not an unmatched order line of this payout.")
+    return line
+
+
+def _is_placed(line: PayoutLine) -> bool:
+    """CARDLOT knows what this order line sold."""
+    return line.card_id is not None or line.pile_item_id is not None
 
 
 def approve_payout(session: Session, user: User | None, payout: Payout) -> Payout:
@@ -210,6 +239,7 @@ def rebuild_entries(session: Session, user: User | None, payout: Payout) -> Payo
         _signed(acct.account_id(session, acct.BUSINESS_BANK), -payout.net_cents, f"Deposit {payout.payout_ref}")
     )
     payout.entry_id = _draft(session, user, payout, PAYOUT_REFERENCE, EntrySource.PAYOUT, entry_lines).id
+    _take_from_piles(session, user, payout)
     cogs_lines = _cogs_lines(session, payout)
     payout.cogs_entry_id = (
         _draft(session, user, payout, COGS_REFERENCE, EntrySource.COGS, cogs_lines).id if cogs_lines else None
@@ -315,6 +345,7 @@ def accept_cancelled_order(session: Session, order_number: str) -> None:
             PayoutLine.kind == ORDER,
             PayoutLine.order_number == order_number,
             PayoutLine.card_id.is_(None),
+            PayoutLine.pile_item_id.is_(None),
         )
     )
     for line in session.scalars(waiting):
@@ -340,7 +371,10 @@ def _auto_match(session: Session, payout: Payout, line: PayoutLine) -> None:
     if line.kind != ORDER or line.review_reason:
         return
     match = ebay_matching.find(session, line.custom_label, line.item_id)
-    if len(match.cards) == 1:
+    if match.pile is not None:
+        in_all = ebay_matching.FromPile(match.pile.pile_id, match.pile.count * (line.quantity or 1))
+        _attach_pile(session, payout, line, in_all, match.method)
+    elif len(match.cards) == 1:
         _attach_card(session, payout, line, match.cards[0], match.method)
     elif match.cards and (line.quantity or 1) > 1:
         line.review_reason = REVIEW_SEVERAL_LOTS.format(count=line.quantity)
@@ -370,6 +404,72 @@ def _attach_cards(
                 count=count, here=card.group_count, serial=card.serial, is_are="is" if card.group_count == 1 else "are"
             )
             return
+    sale = _sale_of(session, payout, line)
+    items = []
+    prices = split_proportional(line.item_cents, [card_weight(card) * count for card, count in sold])
+    for (card, count), card_price in zip(sold, prices, strict=True):
+        for price in split_even(card_price, count):
+            cost = take_one_sold(card, Channel.EBAY)
+            item = SaleItem(sale_id=sale.id, card=card, price_cents=price, cost_cents=cost)
+            consigned_sales.share_price(item)
+            items.append(item)
+        ebay_group_orders.taken_out(session, card, line.order_number)
+    session.add_all(items)
+    session.flush()
+    line.card_id, line.sale_item_id, line.match_method, line.review_reason = items[0].card_id, items[0].id, method, ""
+    session.add_all(PayoutLineItem(payout_line_id=line.id, sale_item_id=item.id) for item in items[1:])
+
+
+def _attach_pile(
+    session: Session, payout: Payout, line: PayoutLine, sold: ebay_matching.FromPile, method: MatchMethod
+) -> None:
+    """Low-value cards sold by count. They leave the pile with the payout's entry (``_take_from_piles``)."""
+    pile = check_pile(session, sold.pile_id)
+    name = pile.name if pile else low_value_cards.POOL_DESCRIPTION
+    left = low_value_cards.pool(session, pile_id=sold.pile_id)
+    if payout.entry_id is None:  # another line of this file may have cards of the pile that didn't leave it yet
+        for other in _pile_items(session, payout):
+            if other.pile_id == sold.pile_id:
+                left = low_value_cards.Pool(left.cards - other.count, left.cost_cents - other.cost_cents)
+    if sold.count > left.cards:
+        line.review_reason = REVIEW_PILE_SHORT.format(count=sold.count, pile=name, left=left.cards)
+        return
+    item = SalePileItem(
+        description=name,
+        count=sold.count,
+        price_cents=line.item_cents,
+        cost_cents=left.cost_of(sold.count),
+        pile_id=sold.pile_id,
+    )
+    consigned_sales.share_pile_price(item, pile.consignment if pile else None)
+    sale = _sale_of(session, payout, line)
+    sale.pile_items.append(item)
+    session.flush()
+    line.pile_item_id, line.match_method, line.review_reason = item.id, method, ""
+
+
+def _pile_items(session: Session, payout: Payout) -> list[SalePileItem]:
+    return [session.get(SalePileItem, line.pile_item_id) for line in payout.lines if line.pile_item_id is not None]
+
+
+def _take_from_piles(session: Session, user: User | None, payout: Payout) -> None:
+    """The low-value cards leave their pile with the payout's entry. A draft that is made again brings them back first:
+    the database deletes the move with its entry."""
+    entry = session.get(JournalEntry, payout.entry_id)
+    for item in _pile_items(session, payout):
+        low_value_cards.sold_by_count(
+            session,
+            user,
+            entry=entry,
+            cards=item.count,
+            cost_cents=item.cost_cents,
+            note=entry.reference,
+            pile_id=item.pile_id,
+        )
+
+
+def _sale_of(session: Session, payout: Payout, line: PayoutLine) -> Sale:
+    """The sale of the line's order, which can have several lines."""
     sale = session.scalars(
         select(Sale).where(Sale.channel == Channel.EBAY, Sale.order_number == line.order_number)
     ).first()
@@ -385,19 +485,7 @@ def _attach_cards(
         )
         session.add(sale)
         session.flush()
-    items = []
-    prices = split_proportional(line.item_cents, [card_weight(card) * count for card, count in sold])
-    for (card, count), card_price in zip(sold, prices, strict=True):
-        for price in split_even(card_price, count):
-            cost = take_one_sold(card, Channel.EBAY)
-            item = SaleItem(sale_id=sale.id, card=card, price_cents=price, cost_cents=cost)
-            consigned_sales.share_price(item)
-            items.append(item)
-        ebay_group_orders.taken_out(session, card, line.order_number)
-    session.add_all(items)
-    session.flush()
-    line.card_id, line.sale_item_id, line.match_method, line.review_reason = items[0].card_id, items[0].id, method, ""
-    session.add_all(PayoutLineItem(payout_line_id=line.id, sale_item_id=item.id) for item in items[1:])
+    return sale
 
 
 def sold_items(session: Session, line: PayoutLine) -> list[SaleItem]:
@@ -448,6 +536,9 @@ def _price_parts(session: Session, line: PayoutLine) -> list[tuple[str, int, int
             for code, cents in consigned_sales.price_split(session, item):
                 totals[code, item.card_id] += cents
         return [(code, cents, card_id) for (code, card_id), cents in totals.items()]
+    if line.pile_item_id is not None:
+        item = session.get(SalePileItem, line.pile_item_id)
+        return [(code, cents, None) for code, cents in consigned_sales.price_split(session, item)]
     if line.kind == REFUND and consigned_sales.is_in_order(session, line.order_number):
         line.review_reason = REVIEW_CONSIGNED_REFUND
         return [(acct.CLEARING, line.item_cents, line.card_id)]
@@ -476,6 +567,13 @@ def _cogs_lines(session: Session, payout: Payout) -> list[LineInput]:
                     LineInput(cogs_id, debit_cents=cost, description=card.description, card_id=card.id),
                     LineInput(inventory_id, credit_cents=cost, description=card.description, card_id=card.id),
                 ]
+    for item in _pile_items(session, payout):
+        if item.cost_cents:
+            description = f"{item.count:,} x {item.description}"
+            lines += [
+                LineInput(cogs_id, debit_cents=item.cost_cents, description=description),
+                LineInput(inventory_id, credit_cents=item.cost_cents, description=description),
+            ]
     return lines
 
 
@@ -487,13 +585,15 @@ def _store_net_after_fees(session: Session, payout: Payout) -> None:
             labels_by_order[line.order_number] += line.net_cents
     order_lines: dict[str, list[PayoutLine]] = defaultdict(list)
     for line in payout.lines:
-        if line.sale_item_id is not None:
+        if _is_placed(line):
             order_lines[line.order_number].append(line)
     for order_number, lines in order_lines.items():
         label_shares = split_proportional(labels_by_order.get(order_number, 0), [line.item_cents for line in lines])
         for line, label_share in zip(lines, label_shares, strict=True):
             fees = sum(json.loads(line.fees_json).values())
             items = sold_items(session, line)
+            if line.pile_item_id is not None:
+                items = [session.get(SalePileItem, line.pile_item_id)]
             net = line.item_cents + line.shipping_cents + fees + label_share
             for item, share in zip(items, split_proportional(net, [item.price_cents for item in items]), strict=True):
                 item.net_after_fees_cents = share
@@ -506,7 +606,7 @@ def _failed_checks(session: Session, payout: Payout) -> list[str]:
     unmatched = [
         line
         for line in payout.lines
-        if line.kind == ORDER and line.card_id is None and not _is_cancelled_double_sale(session, line)
+        if line.kind == ORDER and not _is_placed(line) and not _is_cancelled_double_sale(session, line)
     ]
     if unmatched:
         failures.append(CHECK_UNMATCHED.format(count=len(unmatched)))

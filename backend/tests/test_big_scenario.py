@@ -90,6 +90,27 @@ def test_two_weeks_at_cardlot(client, ask):
     sales = ask("GET", "/api/performance/sales", date_from=BOUGHT, date_to="2026-12-31")
     assert sum(sale["profit_cents"] for sale in sales) == 5000 + 5500 + 4000 + 1800 + 2000
 
+    # A business that turns every part off (#492) keeps every figure.
+    before = figures(client, ask)
+    for part in ask("GET", "/api/business/features"):
+        ask("PUT", f"/api/business/features/{part['key']}", {"on": False})
+    assert figures(client, ask) == before
+
+
+def figures(client, ask):
+    """What the books, the tax, the year's end and the profit say."""
+    dates = {"date_from": BOUGHT, "date_to": "2026-12-31"}
+    return [
+        balances(client),
+        ask("GET", "/api/bookkeeping/dashboard"),
+        ask("GET", "/api/bookkeeping/sales", **dates),
+        ask("GET", "/api/bookkeeping/year-end/2026/summary"),
+        ask("GET", "/api/bookkeeping/tax-quarters/2026-Q4"),
+        ask("GET", "/api/performance/lots"),
+        ask("GET", "/api/performance/sales", **dates),
+        [c for c in ask("GET", "/api/bookkeeping/periods/2026-12/close-checks") if c["blocking"]],
+    ]
+
 
 def buy_a_lot_and_log_its_cards(ask):
     """Jesse puts in $1,000. A lot of three good cards and 201 small ones comes in, one small one turns out to be

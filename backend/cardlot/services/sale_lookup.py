@@ -81,7 +81,7 @@ def waiting_item_ids(session: Session) -> set[int]:
         SaleItem.refunded_cents == SaleItem.price_cents,
     )
     on_ebay = open_items.where(
-        Sale.channel == Channel.EBAY, Sale.order_number.in_(_orders_ebay_refunded_in_full(session))
+        Sale.channel == Channel.EBAY, Sale.order_number.in_(orders_ebay_refunded_in_full(session))
     )
     return set(session.scalars(own)) | set(session.scalars(on_ebay))
 
@@ -96,7 +96,7 @@ def references(session: Session, sales: list[Sale]) -> dict[int, str]:
     return {sale_id: reference for sale_id, reference in rows}
 
 
-def _orders_ebay_refunded_in_full(session: Session) -> list[str]:
+def orders_ebay_refunded_in_full(session: Session) -> list[str]:
     """eBay's refund lines name the order, not the card, so only an order refunded in full says which cards: all."""
     refunded: dict[str, int] = defaultdict(int)
     lines = session.execute(
@@ -106,13 +106,17 @@ def _orders_ebay_refunded_in_full(session: Session) -> list[str]:
     )
     for order_number, item_cents in lines:
         refunded[order_number] -= item_cents
-    prices = session.execute(
-        select(Sale.order_number, func.sum(SaleItem.price_cents))
-        .join(SaleItem)
-        .where(Sale.channel == Channel.EBAY, Sale.order_number.in_(refunded))
-        .group_by(Sale.order_number)
-    )
-    return [order_number for order_number, price in prices if 0 < price <= refunded[order_number]]
+    prices: dict[str, int] = defaultdict(int)
+    for item in (SaleItem, SalePileItem):
+        sold = (
+            select(Sale.order_number, func.sum(item.price_cents))
+            .join(item, item.sale_id == Sale.id)
+            .where(Sale.channel == Channel.EBAY, Sale.order_number.in_(refunded))
+            .group_by(Sale.order_number)
+        )
+        for order_number, cents in session.execute(sold):
+            prices[order_number] += cents
+    return [order_number for order_number, price in prices.items() if 0 < price <= refunded[order_number]]
 
 
 def _load(session: Session, sale_ids: Select[tuple[int]], limit: int | None) -> list[Sale]:

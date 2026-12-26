@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
     select,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -248,6 +249,20 @@ class Account(Base):
     # Bank accounts only: the account number from the bank, as Jesse wants it shown (often the last 4 digits).
     bank_account_number: Mapped[str] = mapped_column(String(40), default="", server_default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Our own code for what CARDLOT books here, such as "1290", when this chart gives the account another code (#432,
+    # services/chart_matching.py). Empty: its own code says it. "-": its code is one of ours, but means something else.
+    used_for: Mapped[str] = mapped_column(String(20), default="", server_default="")
+
+    @hybrid_property
+    def books_as(self) -> str:
+        """What the posting rules know the account by. Compare this with a code of services/accounts.py, never
+        ``code``: that one is whatever the business's own chart says."""
+        return self.used_for or self.code or self.name
+
+    @books_as.inplace.expression
+    @classmethod
+    def _books_as_in_a_query(cls) -> ColumnElement[str]:
+        return func.coalesce(func.nullif(cls.used_for, ""), cls.code, cls.name)
 
     @property
     def is_bank(self) -> bool:
@@ -1340,6 +1355,7 @@ class SalePileItem(Base):
     cost_cents: Mapped[int] = mapped_column(Integer)
     refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
     returned: Mapped[int] = mapped_column(Integer, default=0)  # how many are back in the pile
+    net_after_fees_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)  # on eBay, as on ``SaleItem``
     # The pile with a name that they came from, and go back to.
     pile_id: Mapped[int | None] = mapped_column(ForeignKey("low_value_piles.id"), nullable=True)
     # Someone else's cards, as on ``SaleItem``: the deal, the owner's part as agreed, and what of it we owe now.
@@ -1416,6 +1432,8 @@ class PayoutLine(Base):
     sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), nullable=True, index=True)
     match_method: Mapped[MatchMethod | None] = mapped_column(Enum(MatchMethod), nullable=True)
     review_reason: Mapped[str] = mapped_column(String(255), default="")
+    # Low-value cards sold by count, when that is what the line sold (#476). Then ``card_id`` stays empty.
+    pile_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_pile_items.id"), nullable=True)
     # How many the buyer took, as the file says. None: it doesn't say, or the line came in before this was kept.
     quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
@@ -1678,6 +1696,8 @@ class ShowJob(Base):
     job: Mapped[str] = mapped_column(String(120))
     owner: Mapped[str] = mapped_column(String(40), default="")  # as Todo.owner; "" is picked for each show
     due_after: Mapped[int] = mapped_column(Integer, default=0)  # days after the show; before it is below zero
+    # A part of the business (services/features.py): the job is left out while that is off. "" is suggested always.
+    needs: Mapped[str] = mapped_column(String(20), default="", server_default="")
     # Removed jobs stay, so their number is never given to another one: to-dos remember their job by it.
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -1913,6 +1933,16 @@ class EbayRequiredDetails(Base):
     environment: Mapped[str] = mapped_column(String(20), unique=True)
     names: Mapped[list[str]] = mapped_column(JSON, default=list)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EbaySkippedListing(Base):
+    """A live eBay listing that isn't one of our cards, so matching doesn't ask about it again (#474). Only its item
+    number is kept, and only while it is live."""
+
+    __tablename__ = "ebay_skipped_listings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ebay_item_id: Mapped[str] = mapped_column(String(30), unique=True)
 
 
 class MileageLeg(Base):
