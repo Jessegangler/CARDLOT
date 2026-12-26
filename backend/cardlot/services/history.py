@@ -208,6 +208,8 @@ WORDINGS = {
     "ebay.switched_on": Wording(SYSTEM, "Whoever runs CARDLOT switched eBay on again for this business"),
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
     "ebay.auto_end": Wording(SYSTEM, 'Switched "End a listing by itself when its card is sold somewhere else":'),
+    "business.close": Wording(SYSTEM, "Closed the account of the business, everything in it to be"),
+    "business.keep": Wording(SYSTEM, "Keeps the account of the business, so nothing is deleted"),
     "business.save": Wording(SYSTEM, "Changed the business details:"),
     "business.tax_change": Wording(SYSTEM, "The business files its taxes another way from"),
     "business.remove_tax_change": Wording(SYSTEM, "Took back the change of how the business files its taxes, from"),

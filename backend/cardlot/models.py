@@ -1684,6 +1684,17 @@ class NotificationSetting(Base):
     shown: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class AccountClosing(Base):
+    """The owner closed this business's account (#587, services/account_closing.py). One row at most, and none again
+    once they keep it. Only on a server with a front desk, which reads ``delete_on`` before it deletes anything."""
+
+    __tablename__ = "account_closing"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    delete_on: Mapped[date] = mapped_column(Date)
+
+
 class BusinessProfile(Base):
     """Who this CARDLOT belongs to (#428): the names and contact details it prints. One row; none until saved."""
 

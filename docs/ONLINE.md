@@ -114,6 +114,13 @@ CARDLOT can't end them any more, so tell its owner.
 **A business that leaves:** `cardlot-manage 1 disconnect-all` ends its bank connections, which cost money until then, and
 forgets its eBay sign-in. Its books stay.
 
+**An owner can close the account** under **Settings › Backups › Close the account**, with their password. That cuts the
+same connections at once. For 30 days everyone there can still look and download, but change nothing, and an owner can
+keep the account. Then the front desk deletes the business with its backups, and the logins of who works nowhere else on
+this server. `cardlot-desk list` shows the day. What stays is its number and when it was closed and deleted, in the
+front desk's `audit_log`. The front desk's own backups have the logins for 14 more days. Do you make copies of the whole
+server, such as the host's daily backups? Then its data stays in those until they are replaced.
+
 ## Update it
 
 `cardlot-update`, as root. A new version goes to one business first, then to three more, then to everyone. **Make your
