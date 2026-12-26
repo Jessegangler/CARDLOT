@@ -7,12 +7,13 @@ from datetime import date
 import pytest
 from conftest import account_id, account_ids, get_user, sign_in
 from sqlalchemy import select
+from test_ebay_payouts import CASE_1
 from test_starting_balances import workbook
 
 from cardlot.errors import BookkeepingError, ImportRefused
 from cardlot.imports import quickbooks_journal
 from cardlot.models import HISTORY_SOURCES, EntryStatus, JournalEntry
-from cardlot.services import go_live, ledger, quickbooks_history, starting_balances, statements
+from cardlot.services import ebay_payouts, go_live, ledger, quickbooks_history, starting_balances, statements
 from cardlot.services.starting_balances import StartLine
 
 URL = "/api/bookkeeping/quickbooks-history"
@@ -169,6 +170,14 @@ def test_history_and_starting_balances_never_go_together(session):
     assert "whole history" in starting_balances.status(session).why_not
     with pytest.raises(ImportRefused, match="from QuickBooks"):
         go_live.import_xero_journals(session, approver, [])
+
+
+def test_an_ebay_payout_in_the_history_is_not_booked_again(session):
+    (ref,) = ebay_payouts.payout_refs(CASE_1)
+    rows = [[f"EBAY PAYOUT {ref}" if cell == "TEST start" else cell for cell in row] for row in ONLINE_ROWS]
+    bring_in(session, rows)
+    with pytest.raises(ImportRefused, match="already in the history"):
+        ebay_payouts.import_ebay_file(session, get_user(session, "test-approver"), CASE_1, "test.csv")
 
 
 def test_an_account_nobody_placed_stops_it(session):
