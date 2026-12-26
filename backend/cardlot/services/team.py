@@ -52,12 +52,19 @@ def name_of(session: Session, person_id: str) -> str:
     return _names(session).get(person_id, person_id)
 
 
+def owners_without_login(session: Session) -> set[str]:
+    """The keys of the owners no login is linked to, also of who left."""
+    return {owner.key.lower() for owner in owner_accounts.all_owners(session) if owner.user is None}
+
+
 def members(session: Session) -> list[Member]:
     """The boards on Home: the owners first, then by when a login was made."""
     logins = {id_of(user): user for user in session.scalars(select(User).order_by(User.id))}
-    owner_ids = [_owner_id(owner) for owner in _owners_now(session)]
-    # An owner without a login has a board too: someone else at the counter keeps it up for them.
-    active = {each for each in owner_ids if each not in logins}
+    owners_now = _owners_now(session)
+    owner_ids = [_owner_id(owner) for owner in owners_now]
+    # An owner without a login has a board too: someone else at the counter keeps it up for them. Also when a login
+    # that isn't linked to them has their key as its username, and is switched off.
+    active = {_owner_id(owner) for owner in owners_now if owner.user is None}
     active |= {each for each, user in logins.items() if may(user, Permission.TEAM) and not auth.why_shut(session, user)}
     # Signed in by itself while sign-in is off: a person only when alone.
     stand_in = _capital(auth.DEFAULT_USERNAME)

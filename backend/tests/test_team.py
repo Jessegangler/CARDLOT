@@ -114,3 +114,30 @@ def test_the_owners_come_first_also_without_a_login(client):
     assert [each["name"] for each in found] == ["Jesse", "Lucas", "Jaren", "Test-approver"]
     assert [each["color"] for each in found] == list(team.COLORS[:4])
     assert all(each["active"] for each in found)
+
+
+def switch_off(client, headers, username, todos_to=None):
+    people = {each["username"]: each["id"] for each in client.get("/api/people", headers=headers).json()["people"]}
+    body = {"todos_to": people[todos_to]} if todos_to else {}
+    done = client.post(f"/api/people/{people[username]}/switch-off", json=body, headers=headers)
+    assert done.status_code == 200
+
+
+def test_an_owner_without_a_login_is_not_taken_for_a_login_with_the_same_first_name(client):
+    add_login(client, "jsmith", "Jesse Smith")
+    client.app.state.sign_in_required = True
+    approver, other = sign_in(client, "test-approver"), sign_in(client, "jsmith")
+    note = client.post("/api/notes", json={"to_name": "Jesse", "text": "TEST"}, headers=approver).json()
+    assert client.get("/api/notifications", headers=other).json() == []
+    assert client.delete(f"/api/notes/{note['id']}", headers=other).status_code == 403
+    client.post("/api/tasks", json={"owner": "Jesse", "text": "TEST"}, headers=approver)
+    switch_off(client, approver, "jsmith", todos_to="test-approver")
+    assert [each["owner"] for each in client.get("/api/tasks", headers=approver).json()] == ["Jesse"]
+
+
+def test_an_owner_keeps_their_board_when_a_login_not_linked_to_them_is_switched_off(client):
+    add_login(client, "lucas", "Test Name")
+    headers = sign_in(client, "test-approver")
+    switch_off(client, headers, "lucas")
+    found = {each["id"]: each["active"] for each in client.get("/api/team", headers=headers).json()["members"]}
+    assert found["Lucas"] is True

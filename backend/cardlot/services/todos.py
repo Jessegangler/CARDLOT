@@ -193,7 +193,8 @@ def add_note(
 
 def username_for(session: Session, name: str) -> str:
     """The login a note or to-do is saved for: the one with that username. One from before they were saved that way
-    has a display name or its first word, which counts only when it is one person's. Empty if nobody's."""
+    has a display name or its first word, which counts only when it is one person's. Empty if nobody's, and for an
+    owner without a login: that board is their own, whoever else has the same first name."""
     wanted = name.strip().lower()
     if not wanted:
         return ""
@@ -204,6 +205,8 @@ def username_for(session: Session, name: str) -> str:
         shown = user.display_name.strip().lower()
         if shown and wanted in (shown, shown.split(" ")[0]):
             found.append(user.username)
+    if wanted in team.owners_without_login(session):
+        return ""
     return found[0] if len(found) == 1 else ""
 
 
