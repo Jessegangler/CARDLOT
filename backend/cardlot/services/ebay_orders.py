@@ -47,6 +47,7 @@ from . import (
     ebay_group_orders,
     ebay_health,
     ebay_matching,
+    not_received,
     notifications,
     payout_fetch,
     sabo_watches,
@@ -58,6 +59,7 @@ DAYS_BACK = 7  # far enough to catch what sold while CARDLOT was closed
 MOST_DAYS_BACK = 90
 WATCH_EVERY_SECONDS = 60
 PAYOUTS_EVERY_SECONDS = 60 * 60
+NOT_RECEIVED_EVERY_SECONDS = 6 * 60 * 60
 WATCH_MINUTES = 30
 # A little further back than the watch itself, so an order from right before the sale is in it too.
 WATCH_BACK = timedelta(minutes=WATCH_MINUTES + 10)
@@ -307,13 +309,27 @@ def look_for_payouts(factory: sessionmaker[Session], ebay: EbayClient, files_dir
         sabo_watches.look_at_ebay_watch(session)
 
 
+def look_for_not_received(factory: sessionmaker[Session], ebay: EbayClient) -> None:
+    """Every few hours (#318). It has a permission of its own, so its failure says nothing about listings and orders."""
+    problem: BookkeepingError | None = None
+    try:
+        with session_scope(factory) as session:
+            if ebay_account.connection(session, ebay) is None:
+                return
+            not_received.check(session, ebay)
+    except BookkeepingError as refused:  # an EbayError too
+        problem = refused
+    with session_scope(factory) as session:
+        ebay_health.not_received_read(session, problem)
+
+
 def keep_checking(
     factory: sessionmaker[Session], ebay: EbayClient, stop: threading.Event, files_dir: Path | None = None
 ) -> None:
     """Runs in its own thread until ``stop`` is set, and looks at eBay before anything else. One failed round must not
     end it, so it is logged. A round is a few questions to eBay however many cards are watched, and ebay_limits.py stops
     it when eBay says to slow down. ``ebay_health.look_now`` makes it look at once."""
-    next_full = next_payouts = 0.0
+    next_full = next_payouts = next_not_received = 0.0
     while not stop.is_set():
         try:
             if ebay_health.look_now.is_set() or time.monotonic() >= next_full:
@@ -323,6 +339,9 @@ def keep_checking(
                 if time.monotonic() >= next_payouts:
                     next_payouts = time.monotonic() + PAYOUTS_EVERY_SECONDS
                     look_for_payouts(factory, ebay, files_dir)
+                if time.monotonic() >= next_not_received:
+                    next_not_received = time.monotonic() + NOT_RECEIVED_EVERY_SECONDS
+                    look_for_not_received(factory, ebay)
             else:
                 _watch_orders(factory, ebay)
         except Exception:

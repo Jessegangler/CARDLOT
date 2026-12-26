@@ -16,7 +16,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from ..ebay import EbayClient
+from ..ebay import SPORTS_CARD_SINGLES_CATEGORY, EbayClient
 from ..models import Card, Channel
 from ..money import Cents
 from . import business
@@ -98,7 +98,7 @@ def check_prices(
     checks = []
     for card in cards:
         facts = price_facts(card)
-        checks.append(advise(card, facts, own_sales.newest_match(card, facts)))
+        checks.append(advise(card, facts, own_sales.newest(facts, besides=card.id)))
     return CheckResults(SourceState.NOT_USED, SourceState.NOT_USED, "", checks)
 
 
@@ -131,8 +131,8 @@ def advise(card: Card, facts: CardFacts, own: OwnSale | None) -> PriceCheck:
         suggested_price_cents=suggested,
         reason=reason,
         title_too_vague=not facts.clear_enough,
-        sold_search_url=search_url(card, facts, sold=True),
-        listed_search_url=search_url(card, facts, sold=False),
+        sold_search_url=search_url(card.description, facts, sold=True, category_id=category_of(card).id),
+        listed_search_url=search_url(card.description, facts, sold=False, category_id=category_of(card).id),
     )
 
 
@@ -141,10 +141,10 @@ def suggested_price(market_cents: Cents) -> Cents:
     return max(LOWEST_PRICE_CENTS, (market_cents + 1) // 100 * 100 - 1)
 
 
-def search_url(card: Card, facts: CardFacts, *, sold: bool) -> str:
+def search_url(title: str, facts: CardFacts, *, sold: bool, category_id: str = SPORTS_CARD_SINGLES_CATEGORY) -> str:
     """eBay's own search for this card, for a person to look at. Uses no eBay data, so it works without eBay."""
-    words = search_words(facts) if facts.clear_enough else card.description
-    query = {"_nkw": words, "_sacat": category_of(card).id}
+    words = search_words(facts) if facts.clear_enough else title
+    query = {"_nkw": words, "_sacat": category_id}
     if sold:
         query |= {"LH_Sold": "1", "LH_Complete": "1", "_sop": "13"}
     return f"https://www.ebay.com/sch/i.html?{urllib.parse.urlencode(query)}"
@@ -153,7 +153,9 @@ def search_url(card: Card, facts: CardFacts, *, sold: bool) -> str:
 def ebay_pages(card: Card) -> tuple[str, str]:
     """eBay's own search for this card: the ones for sale now, and the sold ones."""
     facts = price_facts(card)
-    return search_url(card, facts, sold=False), search_url(card, facts, sold=True)
+    return search_url(card.description, facts, sold=False, category_id=category_of(card).id), search_url(
+        card.description, facts, sold=True, category_id=category_of(card).id
+    )
 
 
 class OwnSales:
@@ -166,11 +168,12 @@ class OwnSales:
             facts = read_title(sale.description)
             self._newest_first[facts.must_be_equal].append((sale, facts))
 
-    def newest_match(self, card: Card, facts: CardFacts) -> OwnSale | None:
+    def newest(self, facts: CardFacts, *, besides: int | None = None) -> OwnSale | None:
+        """The newest sale of the same card, leaving out the card with the id ``besides``."""
         if not facts.clear_enough:
             return None
         alike = self._newest_first.get(facts.must_be_equal, [])
-        newest = next((sale for sale, theirs in alike if sale.card_id != card.id and same_card(facts, theirs)), None)
+        newest = next((sale for sale, theirs in alike if sale.card_id != besides and same_card(facts, theirs)), None)
         if newest is None:
             return None
         where = CHANNEL_WORDS.get(newest.channel, newest.channel)

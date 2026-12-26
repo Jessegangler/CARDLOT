@@ -177,11 +177,8 @@ def return_received(
         lines += _cost_back_lines(session, item)
         item.outcome = SaleItemOutcome.RETURNED
     else:
-        _mark_gone(item)
-        if item.sale.channel == Channel.EBAY and item.card.status == CardStatus.LOST:
-            track_claim(session, item.card, item.sale.sale_date)
+        _never_came_back(session, user, item)
         lines += consigned_sales.owner_still_gets_lines(session, item)
-        audit.log(session, user, "card.lost", "card", item.card_id, f"{item.card.serial}, sale {item.sale_id}")
     if not any(line.debit_cents or line.credit_cents for line in lines) and (
         item.card.is_someone_elses or not condition_ok
     ):
@@ -196,6 +193,22 @@ def return_received(
         lines=lines,
         post_now=post_now,
     )
+
+
+def refunded_by_ebay(session: Session, item: SaleItem) -> None:
+    """``return_received`` for a card that never came back, by CARDLOT itself: eBay has said that the buyer got their
+    money back because it never arrived (#318). For a card of our own only, where this books nothing."""
+    if item.sale.channel != Channel.EBAY or item.card.is_someone_elses or item.outcome != SaleItemOutcome.SOLD:
+        raise BookkeepingError(f"Item {item.id} needs a person to say what happened to it.")
+    item.refunded_cents = item.price_cents
+    _never_came_back(session, None, item)
+
+
+def _never_came_back(session: Session, user: User | None, item: SaleItem) -> None:
+    _mark_gone(item)
+    if item.sale.channel == Channel.EBAY and item.card.status == CardStatus.LOST:
+        track_claim(session, item.card, item.sale.sale_date)
+    audit.log(session, user, "card.lost", "card", item.card_id, f"{item.card.serial}, sale {item.sale_id}")
 
 
 def pile_cards_returned(

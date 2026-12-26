@@ -39,3 +39,22 @@ export function saveClaim(
 export function postCameBack(cardId: number): Promise<{ status: "listed" | "hold" | "lost" }> {
   return postJson(`${PATH}/${cardId}/came-back`, {});
 }
+
+/** An eBay order whose buyer says it never arrived (backend services/not_received.py). */
+export interface NotReceived {
+  inquiry_id: string;
+  order_id: string;
+  opened_on: string;
+  /** "waiting": closed at eBay, the refund or the sale isn't in yet. "look": refunded, a person says which card. */
+  state: "open" | "waiting" | "look";
+  cards: { id: number; serial: string; description: string }[];
+}
+
+/** ``problem``: why eBay can't be asked for these, or "". */
+export function loadNotReceived(): Promise<{ requests: NotReceived[]; problem: string }> {
+  return getJson(`${PATH}/not-received`);
+}
+
+export function postNotReceivedDone(inquiryId: string): Promise<unknown> {
+  return postJson(`${PATH}/not-received/${encodeURIComponent(inquiryId)}/done`, {});
+}
