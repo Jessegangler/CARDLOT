@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
@@ -179,6 +179,13 @@ class PurchaseIn(EventIn):
     # Made by the screen when the form opens. Sent again with the same one, the purchase isn't booked twice.
     client_id: str | None = Field(default=None, min_length=8, max_length=60)
 
+    @field_validator("channel")
+    @classmethod
+    def _bought_there(cls, channel: Channel) -> Channel:
+        if channel.place_id is not None:
+            raise ValueError("A place of your own is only for selling.")
+        return channel
+
     def fingerprint(self) -> str:
         """Without the lot: the screen numbers the next one when it saves again."""
         contents = self.model_dump_json(exclude={"client_id", "lot", "post_now"})
@@ -331,6 +338,7 @@ class DirectSaleIn(EventIn):
     shipping_cents: int = 0
     buyer_id: int | None = None
     fee_cents: int | None = None  # what PayPal or Venmo kept; leave out when not known yet (#272)
+    place_id: int | None = None  # one of our own places to sell (#493); it says itself where its money goes
 
 
 class FeeIn(BaseModel):
@@ -424,6 +432,7 @@ def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> Sa
         buyer_id=body.buyer_id,
         post_now=body.post_now,
         fee_cents=body.fee_cents,
+        place_id=body.place_id,
     )
     session.commit()
     return SaleOut(

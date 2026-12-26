@@ -31,13 +31,11 @@ from ..models import (
 from ..money import split_proportional
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import consigned_sales, low_value_cards
+from . import consigned_sales, low_value_cards, selling_places
 from .booking import book
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, card_leaving, load_card, put_back, take_one_sold
 from .ledger import LineInput, require_open_period
 from .lost_cards import track_claim
-
-OWN_SALE_CHANNELS = {Channel.DIRECT, Channel.IN_PERSON}
 
 UNDO_CONSIGNMENT_SALE = (
     "A seller sold this one for us. Undo its entry in Bookkeeping instead: the card is then with them."
@@ -172,7 +170,7 @@ def return_received(
     if item.sale.channel == Channel.CONSIGNMENT:
         raise BookkeepingError(UNDO_CONSIGNMENT_SALE)
     lines: list[LineInput] = []
-    if item.sale.channel not in OWN_SALE_CHANNELS:
+    if not selling_places.is_own_sale(item.sale.channel):
         lines += consigned_sales.held_refund_lines(session, item, item.price_cents - item.refunded_cents)
         item.refunded_cents = item.price_cents
     if condition_ok:
@@ -354,7 +352,7 @@ def _load_own_sale(session: Session, sale_id: int) -> Sale:
         raise BookkeepingError(f"Sale {sale_id} does not exist.")
     if sale.channel == Channel.CONSIGNMENT:
         raise BookkeepingError(UNDO_CONSIGNMENT_SALE)
-    if sale.channel not in OWN_SALE_CHANNELS:
+    if not selling_places.is_own_sale(sale.channel):
         raise BookkeepingError(f"Sale {sale.id} is a {sale.channel.value} sale: its refund comes in with the payout.")
     return sale
 
@@ -491,10 +489,9 @@ def _pile_cost_back_lines(session: Session, item: SalePileItem, cards: int) -> l
 def _fee_lines(session: Session, sale: Sale, fee_returned_cents: int, dispute_fee_cents: int) -> list[LineInput]:
     if not fee_returned_cents and not dispute_fee_cents:
         return []
-    method = acct.PaymentMethod(sale.payment_method)
-    if not acct.keeps_fee(method):
+    if not selling_places.keeps_fee(sale):
         raise BookkeepingError(f"{sale.payment_method} charges no fees, so there is no fee to return or add.")
-    fee_id = acct.account_id(session, acct.fee_account(method))
+    fee_id = acct.account_id(session, selling_places.fee_account(sale))
     payment_id = _sale_payment_account_id(session, sale)
     return [
         LineInput(payment_id, debit_cents=fee_returned_cents, description="Fee returned"),

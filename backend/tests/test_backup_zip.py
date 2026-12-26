@@ -15,7 +15,20 @@ from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Integer, String, upd
 import cardlot
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.errors import BookkeepingError
-from cardlot.models import AuditLog, AuthToken, Base, Card, EbaySignIn, Invitation, PasswordLink, Role, SignInTry, User
+from cardlot.models import (
+    AuditLog,
+    AuthToken,
+    Base,
+    Card,
+    Channel,
+    ChannelColumn,
+    EbaySignIn,
+    Invitation,
+    PasswordLink,
+    Role,
+    SignInTry,
+    User,
+)
 from cardlot.services import backup_zip
 from cardlot.services.backups import BackupPlan
 from cardlot.services.restore import restore
@@ -121,6 +134,8 @@ def test_a_damaged_zip_is_not_a_backup(plan, tmp_path):
 def sample(column):
     """A made-up value for one column. Every number is 1, so each link points at the one row of the other table."""
     kind = column.type
+    if isinstance(kind, ChannelColumn):
+        return Channel.EBAY
     if isinstance(kind, Enum):  # before String: an Enum is one too
         return next(iter(kind.enum_class))
     for types, value in (

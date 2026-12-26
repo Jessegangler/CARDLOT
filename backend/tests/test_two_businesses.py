@@ -22,7 +22,7 @@ from cardlot.api import create_app
 from cardlot.config import Settings
 from cardlot.db import session_scope
 from cardlot.manage import backup_database, restore_backup
-from cardlot.models import Base, BusinessProfile, Document, Role, User
+from cardlot.models import Base, BusinessProfile, Channel, ChannelColumn, Document, Role, User
 from cardlot.permissions import ROUTE_PERMISSIONS, Permission
 from cardlot.services.auth import create_user
 from cardlot.services.chart import add_recommended_accounts
@@ -89,6 +89,8 @@ def _made_up(column) -> object:
     kind = column.type
     if any(key.column.table is column.table for key in column.foreign_keys):
         return None  # a row that comes after itself would go round for ever
+    if isinstance(kind, ChannelColumn):
+        return Channel.EBAY
     if isinstance(kind, Enum):
         return list(kind.enum_class or kind.enums)[0]
     if isinstance(kind, DateTime):

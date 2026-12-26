@@ -18,7 +18,7 @@ import { formatCents } from "../purchase/purchaseLogic";
 import { canWriteOff } from "../returns/refundLogic";
 import { PlayerBox, TitleBox } from "../suggest/FormBoxes";
 import {
-  ASSIGNED_TO,
+  placesToAssign,
   FIELD_LABELS,
   MULTI_SPORT,
   YES,
@@ -291,7 +291,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             textInput("listed_price"),
             card.listed_price_cents === null ? "" : formatCents(card.listed_price_cents),
           )}
-          {field("assigned_to", pick("assigned_to", ASSIGNED_TO), card.assigned_to)}
+          {field("assigned_to", pick("assigned_to", placesToAssign()), card.assigned_to)}
           {TEXT_FACT_FIELDS.filter((fact) => fact.name !== "team").map((fact) =>
             field(fact.name, factInput(fact), values[fact.name]),
           )}
