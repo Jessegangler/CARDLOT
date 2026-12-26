@@ -7,6 +7,8 @@
     cardlot-desk password-link <email>
     cardlot-desk second-step-off <email>
     cardlot-desk may-make-businesses <email>
+    cardlot-desk may-help <email>
+    cardlot-desk may-help-no-more <email>
     cardlot-desk ebay-off <business number>
     cardlot-desk ebay-on <business number>
     cardlot-desk ebay-notices
@@ -93,6 +95,10 @@ def run(
         if args.command == "second-step-off":
             second_step.switch_off(session, person, by=None)
             return f"{person.email} now signs in with only the password."
+        if args.command in ("may-help", "may-help-no-more"):
+            helps = args.command == "may-help"
+            accounts.make_helper(session, person, helps)
+            return f"{person.email} can {'now' if helps else 'no longer'} look at a business that lets support in."
         accounts.make_operator(session, person)
         return f"{person.email} can now make businesses on this server."
 
@@ -128,6 +134,8 @@ def _parser() -> argparse.ArgumentParser:
         ("password-link", "a link to pick a new password"),
         ("second-step-off", "for who lost their phone and their recovery codes"),
         ("may-make-businesses", "let someone make businesses from their browser"),
+        ("may-help", "let someone look, as support, at a business whose owner allows it for 24 hours"),
+        ("may-help-no-more", "stop that"),
     ):
         commands.add_parser(command, help=does).add_argument("email")
     return parser

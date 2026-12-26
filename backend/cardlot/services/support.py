@@ -1,0 +1,75 @@
+"""Letting CARDLOT support look inside (#445). Only an owner can, for 24 hours at a time, and can stop it sooner.
+Support sees the screens and changes nothing (deps.check_permission lets them read only). It needs a front desk, which
+knows who is support (front_desk/sign_in.py).
+
+Support is nobody's login: it isn't in the list of people, so nobody can give it a role or a password, and there is
+nothing to forget to switch off.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..errors import NotFound, NotSignedIn
+from ..models import Role, SupportVisit, User, as_utc
+from ..permissions import Permission
+
+LASTS = timedelta(hours=24)
+OVER = "This business doesn't let support in now. Ask its owner to do it again."
+# They look at a screen together with the owner. Whole lists and tax papers never have to leave for that.
+NOT_FOR_SUPPORT = (Permission.EXPORT, Permission.TAX_DOCUMENTS)
+
+
+def until(session: Session) -> datetime | None:
+    """Until when support may look, or None."""
+    ends_at = session.scalar(select(SupportVisit.ends_at).order_by(SupportVisit.id.desc()).limit(1))
+    return as_utc(ends_at) if ends_at is not None and as_utc(ends_at) > datetime.now(UTC) else None
+
+
+def let_in(session: Session, user: User) -> datetime:
+    """Again while it still lasts makes it 24 hours from now."""
+    ends_at = datetime.now(UTC) + LASTS
+    session.add(SupportVisit(let_in_by_id=user.id, ends_at=ends_at))
+    audit.log(session, user, "support.let_in")
+    return ends_at
+
+
+def stop(session: Session, user: User) -> None:
+    if until(session) is None:
+        return
+    now = datetime.now(UTC)
+    session.execute(update(SupportVisit).where(SupportVisit.ends_at > now).values(ends_at=now))
+    audit.log(session, user, "support.stop")
+
+
+def enter(session: Session, name: str) -> User:
+    """The front desk says who it is, for the business's History."""
+    if until(session) is None:
+        raise NotFound(OVER)
+    audit.log(session, None, "support.came_in", detail=name)
+    return _support()
+
+
+def signed_in(session: Session) -> User:
+    if until(session) is None:
+        raise NotSignedIn(OVER)
+    return _support()
+
+
+def is_support(user: User) -> bool:
+    return user.id == 0
+
+
+def _support() -> User:
+    """Never saved. The number is no real login's."""
+    return User(
+        id=0,
+        username="cardlot-support",
+        display_name="CARDLOT support",
+        role=Role.ACCOUNTANT,
+        permissions_removed=[str(each) for each in NOT_FOR_SUPPORT],
+    )

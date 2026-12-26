@@ -10,10 +10,10 @@ from sqlalchemy.orm import Session
 
 from .db import start_transaction
 from .errors import BookkeepingError, NotSignedIn, PasswordNeeded, PermissionDenied, SomeoneElseNow
-from .front_desk.headers import PASSWORD_AT, PERSON, SECOND_STEP, YES
+from .front_desk.headers import PASSWORD_AT, PERSON, SECOND_STEP, SUPPORT, YES
 from .models import User
 from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
-from .services import desk_people, second_step
+from .services import desk_people, second_step, support
 from .services.auth import DEVICE_KEPT_FOR, counts_still, typed_password_lately, user_for_token
 
 BEARER_PREFIX = "Bearer "
@@ -72,6 +72,7 @@ ASKS_PASSWORD_AGAIN = {
     ("GET", "/api/backups/zips/{name}/download"),
     ("PUT", "/api/backups/second-folder"),
     ("POST", "/api/backups/restore"),
+    ("POST", "/api/support"),
     ("POST", "/api/backups/restore/undo"),
 }
 
@@ -150,6 +151,8 @@ def has_front_desk(request: Request) -> bool:
 
 def current_user(request: Request, session: DbSession) -> User:
     if has_front_desk(request):
+        if request.headers.get(SUPPORT) == YES:
+            return support.signed_in(session)
         return desk_people.signed_in(session, request.headers.get(PERSON, ""))
     return user_for_token(session, session_token(request))
 
@@ -202,6 +205,8 @@ def check_permission(request: Request, session: DbSession) -> None:
         raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
     if needed is not Permission.OPEN:
         user = current_user(request, session)
+        if support.is_support(user) and request.method != ONLY_READS:
+            raise PermissionDenied("Support can look here, and change nothing.")
         if route.path != WHO_IS_IN:
             check_account(request, user)
         if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, user):

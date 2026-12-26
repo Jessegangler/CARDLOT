@@ -198,6 +198,10 @@ Count on an hour for the new server, and a few minutes for each business. The we
 - `cardlot-desk health` shows for each business: its version, when it was last used and backed up, which connections are
   broken, how far its set-up is, and the errors and slow pages of the last 7 days. **Never what it sells or earns.** An
   error is a kind and a place in the code. Its own words can hold a buyer's name, so they stay in the server's journal.
+- **Looking inside a business** takes its owner's yes: Settings › Users › "Let CARDLOT support in for 24 hours". Then
+  whoever has `cardlot-desk may-help <email>` signs in with their own login and second step, and picks that business.
+  They see its pages and change nothing. Everyone there sees a line on every page while it lasts, and it is in their
+  History. `may-help-no-more` stops it for that person.
 - [The watcher](../watcher/README.md) runs at another company. It sends a message when CARDLOT is down or something is
   wrong, and has the public status page.
 

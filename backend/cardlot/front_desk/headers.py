@@ -6,6 +6,7 @@ from __future__ import annotations
 DESK_ONLY = "x-cardlot-desk"  # what all of them start with
 FROM_DESK = "x-cardlot-desk"  # the desk itself asks, not a person
 PERSON = "x-cardlot-desk-person"  # who is signed in: User.desk_key
+SUPPORT = "x-cardlot-desk-support"  # YES instead of a person: support, whom this business has to have let in
 PASSWORD_AT = "x-cardlot-desk-password-at"  # when they last typed their password, in seconds since 1970
 SECOND_STEP = "x-cardlot-desk-second-step"  # YES when they have one
 MORE_BUSINESSES = "x-cardlot-desk-more"  # YES when they can switch to another business, or make one
