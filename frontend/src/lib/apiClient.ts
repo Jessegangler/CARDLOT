@@ -7,6 +7,7 @@
  */
 
 import { currentAccount } from "./account";
+import { noteVersion } from "./version";
 
 const SERVER_RETRY_MS = 1000;
 const REFUSED = 403;
@@ -91,6 +92,7 @@ async function request(path: string, init: RequestInit, beforeAsking?: () => voi
     beforeAsking?.();
     if (await passwordTyped()) response = await ask();
   }
+  noteVersion(response);
   if ([REFUSED, SOMEONE_ELSE_NOW].includes(response.status)) refused?.();
   if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
   return response;

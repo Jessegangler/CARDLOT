@@ -18,7 +18,7 @@ import httpx
 from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect, Request
-from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 
 from .. import __version__
 from ..config import DeskSettings, load_desk_settings
@@ -35,6 +35,7 @@ from .ebay_for_all import EbayForAll
 from .headers import DESK_ONLY, MORE_BUSINESSES, PASSWORD_AT, PERSON, SECOND_STEP, YES
 from .keep_backed_up import keep_backed_up
 from .server import ThisServer, open_all, socket_of
+from .versions import COOKIE, HEADER, Versions
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -80,9 +81,10 @@ def no_cookies() -> CookieJar:
 
 
 class FrontDesk:
-    def __init__(self, businesses: Businesses, server: ThisServer) -> None:
+    def __init__(self, businesses: Businesses, server: ThisServer, versions: Versions) -> None:
         self.businesses = businesses
         self.server = server
+        self.versions = versions
         self._lines: dict[int, httpx.AsyncClient] = {}
 
     def visit_of(self, request: Request) -> Visit:
@@ -130,11 +132,15 @@ class FrontDesk:
 
 
 def create_desk(
-    desk_dir: Path, server: ThisServer, settings: DeskSettings, leaked: Callable[[str], bool] = is_leaked
+    desk_dir: Path,
+    server: ThisServer,
+    settings: DeskSettings,
+    leaked: Callable[[str], bool] = is_leaked,
+    versions: Versions | None = None,
 ) -> FastAPI:
     businesses = Businesses(desk_dir)
     engine = accounts.open_database(desk_dir)
-    desk = FrontDesk(businesses, server)
+    desk = FrontDesk(businesses, server, versions or Versions())
     ebay = EbayForAll(businesses, server, settings.notice_receiver)
 
     @asynccontextmanager
@@ -175,7 +181,18 @@ def create_desk(
         except httpx.HTTPError as problem:
             logger.warning("Business %s broke off an answer: %r", business.number, problem)
             return _refused(502, "CARDLOT stopped halfway. Look if it was saved before you try again.")
-        return _passed_back(answer)
+        passed = _passed_back(answer)
+        version = desk.versions.of(business.number)
+        passed.headers[HEADER] = version
+        if version and request.cookies.get(COOKIE) != version:
+            passed.set_cookie(COOKIE, version, httponly=True, secure=True, samesite="lax")
+        return passed
+
+    async def page(request: Request) -> Response:
+        """The page that starts the screens, in the version of the business this browser was in last (versions.py). The
+        browser sends the sign-in only to /api, so that comes from a cookie of its own, which opens nothing."""
+        text = await run_in_threadpool(desk.versions.page, request.cookies.get(COOKIE, ""))
+        return HTMLResponse(text, headers={"Cache-Control": "no-cache"})
 
     async def health(_request: Request) -> Response:
         """Whether every business answers. For the server itself: Caddy passes on only /api."""
@@ -207,6 +224,7 @@ def create_desk(
     add_error_answers(app)
 
     app.add_route("/health", health)
+    app.add_route("/page", page)
     app.add_api_route("/api/health", desk_health)
     app.add_route("/api/auth/me", pass_on)  # what someone may do is for the business to say
     app.include_router(sign_in.router)

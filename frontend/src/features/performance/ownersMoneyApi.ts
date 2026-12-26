@@ -1,6 +1,6 @@
 /** What each owner gets (#430): backend/cardlot/services/owners_money.py. Whole cents. */
 
-import { getJson, putJson } from "../../lib/apiClient";
+import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../lib/apiClient";
 
 const OWNERS = "/api/performance/owners";
 
@@ -25,6 +25,19 @@ export interface OwnerMoney {
   paid_back_cents: number;
   put_in_cents: number;
   still_theirs_cents: number;
+  /** Their own column: they may type their tax rate and hours in it. */
+  is_theirs: boolean;
+  /** In hundredths of a percent, and only in their own column. */
+  tax_rate: number | null;
+  tax_cents: number | null;
+  /** Null while hours are turned off. */
+  minutes: number | null;
+}
+
+export interface LoggedHours {
+  id: number;
+  day: string;
+  minutes: number;
 }
 
 export interface CashNow {
@@ -45,6 +58,7 @@ export interface OwnersMoney {
   note: string;
   only_own: boolean;
   sees_everyone: boolean;
+  log_hours: boolean;
   cash: CashNow;
 }
 
@@ -64,3 +78,18 @@ export const tryPayOut = (cents: number) => getJson<PayOut>(`${OWNERS}/pay-out?a
 
 export const saveWhoSees = (onlyOwn: boolean) =>
   putJson<{ only_own: boolean }>(`${OWNERS}/who-sees`, { only_own: onlyOwn });
+
+export const saveLogHours = (on: boolean) => putJson<{ on: boolean }>(`${OWNERS}/log-hours`, { on });
+
+/** Null: no estimate. */
+export const saveTaxRate = (ownerId: number, rate: number | null) =>
+  putJson<unknown>(`${OWNERS}/${ownerId}/tax-rate`, { rate });
+
+export const loadHours = (ownerId: number, from: string, to: string) =>
+  getJson<LoggedHours[]>(`${OWNERS}/${ownerId}/hours?date_from=${from}&date_to=${to}`);
+export const addHours = (ownerId: number, day: string, minutes: number) =>
+  postJson<LoggedHours>(`${OWNERS}/${ownerId}/hours`, { day, minutes });
+export const removeHours = (id: number) => deleteJson<unknown>(`${OWNERS}/hours/${id}`);
+
+export const downloadOwnerPage = (ownerId: number, from: string, to: string) =>
+  downloadFile(`${OWNERS}/${ownerId}/pdf?date_from=${from}&date_to=${to}`, `owner-${from}-to-${to}.pdf`);
