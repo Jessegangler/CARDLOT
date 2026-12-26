@@ -135,6 +135,8 @@ def edit_owner(session: Session, user: User | None, owner_id: int, name: str, us
             raise NotFound("That login does not exist.")
         if session.scalar(select(Owner.id).where(Owner.user_id == user_id, Owner.id != owner.id)) is not None:
             raise BookkeepingError("That login is another owner's already.")
+    if owner.user_id is not None and user_id != owner.user_id:
+        owner.tax_rate = None  # typed for their own eyes only (#430), so the next login doesn't get it
     owner.name, owner.user_id = name, user_id
     if name != was:
         owner_accounts.follow_new_name(session, owner, was)

@@ -9,9 +9,9 @@ from conftest import BANK, TEST_PASSWORD, account_id, get_user, sign_in
 from sqlalchemy import select
 
 from cardlot.db import session_scope
-from cardlot.errors import BookkeepingError, PermissionDenied
+from cardlot.errors import BookkeepingError, NotFound, PermissionDenied
 from cardlot.models import EntrySource, Owner, OwnerShare, Role
-from cardlot.services import business, ledger, owners, owners_money, partners, periods, reports
+from cardlot.services import business, ledger, owners, owners_money, partners, periods, report_files, reports
 from cardlot.services.auth import create_user
 from cardlot.services.booking import book as book_entry
 from cardlot.services.ledger import LineInput
@@ -181,3 +181,77 @@ def test_more_than_a_year_and_a_worker_are_refused(session, approver):
     approver.permissions_removed = ["see_owners"]
     with pytest.raises(PermissionDenied):
         page(session, approver)
+
+
+@pytest.fixture
+def ann(session, approver):
+    """An owner with a login of their own, and one without."""
+    four_owners(session, approver, 40, 30, 20, 10)
+    owner = session.scalar(select(Owner).where(Owner.name == "Ann"))
+    owner.user_id = get_user(session, "test-partner").id
+    session.flush()
+    return owner
+
+
+def test_a_tax_estimate_only_with_their_own_rate_and_only_for_them(session, books, approver, ann):
+    partner = get_user(session, "test-partner")
+    assert [owner.tax_cents for owner in page(session, partner).owners] == [None] * 4
+    with pytest.raises(PermissionDenied, match="Only Ann"):
+        owners_money.set_tax_rate(session, approver, ann.id, 2400)
+    with pytest.raises(BookkeepingError, match="between 0% and 100%"):
+        owners_money.set_tax_rate(session, partner, ann.id, 10000)
+    owners_money.set_tax_rate(session, partner, ann.id, 2450)
+    november = page(session, partner, NOV, date(2026, 11, 30)).owners[0]  # 40% of $180
+    assert (november.share_cents, november.tax_cents) == (7200, 1764)
+    assert page(session, partner, DEC, YEAR_END).owners[0].tax_cents == 0  # a loss
+    assert (page(session, approver).owners[0].tax_rate, page(session, approver).owners[0].is_theirs) == (None, False)
+
+    # Owners of an S corporation pay the tax on their share. A C corporation pays it itself.
+    for treatment, tax in (("s_corporation", 1764), ("c_corporation", None)):
+        business.profile(session).tax_treatment = treatment
+        shown = page(session, partner, NOV, date(2026, 11, 30))
+        assert (shown.owners[0].tax_cents, "corporation" in shown.note) == (tax, True)
+
+
+def test_taking_a_login_off_an_owner_doesnt_show_their_rate(session, books, approver, ann):
+    owners_money.set_tax_rate(session, get_user(session, "test-partner"), ann.id, 2450)
+    owners.edit_owner(session, approver, ann.id, "Ann", ann.user_id)
+    assert ann.tax_rate == 2450
+    owners.edit_owner(session, approver, ann.id, "Ann", None)
+    shown = page(session, approver).owners[0]
+    assert (shown.is_theirs, shown.tax_rate) == (True, None)
+
+
+def test_hours_are_off_to_start_and_only_your_own(session, books, approver, ann):
+    partner = get_user(session, "test-partner")
+    with pytest.raises(BookkeepingError, match="turned off"):
+        owners_money.log_hours(session, partner, ann.id, DEC, 90)
+    with pytest.raises(PermissionDenied):
+        owners_money.set_logs_hours(session, partner, True)
+    owners_money.set_logs_hours(session, approver, True)
+    logged = owners_money.log_hours(session, partner, ann.id, DEC, 90)
+    owners_money.log_hours(session, partner, ann.id, NOV, 30)
+    assert page(session, partner, DEC, YEAR_END).owners[0].minutes == 90
+    with pytest.raises(PermissionDenied, match="Only Ann"):
+        owners_money.remove_hours(session, approver, logged.id)
+    with pytest.raises(BookkeepingError, match="hasn't come"):
+        owners_money.log_hours(session, partner, ann.id, date(2027, 1, 1), 90)
+    owners_money.remove_hours(session, partner, logged.id)
+    assert [each.minutes for each in owners_money.hours(session, partner, ann.id, JAN, YEAR_END)] == [30]
+
+    owners_money.set_only_own_figures(session, approver, True)
+    other = session.scalar(select(Owner).where(Owner.name == "Bo"))
+    with pytest.raises(PermissionDenied):
+        owners_money.hours(session, partner, other.id, JAN, YEAR_END)
+    with pytest.raises(NotFound):
+        owners_money.owner_page(session, partner, other.id, JAN, YEAR_END)
+
+
+def test_the_page_to_print_has_the_same_figures(session, books, approver, ann):
+    partner = get_user(session, "test-partner")
+    owners_money.set_tax_rate(session, partner, ann.id, 2400)
+    grid = owners_money.owner_page(session, partner, ann.id, NOV, date(2026, 11, 30))
+    cells = dict(row.cells for row in grid.rows)
+    assert (cells["What the business kept"], cells["Share of Ann: 40%"]) == (18000, 7200)
+    assert cells["Income tax at 24% (estimate, ask your accountant)"] == -1728
+    assert report_files.write(grid, report_files.FileFormat.PDF).count(b"/Type /Page\n") == 1
