@@ -75,6 +75,7 @@ APPROVER_ONLY = """
     GET /business/features
     PUT /business/features/{key}
     PUT /performance/owners/who-sees
+    PUT /performance/owners/log-hours
     POST /bookkeeping/accounts/recommended
     PUT /bookkeeping/accounts/uses
     POST /bookkeeping/accounts

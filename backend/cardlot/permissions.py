@@ -499,6 +499,9 @@ _ROUTES: dict[Permission, str] = {
         U /mileage/shows/{show_id}/no-drive
         P /mileage/shows/{show_id}/legs
         D /mileage/legs/{leg_id}
+        U /performance/owners/{owner_id}/tax-rate
+        P /performance/owners/{owner_id}/hours
+        D /performance/owners/hours/{hours_id}
     """,
     Permission.EXPORT: """
         G /bookkeeping/accounts/import-template
@@ -559,6 +562,7 @@ _ROUTES: dict[Permission, str] = {
         U /business/owners/{owner_id}
         U /business/features/{key}
         U /performance/owners/who-sees
+        U /performance/owners/log-hours
         U /show-jobs
         U /sabo/ebay/listing-settings
         U /sabo/ebay-auto-end
@@ -606,6 +610,8 @@ _ROUTES: dict[Permission, str] = {
     Permission.SEE_OWNERS: """
         G /performance/owners
         G /performance/owners/pay-out
+        G /performance/owners/{owner_id}/hours
+        G /performance/owners/{owner_id}/pdf
     """,
     Permission.GOALS: """
         U /performance/goals
