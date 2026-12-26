@@ -16,9 +16,8 @@ interface Businesses {
 
 interface NewBusiness {
   business: Business;
-  /** For its owner to pick a password, when CARDLOT couldn't email it. */
+  /** For its owner to get in, when CARDLOT couldn't email it. */
   link: string | null;
-  emailed: boolean;
 }
 
 interface Props {
@@ -119,8 +118,7 @@ function AddBusiness({ done }: { done: () => void }) {
   );
 }
 
-function howToGetIn({ link, emailed }: NewBusiness): string {
-  if (emailed) return "Its owner got an email about it.";
-  if (link) return `Send its owner this link to pick a password. It works once, for an hour: ${link}`;
-  return "Its owner has a login here already, and finds it there.";
+function howToGetIn({ link }: NewBusiness): string {
+  if (!link) return "Its owner got an email with a link to get in.";
+  return `Send its owner this link to get in. It works once, for 7 days, and only for them: ${link}`;
 }

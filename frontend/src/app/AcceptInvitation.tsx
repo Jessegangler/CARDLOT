@@ -19,6 +19,8 @@ interface InvitationPage {
   role: string;
   /** They sign in here already, for another business (#443), so they join with the password they have. */
   has_login?: boolean;
+  /** Theirs at the business already: they own it, or used it on a PC (#443). */
+  username?: string | null;
 }
 
 const warning = { color: "#d7263d", fontSize: "14px" };
@@ -26,11 +28,12 @@ const warning = { color: "#d7263d", fontSize: "14px" };
 export function AcceptInvitation({ token, done, cancel }: Props) {
   const invitation = useLoad(() => postJson<InvitationPage>("/api/auth/invitation", { token }));
   const joining = useAction();
-  const [username, setUsername] = useState("");
+  const [typedUsername, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [code, setCode] = useState("");
   const [codeNeeded, setCodeNeeded] = useState(false);
+  const username = invitation.data?.username ?? typedUsername;
   const hasLogin = !!invitation.data?.has_login;
   const differs = !hasLogin && again !== "" && password !== again;
   const isPasswordTyped = hasLogin ? password !== "" : password.length >= MIN_PASSWORD_LENGTH && password === again;
@@ -68,22 +71,25 @@ export function AcceptInvitation({ token, done, cancel }: Props) {
   return (
     <form onSubmit={join} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
       <div style={{ fontSize: "14px" }}>
-        Welcome, {name}. You will work in CARDLOT for {business}. Your role: {role}.{" "}
+        Welcome, {name}. You will work in CARDLOT for {business}.{" "}
+        {role ? `Your role: ${role}.` : `Your username there is ${username}.`}{" "}
         {hasLogin
           ? `You have a login here already, for ${email}. It gets you into this business too.`
           : `If you forget your password, the link for a new one goes to ${email}.`}
       </div>
-      <label>
-        <span className="lbl">Pick a username</span>
-        <input
-          className="in"
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-        />
-      </label>
+      {invitation.data.username ? null : (
+        <label>
+          <span className="lbl">Pick a username</span>
+          <input
+            className="in"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        </label>
+      )}
       <label>
         <span className="lbl">
           {hasLogin ? "The password you have" : `Pick a password (${MIN_PASSWORD_LENGTH} characters or more)`}

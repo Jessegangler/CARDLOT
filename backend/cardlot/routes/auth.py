@@ -139,7 +139,7 @@ def check_person(body: SignInRequest, request: Request, session: Session, afterw
             session.commit()
             return None
         if second_step.check(session, request.app.state.second_step_key, user, body.code):
-            _tell(request, afterwards, user.email, user, "A recovery code was used")
+            tell(request, afterwards, user.email, user, "A recovery code was used")
     attempt.worked = True
     return user
 
@@ -153,7 +153,7 @@ def open_session(
     device, is_new = auth.remember_device(session, user, device_of(request))
     session.commit()
     if is_new:
-        _tell(request, afterwards, user.email, user, f"A sign-in from a new device ({came_from.browser})")
+        tell(request, afterwards, user.email, user, f"A sign-in from a new device ({came_from.browser})")
     keep_signed_in(request, response, token)
     keep_device(request, response, device)
     return token
@@ -184,7 +184,7 @@ class ChangePasswordRequest(BaseModel):
     new_password: str
 
 
-def _tell(request: Request, afterwards: BackgroundTasks, to: str | None, user: User, what: str) -> None:
+def tell(request: Request, afterwards: BackgroundTasks, to: str | None, user: User, what: str) -> None:
     """An email about a change to someone's login, in case it wasn't them (#438). Only once email is set up."""
     mailer = request.app.state.mailer
     if mailer is not None and to:
@@ -192,7 +192,7 @@ def _tell(request: Request, afterwards: BackgroundTasks, to: str | None, user: U
         afterwards.add_task(mailer.send_or_log, to, what, text)
 
 
-def _ask_password(request: Request, session: Session, user: User, password: str, code: str | None = None) -> None:
+def ask_password(request: Request, session: Session, user: User, password: str, code: str | None = None) -> None:
     """Before a change to a login. Wrong tries wait as at sign-in, so a browser left open can't be used to guess.
     ``code`` is given where someone with a second step has to show that too."""
     attempt = sign_in_tries.start(session, user.username, _address(request))
@@ -213,7 +213,7 @@ def password_again(
     body: PasswordAgainIn, request: Request, user: CurrentUser, session: DbSession, token: SessionToken
 ) -> dict[str, bool]:
     """After a 428 (deps.ASKS_PASSWORD_AGAIN): the same thing sent again now goes through, for ten minutes."""
-    _ask_password(request, session, user, body.current_password)
+    ask_password(request, session, user, body.current_password)
     auth.password_typed(session, token)
     session.commit()
     return {"typed": True}
@@ -229,12 +229,12 @@ def change_password(
     afterwards: BackgroundTasks,
 ) -> dict[str, bool]:
     """Settings › Account. Needs the current password; signs out this person's other sessions."""
-    _ask_password(request, session, user, body.current_password)
+    ask_password(request, session, user, body.current_password)
     auth.change_password(
         session, user, body.current_password, body.new_password, token, request.app.state.leaked_password_check
     )
     session.commit()
-    _tell(request, afterwards, user.email, user, PASSWORD_CHANGED)
+    tell(request, afterwards, user.email, user, PASSWORD_CHANGED)
     return {"changed": True}
 
 
@@ -277,7 +277,7 @@ def new_password(
     """The page behind the link. It doesn't sign anyone in: they do that with the new password."""
     user = password_links.use(session, body.token, body.new_password, request.app.state.leaked_password_check)
     session.commit()
-    _tell(request, afterwards, user.email, user, PASSWORD_CHANGED)
+    tell(request, afterwards, user.email, user, PASSWORD_CHANGED)
     return {"changed": True}
 
 
@@ -330,12 +330,12 @@ def save_my_email(
 ) -> dict[str, str]:
     """Settings › Account. Empty takes it away.
     The address from before hears of it."""
-    _ask_password(request, session, user, body.current_password)
+    ask_password(request, session, user, body.current_password)
     before = user.email
     password_links.save_email(session, user, body.email)
     session.commit()
     if user.email != before:
-        _tell(request, afterwards, before, user, "The email address was changed")
+        tell(request, afterwards, before, user, "The email address was changed")
     return {"email": user.email or ""}
 
 
@@ -431,7 +431,7 @@ def my_second_step(request: Request, user: CurrentUser, session: DbSession) -> S
 @router.post("/second-step/start")
 def start_second_step(body: ProofIn, request: Request, user: CurrentUser, session: DbSession) -> NewAppOut:
     """Also for a new phone: the app from before works until the first code of the new one."""
-    _ask_password(request, session, user, body.current_password, body.code)
+    ask_password(request, session, user, body.current_password, body.code)
     new = second_step.start(session, request.app.state.second_step_key, user)
     session.commit()
     return NewAppOut(key=new.key, picture=new.picture)
@@ -450,7 +450,7 @@ def confirm_second_step(
     codes = second_step.confirm(session, request.app.state.second_step_key, user, body.code)
     auth.sign_out_others(session, user, token)
     session.commit()
-    _tell(request, afterwards, user.email, user, "An authenticator app was set up")
+    tell(request, afterwards, user.email, user, "An authenticator app was set up")
     return RecoveryCodesOut(recovery_codes=codes)
 
 
@@ -458,10 +458,10 @@ def confirm_second_step(
 def new_recovery_codes(
     body: ProofIn, request: Request, user: CurrentUser, session: DbSession, afterwards: BackgroundTasks
 ) -> RecoveryCodesOut:
-    _ask_password(request, session, user, body.current_password, body.code)
+    ask_password(request, session, user, body.current_password, body.code)
     codes = second_step.new_codes(session, user)
     session.commit()
-    _tell(request, afterwards, user.email, user, "New recovery codes were made")
+    tell(request, afterwards, user.email, user, "New recovery codes were made")
     return RecoveryCodesOut(recovery_codes=codes)
 
 
@@ -471,8 +471,8 @@ def second_step_off(
 ) -> dict[str, bool]:
     if _must_have_second_step(request, session, user):
         raise BookkeepingError("Your login can see the bank or manage CARDLOT, so it needs the second step.")
-    _ask_password(request, session, user, body.current_password, body.code)
+    ask_password(request, session, user, body.current_password, body.code)
     second_step.switch_off(session, user, by=user)
     session.commit()
-    _tell(request, afterwards, user.email, user, "The second step was switched off")
+    tell(request, afterwards, user.email, user, "The second step was switched off")
     return {"on": False}

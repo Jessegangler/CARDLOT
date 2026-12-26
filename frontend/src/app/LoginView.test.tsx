@@ -97,8 +97,7 @@ it("opens the business that is picked", async () => {
 it("adds a business and shows the link for its owner", async () => {
   const made = {
     business: { number: 3, name: "TEST Gamma" },
-    link: "https://example.com/#/new-password/x",
-    emailed: false,
+    link: "https://example.com/#/invitation/3-x",
   };
   fetched.mockImplementation(async (_path: string, asked?: { body?: string }) =>
     Response.json(asked?.body ? made : { businesses: [], may_make: true }),
@@ -112,4 +111,28 @@ it("adds a business and shows the link for its owner", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Make this business" }));
   expect(await screen.findByRole("status")).toHaveTextContent("TEST Gamma is ready");
   expect(screen.getByRole("status")).toHaveTextContent(made.link);
+});
+
+it("gives a new owner their login, without asking for a username", async () => {
+  window.location.hash = "#/invitation/3-test-token";
+  const page = { name: "TEST Alex", email: "alex@example.com", business: "TEST", role: "", username: "alex" };
+  fetched.mockImplementation(async (path: string) =>
+    Response.json(path === "/api/auth/invitation" ? page : { username: page.email }),
+  );
+  render(<LoginView v={{}} />);
+  expect(await screen.findByText(/Welcome, TEST Alex/)).toHaveTextContent("Your username there is alex.");
+  expect(screen.queryByLabelText(/Pick a username/)).toBeNull();
+  type(/Pick a password/, "a-new-password-456");
+  type(/same password again/, "a-new-password-456");
+  fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Sign in as alex@example.com");
+});
+
+it("changes the email address from the link that was sent there", async () => {
+  window.location.hash = "#/new-email/test-token";
+  fetched.mockImplementation(async () => Response.json({ email: "new@example.com" }));
+  render(<LoginView v={{}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Use this address" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Sign in as new@example.com");
+  expect(sent()).toEqual({ token: "test-token" });
 });

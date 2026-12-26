@@ -8,11 +8,12 @@ What someone may do is not here: each business has their role, and refuses them 
 from __future__ import annotations
 
 import secrets
+from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import ForeignKey, MetaData, String, delete, select
+from sqlalchemy import DateTime, ForeignKey, MetaData, String, delete, select
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, make_transient, mapped_column
 
 from .. import audit
 from ..db import init_tables, make_engine
@@ -29,10 +30,11 @@ from ..models import (
     SignInTry,
     User,
 )
-from ..services import password_links
+from ..services import invitations, password_links
 from .businesses import LIST_FILE
 
 KEY_BYTES = 32
+NEW_EMAIL_PAGE = "/#/new-email/"  # after the #, as in password_links.PAGE
 
 
 class DeskBase(DeclarativeBase):
@@ -63,6 +65,32 @@ class PickedBusiness(DeskBase):
     account: Mapped[str] = mapped_column(String(80))  # deps.account_of, as that business says it
 
 
+class LoginLink(DeskBase):
+    """A link with which someone gets a login that is there already at a business: a new owner, or someone from a
+    CARDLOT on a PC. An address alone is never enough, because nobody proves one before they get a login."""
+
+    __tablename__ = "login_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    business_number: Mapped[int]
+    username: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254))
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class NewEmail(DeskBase):
+    """An address someone wants to change to, until they open the link that was sent there."""
+
+    __tablename__ = "new_emails"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey(User.id, ondelete="CASCADE"), primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    email: Mapped[str] = mapped_column(String(254))
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Operator(DeskBase):
     """Someone who may make new businesses on this server."""
 
@@ -86,7 +114,7 @@ SHARED_TABLES = [
         AuditLog,
     )
 ]
-OWN_TABLES = [model.__table__ for model in (Membership, PickedBusiness, Operator)]
+OWN_TABLES = [model.__table__ for model in (Membership, PickedBusiness, LoginLink, NewEmail, Operator)]
 
 
 def open_database(desk_dir: Path) -> Engine:
@@ -159,9 +187,65 @@ def picked(session: Session, token: str) -> PickedBusiness | None:
     return session.get(PickedBusiness, session_row(session, token).id)
 
 
-def first_link(session: Session, person: User, address: str) -> str | None:
-    """For a new owner: a link to pick a password. None for who has one already, from another business."""
-    return None if person.password_hash else password_links.new_link(session, person, address)
+def new_login_link(session: Session, number: int, username: str, name: str, email: str, address: str) -> str:
+    """Works once, for as long as an invitation. The one from before for the same login stops working."""
+    username = username.strip().lower()
+    same = (LoginLink.business_number == number, LoginLink.username == username)
+    session.execute(delete(LoginLink).where(*same))
+    token = f"{number}-{secrets.token_hex(KEY_BYTES)}"
+    session.add(
+        LoginLink(
+            token_hash=password_links.hash_token(token),
+            business_number=number,
+            username=username,
+            name=name.strip() or username,
+            email=password_links.clean_email(email),
+            made_at=datetime.now(UTC),
+        )
+    )
+    audit.log(session, None, "login_link.send", "business", number, username)
+    return address.rstrip("/") + invitations.PAGE + token
+
+
+def login_link(session: Session, token: str) -> LoginLink | None:
+    since = datetime.now(UTC) - invitations.WORKS_FOR
+    found = select(LoginLink).where(LoginLink.token_hash == password_links.hash_token(token), LoginLink.made_at > since)
+    return session.scalar(found)
+
+
+def use_up(session: Session, link: LoginLink) -> None:
+    """Of two at the same moment, only one finds it still there."""
+    session.expunge(link)
+    if session.execute(delete(LoginLink).where(LoginLink.id == link.id)).rowcount != 1:
+        raise BookkeepingError(invitations.GONE)
+
+
+def put_back(session: Session, link: LoginLink) -> None:
+    make_transient(link)
+    session.add(link)
+
+
+def ask_new_email(session: Session, person: User, email: str, address: str) -> str:
+    """The link to send there."""
+    token = secrets.token_hex(KEY_BYTES)
+    hashed, now = password_links.hash_token(token), datetime.now(UTC)
+    session.merge(NewEmail(user_id=person.id, token_hash=hashed, email=email, made_at=now))
+    return address.rstrip("/") + NEW_EMAIL_PAGE + token
+
+
+def confirm_new_email(session: Session, token: str) -> tuple[User, str]:
+    """They opened the link, so the mailbox is theirs. Answers who, and the address from before."""
+    since = datetime.now(UTC) - password_links.WORKS_FOR
+    hashed = password_links.hash_token(token)
+    asked = session.scalar(select(NewEmail).where(NewEmail.token_hash == hashed, NewEmail.made_at > since))
+    if asked is None:
+        raise BookkeepingError("This link was used already or is too old. Change your address again.")
+    person = session.get(User, asked.user_id)
+    before = person.email
+    password_links.save_email(session, person, asked.email)
+    person.username = person.email
+    session.delete(asked)
+    return person, before
 
 
 def load(session: Session, email: str) -> User:

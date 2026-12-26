@@ -27,7 +27,7 @@ Put in your own web address and time zone. CARDLOT takes "today" from the time z
 says and run it again: it leaves data and settings that are there alone.
 
 4. **Make the first business:** `cardlot-desk add "<Business name>" <owner's email> <owner's username> --name "<Owner's
-Name>"`. It takes a few seconds and prints a link for the owner to pick a password. If it stops halfway, nothing of it
+Name>"`. It takes a few seconds and prints a link with which the owner gets in. It works once, for 7 days. If it stops halfway, nothing of it
    stays.
 5. **Right after, open the link and sign in** with that email address, with an authenticator app at hand. CARDLOT asks an
    owner to set it up at once, and until then the password alone is enough for anyone who has it.
@@ -54,7 +54,8 @@ a business**. They need the second step for it.
 the ZIP. Make the business on the server, sign in, and drop the ZIP on **Restore**. CARDLOT checks the file, and shows
 how many cards and journal entries it holds before and after. Sign in again as you did, and compare the trial balance on
 both. You then have the login from the PC with your username, or else its first approver's. For everyone else who had a
-login there: `cardlot-desk let-in 1 <their username> <their email>`. On the server, connect eBay and the bank again.
+login there: `cardlot-desk let-in 1 <their username> <their email>` prints a link that gives them that login. An address
+alone never lets anyone in. On the server, connect eBay and the bank again.
 
 ## Invite the others
 
@@ -62,7 +63,8 @@ login there: `cardlot-desk let-in 1 <their username> <their email>`. On the serv
 and password. Someone who has a login on this server already joins with that one. Until email is set up (see below), CARDLOT shows you the link to send yourself. Make a second approver
 early: without one, nobody can help when the only approver can't get in.
 
-After putting a backup back, look at that page again: someone you switched off since the backup is on again.
+After putting a backup back, look at that page again: someone you switched off since the backup is on again there. They
+can't get in with it until you make them a link with `cardlot-desk let-in`.
 
 ## A forgotten password
 
@@ -71,8 +73,7 @@ only to that person.
 
 To let people ask for the link themselves, get an account at a mail service that speaks SMTP and add its details to the
 settings below: `CARDLOT_MAIL_HOST`, `CARDLOT_MAIL_USERNAME`, `CARDLOT_MAIL_PASSWORD` and `CARDLOT_MAIL_FROM`. Check
-that `CARDLOT_ADDRESS` is your web address there too: the link starts with it. Until this is set, no email is
-sent.
+that `CARDLOT_ADDRESS` is your web address there too: the link starts with it. Until this is set, no email is sent. From then on a changed email address counts once its owner opens the link that is sent there.
 
 ## A lost phone
 

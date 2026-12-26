@@ -8,13 +8,11 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import Role, User
-from . import business, desk_people, invitations
+from . import business, invitations
 
 
-def first_owner(
-    session: Session, business_name: str, username: str, display_name: str, desk_key: str, email: str
-) -> None:
-    """Only while the business has no logins at all, so this can never let anyone in at one that has started."""
+def first_owner(session: Session, business_name: str, username: str, display_name: str) -> None:
+    """Only while the business has no logins at all. Nobody can use this one until the owner is let in (desk_people)."""
     if session.scalar(select(User.id)) is not None:
         raise BookkeepingError("This business has an owner already.")
     profile = business.profile(session)
@@ -24,4 +22,3 @@ def first_owner(
     session.add(owner)
     session.flush()
     audit.log(session, None, "user.create", "user", owner.id, f"{owner.username} ({owner.role.value})")
-    desk_people.let_in(session, owner.username, desk_key, email)

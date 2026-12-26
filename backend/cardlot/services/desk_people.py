@@ -45,8 +45,8 @@ def enter(session: Session, desk_key: str, email: str) -> User:
 
 
 def let_in(session: Session, username: str, desk_key: str, email: str) -> User:
-    """Ties a login that is here already to someone at the desk, such as after moving a CARDLOT from a PC. Only whoever
-    runs the server can ask for this."""
+    """Ties a login that is here already to someone at the desk: a new owner's, or one from a CARDLOT on a PC. The desk
+    asks this once they used the link that whoever runs the server had made for them."""
     user = session.scalar(select(User).where(func.lower(User.username) == username.strip().lower()))
     if user is None:
         raise NotFound(f"There is no login {username} at this business.")
@@ -75,9 +75,10 @@ class DeskKey:
 
 
 def keys_in(database: Path) -> list[DeskKey]:
-    """Of everyone who signs in at the desk now. Read without SQLAlchemy: the books may be damaged or older."""
-    query = """SELECT username, desk_key, role = 'APPROVER' AND switched_off_at IS NULL FROM users
-               WHERE desk_key IS NOT NULL ORDER BY id"""
+    """Of everyone who can get in now, so not of who was switched off: in the backup they may be on again. Read without
+    SQLAlchemy, because the books may be damaged or older."""
+    query = """SELECT username, desk_key, role = 'APPROVER' FROM users
+               WHERE desk_key IS NOT NULL AND switched_off_at IS NULL ORDER BY id"""
     try:
         with closing(sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True)) as books:
             return [DeskKey(name, key, bool(is_owner)) for name, key, is_owner in books.execute(query)]

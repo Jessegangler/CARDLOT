@@ -27,11 +27,18 @@ from ..models import User
 from ..permissions import ROUTE_PERMISSIONS, Permission
 from ..routes import auth as pc_auth
 from ..routes.auth import AcceptIn, EmailIn, InvitationIn, InvitationPageOut, SignedInOut, SignInRequest
-from ..services import auth, second_step
+from ..services import auth, password_links, second_step
 from ..services.invitations import GONE
 from . import accounts
 from .businesses import Business, Businesses, Server
 from .new_business import NewBusiness, make
+
+NEW_EMAIL_SUBJECT = "Your new email address for CARDLOT"
+NEW_EMAIL_MAIL = """You asked to sign in to CARDLOT with this address. Open this within an hour:
+{link}
+
+Wasn't it you? Then do nothing.
+"""
 
 
 def same_person(request: Request, session: DbSession) -> None:
@@ -83,22 +90,22 @@ class NewBusinessIn(BaseModel):
 
 
 class NewBusinessOut(BaseModel):
-    """``link``: for the owner to pick a password, only when CARDLOT couldn't email it. It is shown only now.
-    ``emailed``: the owner heard of it. Both empty: they have a login, and find the business there."""
+    """``link``: for the owner to get in, only when CARDLOT couldn't email it. It is shown only now."""
 
     business: BusinessOut
     link: str | None
-    emailed: bool
 
 
 class DeskInvitationOut(InvitationPageOut):
-    """``has_login``: they sign in here already, so they join with the password they have."""
+    """``has_login``: they sign in here already, so they join with the password they have.
+    ``username``: at the business, when it is there already."""
 
     has_login: bool
+    username: str | None = None
 
 
 class DeskAcceptIn(AcceptIn):
-    """``code``: the second step, for who has one."""
+    """``username`` counts only for an invitation. ``code``: the second step, for who has one."""
 
     code: str = ""
 
@@ -163,14 +170,29 @@ def make_business(body: NewBusinessIn, request: Request, session: DbSession, per
     return NewBusinessOut(
         business=BusinessOut(number=made.business.number, name=made.business.name),
         link=None if made.emailed else made.link,
-        emailed=made.emailed,
     )
 
 
 @router.post("/api/auth/invitation")
 def read_invitation(body: InvitationIn, request: Request, session: DbSession) -> DeskInvitationOut:
-    page = request.app.state.server.ask(_business_of(request, body.token), "invitation", {"token": body.token})
-    return DeskInvitationOut(**page, has_login=accounts.find(session, page["email"]) is not None)
+    return _page(request, session, body.token)[1]
+
+
+def _page(request: Request, session: Session, token: str) -> tuple[accounts.LoginLink | None, DeskInvitationOut]:
+    """What the link is for: a login that is there (``accounts.LoginLink``), or else a business's own invitation."""
+    business = _business_of(request, token)
+    link = accounts.login_link(session, token)
+    if link is None:
+        page = request.app.state.server.ask(business.number, "invitation", {"token": token})
+    else:
+        page = {
+            "name": link.name,
+            "email": link.email,
+            "business": business.name,
+            "role": "",
+            "username": link.username,
+        }
+    return link, DeskInvitationOut(**page, has_login=accounts.find(session, page["email"]) is not None)
 
 
 @router.post("/api/auth/accept-invitation")
@@ -179,15 +201,15 @@ def accept_invitation(
 ) -> AcceptedOut:
     """Someone new gets a login here. Who has one shows it is theirs, with their password and second step."""
     server: Server = request.app.state.server
-    number = _business_of(request, body.token)
-    invitation = server.ask(number, "invitation", {"token": body.token})
-    email = invitation["email"]
+    number = _business_of(request, body.token).number
+    link, page = _page(request, session, body.token)
+    email = page.email
     person = accounts.find(session, email)
     is_new = person is None
     if is_new:
         auth.check_new_password(body.password, request.app.state.leaked_password_check)
         try:
-            person = accounts.add_person(session, email, invitation["name"], auth.hash_password(body.password))
+            person = accounts.add_person(session, email, page.name, auth.hash_password(body.password))
         except IntegrityError as taken:  # the same link in two tabs
             session.rollback()
             raise BookkeepingError("This address got a login just now. Load this page again.") from taken
@@ -200,11 +222,19 @@ def accept_invitation(
     )
     desk_key = accounts.new_key()
     accounts.add_membership(session, person, number, desk_key)
+    if link is not None:
+        accounts.use_up(session, link)
     session.commit()  # first here: a key that the business doesn't know opens nothing
     try:
-        server.ask(number, "join", {"token": body.token, "username": body.username, "desk_key": desk_key})
+        if link is None:
+            server.ask(number, "join", {"token": body.token, "username": body.username, "desk_key": desk_key})
+        else:
+            server.ask(number, "let-in", {"username": link.username, "desk_key": desk_key, "email": email})
     except BookkeepingError:
         _undo_joining(session, person, number, before, is_new)
+        if link is not None:
+            accounts.put_back(session, link)  # so they can try again
+        session.commit()
         raise
     return AcceptedOut(username=email)
 
@@ -215,20 +245,44 @@ def _undo_joining(session: Session, person: User, number: int, before: str | Non
         accounts.add_membership(session, person, number, before)
     if is_new:
         accounts.forget_person(session, person)
-    session.commit()
 
 
 @router.put("/api/auth/email")
 def save_my_email(
     body: EmailIn, request: Request, person: CurrentUser, session: DbSession, afterwards: BackgroundTasks
 ) -> dict[str, str]:
-    """They sign in with it, so it can't be left empty. The businesses hear of it when they next come in."""
+    """They sign in with it, so it can't be left empty. Once email is set up it changes when they open the link that is
+    sent there: a typing mistake would lock them out. The businesses hear of it when they next come in."""
     if not body.email.strip():
         raise BookkeepingError("You sign in with your email address, so there has to be one.")
+    state = request.app.state
+    if state.mailer is not None:
+        pc_auth.ask_password(request, session, person, body.current_password)
+        email = password_links.clean_email(body.email)
+        text = NEW_EMAIL_MAIL.format(link=accounts.ask_new_email(session, person, email, state.address))
+        session.commit()
+        if not state.mailer.send_or_log(email, NEW_EMAIL_SUBJECT, text):
+            raise BookkeepingError("The email couldn't be sent, so your address stays as it was. Try again later.")
+        return {"email": person.email, "sent_to": email}
     saved = pc_auth.save_my_email(body, request, person, session, afterwards)
     person.username = person.email
     session.commit()
     return saved
+
+
+class ConfirmEmailIn(BaseModel):
+    token: str
+
+
+@router.post("/api/auth/confirm-email")
+def confirm_email(
+    body: ConfirmEmailIn, request: Request, session: DbSession, afterwards: BackgroundTasks
+) -> dict[str, str]:
+    """The page behind the link. The address from before hears of it."""
+    person, before = accounts.confirm_new_email(session, body.token)
+    session.commit()
+    pc_auth.tell(request, afterwards, before, person, "The email address was changed")
+    return {"email": person.email}
 
 
 def _open_businesses(request: Request, session: Session, person: User) -> list[Business]:
@@ -253,13 +307,13 @@ def _enter(request: Request, session: Session, person: User, token: str, number:
     return DeskSignInOut(user=SignedInOut(**entered["user"]), second_step_missing=missing)
 
 
-def _business_of(request: Request, invitation: str) -> int:
+def _business_of(request: Request, invitation: str) -> Business:
     """The link says which business to ask. Only that business can say whether it is right."""
     number, dash, _ = invitation.partition("-")
     if dash and number.isascii() and number.isdigit():
         for business in request.app.state.businesses.open_ones():
             if str(business.number) == number:
-                return business.number
+                return business
     raise BookkeepingError(GONE)
 
 

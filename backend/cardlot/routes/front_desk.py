@@ -26,8 +26,6 @@ class FirstOwnerIn(BaseModel):
     business_name: str
     username: str
     display_name: str = ""
-    desk_key: str
-    email: str
 
 
 class LetInIn(BaseModel):
@@ -64,11 +62,11 @@ def first_owner(body: FirstOwnerIn, session: DbSession) -> dict[str, bool]:
 
 
 @router.post("/let-in")
-def let_in(body: LetInIn, session: DbSession) -> dict[str, bool]:
+def let_in(body: LetInIn, session: DbSession) -> dict[str, str]:
     start_transaction(session)
-    desk_people.let_in(session, **body.model_dump())
+    user = desk_people.let_in(session, **body.model_dump())
     session.commit()
-    return {"let_in": True}
+    return {"username": user.username}
 
 
 @router.post("/enter")

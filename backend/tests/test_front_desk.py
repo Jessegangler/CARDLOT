@@ -8,6 +8,7 @@ import sqlite3
 import time
 from argparse import Namespace
 from contextlib import closing
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -28,6 +29,8 @@ from cardlot.front_desk.new_business import NewBusiness, make
 from cardlot.front_desk.throw_away import throw_away
 from cardlot.models import BusinessProfile, Role, User
 from cardlot.services import desk_people, second_step
+from cardlot.services.backups import BackupPlan, back_up
+from cardlot.services.restore import restore
 from cardlot.services.update_steps import UpdateFailed
 
 ADDRESS = "https://cards.example.com"
@@ -162,17 +165,26 @@ class Desk:
         made = make(self.session_factory, state.businesses, self.server, new, ADDRESS, None)
         number = made.business.number
         state.desk.line_to(made.business)._transport = httpx.ASGITransport(self.server.apps[number])
-        if made.link:
-            self.pick_password(made.link)
+        self.join(made.link, new=not self.knows(email))
         with session_scope(self.session_factory) as session:
             person = accounts.load(session, email)
             if not second_step.is_on(session, person):
                 self._set_up_second_step(session, person)
         return number
 
-    def pick_password(self, link):
-        new = {"token": link.split("/#/new-password/")[1], "new_password": PASSWORD}
-        assert self.browser().post("/api/auth/new-password", json=new).status_code == 200
+    def knows(self, email):
+        with session_scope(self.session_factory) as session:
+            return accounts.find(session, email) is not None
+
+    def join(self, link, new=True, password=PASSWORD, code=""):
+        body = {"token": link.split("/#/invitation/")[1], "username": "", "password": password, "code": code}
+        if not new and not code:
+            body["code"] = self.codes[self.page(link)["email"]].pop()
+        return self.browser().post("/api/auth/accept-invitation", json=body)
+
+    def page(self, link):
+        body = {"token": link.split("/#/invitation/")[1]}
+        return self.browser().post("/api/auth/invitation", json=body).json()
 
     def _set_up_second_step(self, session, person):
         key = self.app.state.second_step_key
@@ -366,29 +378,71 @@ def test_who_may_make_businesses_does_it_from_the_browser(two):
     started = time.monotonic()
     made = sam.post("/api/businesses", json=body).json()
     assert made["business"] == {"number": 3, "name": "TEST Gamma"} and time.monotonic() - started < 30
-    assert ADDRESS in made["link"] and not made["emailed"]
+    page = two.page(made["link"])
+    assert (page["username"], page["business"], page["has_login"]) == ("alex", "TEST Gamma", False)
+    assert two.join(made["link"]).json()["username"] == ALEX and two.join(made["link"]).status_code == 400
+    assert two.sign_in(ALEX).said["user"]["account"] == "3.1"
     assert [each["number"] for each in sam.get("/api/businesses").json()["businesses"]] == [1]  # not Sam's
 
-    # Pat has a login, so needs no link, and finds the new business beside the other one.
+    # Pat has a login, and gets this one beside it with the same password.
     made = sam.post("/api/businesses", json=body | {"name": "TEST Delta", "owner_email": PAT}).json()
-    assert made["link"] is None and two.sign_in(PAT).said["pick_business"]
+    assert two.sign_in(PAT).said["user"]["account"] == "2.1"  # not before the link is used
+    assert two.join(made["link"], new=False).status_code == 200 and two.sign_in(PAT).said["pick_business"]
 
 
-def test_a_login_from_a_pc_is_let_in(two):
+def test_having_the_new_owners_address_is_not_enough_to_get_their_business(two):
+    """Nobody proves an address before they get a login, so someone else may have taken the owner's."""
+    taken = {"email": ALEX, "current_password": PASSWORD}
+    assert two.sign_in(SAM).put("/api/auth/email", json=taken).status_code == 200
+    two.codes[ALEX] = two.codes[SAM]
+    new = NewBusiness("TEST Gamma", ALEX, "alex")
+    made = make(two.session_factory, two.app.state.businesses, two.server, new, ADDRESS, None)
+    sam = two.sign_in(ALEX)
+    assert sam.said["user"]["account"] == "1.1"
+    assert sam.post("/api/businesses/enter", json={"number": 3}).status_code == 404
+    assert two.join(made.link, new=False, password="TEST not Sam's").status_code == 401
+
+
+def test_a_link_that_was_refused_can_be_used_again(two):
+    args = Namespace(command="let-in", number=1, username="lou", email=ALEX)
+    link = run(args, two.session_factory, two.app.state.businesses, two.server, ADDRESS).split()[-1]
+    refused = two.join(link)
+    assert refused.status_code == 404 and "no login lou" in refused.json()["detail"] and not two.knows(ALEX)
     with session_scope(two.server.apps[1].state.session_factory) as session:
         session.add(User(username="lou", role=Role.PARTNER, password_hash="TEST from the PC"))
-    let_in = Namespace(command="let-in", number=1, username="lou", email=ALEX)
-    said = run(let_in, two.session_factory, two.app.state.businesses, two.server, ADDRESS)
-    two.pick_password(said.split()[-1])
+    assert two.join(link).status_code == 200 and two.join(link).status_code == 400
     assert two.sign_in(ALEX).said["user"]["username"] == "lou"
-    with pytest.raises(NotFound, match="no login nobody"):
-        run(
-            Namespace(**vars(let_in) | {"username": "nobody"}),
-            two.session_factory,
-            two.app.state.businesses,
-            two.server,
-            "",
-        )
+
+
+def test_a_new_address_counts_once_the_link_sent_there_is_opened(two):
+    sent = []
+    two.app.state.mailer = SimpleNamespace(send_or_log=lambda to, _subject, text: sent.append((to, text)) or True)
+    sam = two.sign_in(SAM)
+    sent.clear()
+    changed = {"email": "Sam2@example.com", "current_password": PASSWORD}
+    assert sam.put("/api/auth/email", json=changed | {"current_password": "TEST wrong"}).status_code == 400
+    assert sam.put("/api/auth/email", json=changed).json() == {"email": SAM, "sent_to": "sam2@example.com"}
+    [(to, text)] = sent
+    assert to == "sam2@example.com" and two.knows(SAM) and not two.knows(to)
+    token = {"token": text.split("/#/new-email/")[1].split()[0]}
+    assert two.browser().post("/api/auth/confirm-email", json=token).json() == {"email": to}
+    assert two.knows(to) and not two.knows(SAM) and sent[1][0] == SAM  # the old address hears of it
+    assert two.browser().post("/api/auth/confirm-email", json=token).status_code == 400
+
+
+def test_a_restore_lets_nobody_back_in_who_was_switched_off_since(two, tmp_path):
+    sam = two.sign_in(SAM)
+    accept = {"token": two.invite(sam, ALEX), "username": "alex", "password": PASSWORD}
+    assert two.browser().post("/api/auth/accept-invitation", json=accept).status_code == 200
+    books = tmp_path / "data" / "1" / "cardlot.db"
+    plan = BackupPlan(f"sqlite:///{books}", None, tmp_path / "backups")
+    backup = back_up(plan).path
+    assert sam.post("/api/people/2/switch-off", json={}).status_code == 200
+    two.server.apps[1].state.session_factory.kw["bind"].dispose()
+    restore(plan, backup)
+    assert sam.get("/api/auth/me").json()["username"] == "sam"
+    alex = two.sign_in(ALEX)
+    assert alex.said["pick_business"] and alex.post("/api/businesses/enter", json={"number": 1}).status_code == 404
 
 
 def test_after_a_restore_who_gets_in_never_comes_from_the_backup(session):
@@ -428,8 +482,8 @@ def business(tmp_path):
     app.state.session_factory.kw["bind"].dispose()
 
 
-FIRST_OWNER = {"business_name": "TEST Alpha", "username": "Sam", "display_name": "TEST Sam", "email": SAM}
-FIRST_OWNER["desk_key"] = "TEST key"
+FIRST_OWNER = {"business_name": "TEST Alpha", "username": "Sam", "display_name": "TEST Sam"}
+LET_IN = {"username": "sam", "desk_key": "TEST key", "email": SAM}
 
 
 def test_a_business_has_one_first_owner_and_believes_only_the_desk(business):
@@ -440,6 +494,8 @@ def test_a_business_has_one_first_owner_and_believes_only_the_desk(business):
         assert session.query(BusinessProfile).one().display_name == "TEST Alpha"
         assert session.query(User).one().username == "sam"
     assert client.get("/api/auth/me").status_code == 401
+    assert client.post("/front-desk/let-in", json=LET_IN).status_code == 403
+    assert client.post("/front-desk/let-in", json=LET_IN, headers={FROM_DESK: "yes"}).status_code == 200
     assert client.get("/api/auth/me", headers={PERSON: "TEST key"}).json()["role"] == "approver"
     assert client.get("/api/auth/me", headers={PERSON: "TEST other"}).status_code == 401
 
@@ -460,6 +516,7 @@ def test_only_a_business_where_nobody_came_in_can_be_thrown_away(business, tmp_p
     (keys / "1").mkdir(parents=True)
     desk = {FROM_DESK: "yes"}
     TestClient(business).post("/front-desk/first-owner", json=FIRST_OWNER, headers=desk)
+    TestClient(business).post("/front-desk/let-in", json=LET_IN, headers=desk)
     entered = {"desk_key": "TEST key", "email": SAM}
     assert TestClient(business).post("/front-desk/enter", json=entered, headers=desk).status_code == 200
     with pytest.raises(SystemExit, match="in use"):

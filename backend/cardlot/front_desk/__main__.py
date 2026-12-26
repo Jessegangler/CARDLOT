@@ -7,9 +7,9 @@
     cardlot-desk second-step-off <email>
     cardlot-desk may-make-businesses <email>
 
-add makes a new business and prints a link for its first owner to pick a password. let-in is for a login that a business
-has already, such as after moving a CARDLOT from a PC: from then on this person signs in with that email address. The
-links work once, for an hour: give them only to that person.
+add makes a new business and prints a link for its first owner. let-in prints one for a login that a business has
+already: someone from a CARDLOT on a PC, or an owner whose link was too old. Whoever opens the link gets that login, so
+give it only to that person. It works once, for 7 days, and a password-link for an hour.
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ from .businesses import DESK_DIR, OPEN, Businesses, Server
 from .new_business import NewBusiness, make
 from .server import ThisServer
 
-LINK = "They pick a password here. It works once, for an hour: {link}"
-HAS_PASSWORD = "They sign in with the password they have."
+GET_IN = "{email} gets in with this link. It works once, for 7 days: {link}"
+PASSWORD = "They pick a password here. It works once, for an hour: {link}"
 
 
 def main() -> None:
@@ -57,13 +57,15 @@ def run(
     if args.command == "add":
         new = NewBusiness(args.business, args.email, args.username, args.name)
         made = make(session_factory, businesses, server, new, address, mailer=None)
-        return f"{made.business.name} is business {made.business.number}.\n{_how_to_get_in(made.link)}"
+        return f"{made.business.name} is business {made.business.number}.\n" + GET_IN.format(
+            email=args.email, link=made.link
+        )
     if args.command == "let-in":
-        return _let_in(args, session_factory, businesses, server, address)
+        return _let_in(args, session_factory, businesses, address)
     with session_scope(session_factory) as session:
         person = accounts.load(session, args.email)
         if args.command == "password-link":
-            return LINK.format(link=password_links.new_link(session, person, address))
+            return PASSWORD.format(link=password_links.new_link(session, person, address))
         if args.command == "second-step-off":
             second_step.switch_off(session, person, by=None)
             return f"{person.email} now signs in with only the password."
@@ -72,26 +74,13 @@ def run(
 
 
 def _let_in(
-    args: argparse.Namespace,
-    session_factory: sessionmaker[Session],
-    businesses: Businesses,
-    server: Server,
-    address: str,
+    args: argparse.Namespace, session_factory: sessionmaker[Session], businesses: Businesses, address: str
 ) -> str:
     if args.number not in {business.number for business in businesses.open_ones()}:
         raise BookkeepingError(f"There is no business {args.number}.")
-    desk_key = accounts.new_key()
-    email = password_links.clean_email(args.email)
-    server.ask(args.number, "let-in", {"username": args.username, "desk_key": desk_key, "email": email})
     with session_scope(session_factory) as session:
-        person = accounts.find(session, email) or accounts.add_person(session, email, args.username)
-        accounts.add_membership(session, person, args.number, desk_key)
-        link = accounts.first_link(session, person, address)
-    return f"{email} is {args.username} at business {args.number}.\n{_how_to_get_in(link)}"
-
-
-def _how_to_get_in(link: str | None) -> str:
-    return LINK.format(link=link) if link else HAS_PASSWORD
+        link = accounts.new_login_link(session, args.number, args.username, "", args.email, address)
+    return GET_IN.format(email=args.email, link=link)
 
 
 def _parser() -> argparse.ArgumentParser:

@@ -9,18 +9,18 @@ from sqlalchemy.orm import Session, sessionmaker
 from ..db import session_scope
 from ..mailer import Mailer
 from ..services import password_links
+from ..services.invitations import WORKS_FOR
 from . import accounts
 from .businesses import Business, Businesses, Server
 
 SUBJECT = "Your CARDLOT is ready"
 MAIL = """CARDLOT for {business} is ready. You are its owner.
 
-{how}
+Open it here, within {days} days:
+{link}
 
-Sign in with this email address: {address}
+The link works once and is only for you.
 """
-WITH_LINK = "Pick your password here, within an hour:\n{link}"
-WITH_LOGIN = "You have a login here already, so sign in as you always do and pick {business}."
 
 
 @dataclass(frozen=True)
@@ -33,10 +33,10 @@ class NewBusiness:
 
 @dataclass(frozen=True)
 class Made:
-    """``link``: with which the owner picks a password, or None when they have one."""
+    """``link``: with which the owner gets in. Never by their address alone: nobody has shown that it is theirs."""
 
     business: Business
-    link: str | None
+    link: str
     emailed: bool
 
 
@@ -49,20 +49,16 @@ def make(
     mailer: Mailer | None,
 ) -> Made:
     email = password_links.clean_email(new.owner_email)
-    link: str | None = None
+    link = ""
 
     def welcome(business: Business) -> None:
         nonlocal link
-        desk_key = accounts.new_key()
-        owner = {"username": new.owner_username, "display_name": new.owner_name, "email": email}
-        server.ask(business.number, "first-owner", {"business_name": business.name, "desk_key": desk_key, **owner})
+        owner = {"username": new.owner_username, "display_name": new.owner_name}
+        server.ask(business.number, "first-owner", {"business_name": business.name, **owner})
         with session_scope(session_factory) as session:
-            person = accounts.find(session, email) or accounts.add_person(session, email, new.owner_name)
-            accounts.add_membership(session, person, business.number, desk_key)
-            link = accounts.first_link(session, person, address)
+            link = accounts.new_login_link(session, business.number, new.owner_username, new.owner_name, email, address)
 
     business = businesses.make(server, new.name, welcome)
-    how = WITH_LINK.format(link=link) if link else WITH_LOGIN.format(business=business.name)
-    text = MAIL.format(business=business.name, how=how, address=address)
+    text = MAIL.format(business=business.name, days=WORKS_FOR.days, link=link)
     emailed = mailer is not None and mailer.send_or_log(email, SUBJECT, text)
     return Made(business, link, emailed)

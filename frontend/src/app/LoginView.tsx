@@ -8,9 +8,10 @@ import { CodeInput } from "../features/settings/ProofInputs";
 import { getJson } from "../lib/apiClient";
 import { AcceptInvitation } from "./AcceptInvitation";
 import { ForgotPassword } from "./ForgotPassword";
+import { NewEmail } from "./NewEmail";
 import { NewPassword } from "./NewPassword";
 import { PickBusiness } from "./PickBusiness";
-import { forgetLink, invitationToken, passwordLinkToken } from "./passwordLink";
+import { forgetLink, invitationToken, newEmailToken, passwordLinkToken } from "./passwordLink";
 import type { ViewProps } from "./types";
 
 const STEP_TITLE: Record<string, string> = {
@@ -22,12 +23,14 @@ const STEP_TITLE: Record<string, string> = {
 export function LoginView({ v }: ViewProps) {
   const [token, setToken] = useState(passwordLinkToken);
   const [invited, setInvited] = useState(invitationToken);
+  const [newEmail, setNewEmail] = useState(newEmailToken);
   const [news, setNews] = useState("");
   const byEmail = useSignInByEmail();
   const backToSignIn = (whatHappened = "") => {
     forgetLink();
     setToken(null);
     setInvited(null);
+    setNewEmail(null);
     setNews(whatHappened);
   };
 
@@ -122,7 +125,9 @@ export function LoginView({ v }: ViewProps) {
               ? "Pick a new password"
               : invited
                 ? "You are invited to CARDLOT"
-                : (STEP_TITLE[v.loginStep] ?? "Sign in with your own account")}
+                : newEmail
+                  ? "Your new email address"
+                  : (STEP_TITLE[v.loginStep] ?? "Sign in with your own account")}
           </div>
           {token ? (
             <NewPassword
@@ -134,6 +139,12 @@ export function LoginView({ v }: ViewProps) {
             <AcceptInvitation
               token={invited}
               done={(username) => backToSignIn(`Your login is ready. Sign in as ${username}.`)}
+              cancel={() => backToSignIn()}
+            />
+          ) : newEmail ? (
+            <NewEmail
+              token={newEmail}
+              done={(email) => backToSignIn(`Your address is changed. Sign in as ${email}.`)}
               cancel={() => backToSignIn()}
             />
           ) : v.loginStep === "setUp" ? (
