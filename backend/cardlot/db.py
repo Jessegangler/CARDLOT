@@ -26,12 +26,14 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import InstrumentedAttribute, Session, sessionmaker
 from sqlalchemy.schema import CreateTable
 
+from . import db_steps
 from .models import (
     Account,
     Base,
     BusinessChoice,
     BusinessProfile,
     CardShowSale,
+    ChannelColumn,
     EntrySource,
     ExpenseKind,
     GoalTarget,
@@ -79,10 +81,10 @@ OUR_TYPE = {"legal_structure": "llc", "tax_treatment": "partnership"}
 
 
 def init_db(engine: Engine) -> None:
-    """Create every table that does not exist yet, and add new columns to tables that do.
-
-    Schema changes beyond new columns should move to Alembic migrations (see README, "Next steps").
-    """
+    """Create every table that does not exist yet, and add new columns to tables that do. Anything beyond that is a
+    numbered step (db_steps.py)."""
+    db_steps.check(engine)
+    brand_new = not inspect(engine).get_table_names()
     had_pile_items = inspect(engine).has_table(SalePileItem.__tablename__)
     had_books = inspect(engine).has_table(JournalEntry.__tablename__)
     had_goal_targets = inspect(engine).has_table(GoalTarget.__tablename__)
@@ -91,6 +93,7 @@ def init_db(engine: Engine) -> None:
     had_show_jobs = inspect(engine).has_table(ShowJob.__tablename__)
     Base.metadata.create_all(engine)
     if engine.dialect.name == "postgresql":
+        _free_the_channels(engine)
         _add_missing_choices(engine)
     added = _add_missing_columns(engine, Base.metadata.sorted_tables)
     if "sabo_findings.rang_at" in added:
@@ -114,6 +117,7 @@ def init_db(engine: Engine) -> None:
     elif "show_jobs.needs" in added:
         _mark_first_job_needs(engine)
     _fill_expense_kinds(engine)
+    db_steps.take(engine, brand_new)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
     _add_missing_indexes(engine, Base.metadata.sorted_tables)  # last: building a table again leaves its indexes behind
 
@@ -179,6 +183,20 @@ def _add_missing_choices(engine: Engine) -> None:
             for choice in enum.enums:
                 if choice not in existing.get(name, enum.enums):
                     connection.execute(text(f"ALTER TYPE {quote(name)} ADD VALUE IF NOT EXISTS '{choice}'"))
+
+
+def _free_the_channels(engine: Engine) -> None:
+    """The channels were a fixed list on PostgreSQL until a business could add its own places to sell (#493). The words
+    in the columns stay the same."""
+    inspector = inspect(engine)
+    quote = engine.dialect.identifier_preparer.quote
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            saved = {column["name"]: column["type"] for column in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if isinstance(column.type, ChannelColumn) and isinstance(saved.get(column.name), Enum):
+                    where, name = quote(table.name), quote(column.name)
+                    connection.execute(text(f"ALTER TABLE {where} ALTER {name} TYPE VARCHAR(20) USING {name}::text"))
 
 
 def _add_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:

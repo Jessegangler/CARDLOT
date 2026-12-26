@@ -15,7 +15,7 @@ from ..errors import BookkeepingError
 from ..models import Channel, EntrySource, JournalEntry, JournalLine, Sale, User
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import reports, sales_tax
+from . import reports, sales_tax, selling_places
 from .booking import book
 from .ledger import LineInput
 from .sale_changes import SaleChange, sale_changes
@@ -42,12 +42,13 @@ class SalesTaxReturn:
 def sales_tax_return(
     session: Session, state: str, period: str, changes: Sequence[SaleChange] | None = None
 ) -> SalesTaxReturn:
-    """eBay and Whatnot are left out (the marketplace collects). A refund comes off the period it was given in, like the
-    tax given back with it, so a period that is over never changes. ``changes`` saves reading them for every period."""
+    """eBay, Whatnot and a place of our own that collects the tax itself are left out. A refund comes off the period it
+    was given in, like the tax given back with it, so a period that is over never changes. ``changes`` saves reading
+    them for every period."""
     first, last = period_bounds(period)
     sales = session.scalars(
         select(Sale)
-        .where(Sale.channel.in_(sales_tax.OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
+        .where(selling_places.sales_we_tax(), Sale.sale_date.between(first, last))
         .options(selectinload(Sale.items), selectinload(Sale.pile_items))
     ).all()
     # Each sale with its price and shipping; what was given back in the period is below zero.
@@ -57,7 +58,7 @@ def sales_tax_return(
     amounts += [
         (change.sale, -change.refunded_cents, -change.shipping_cents)
         for change in (sale_changes(session) if changes is None else changes)
-        if change.sale.channel in sales_tax.OWN_SALE_CHANNELS and first <= change.day <= last
+        if selling_places.do_we_tax(change.sale) and first <= change.day <= last
     ]
     taxable = _taxed_trades_cents(session, state, first, last)
     other_states = shipping_left_out = 0

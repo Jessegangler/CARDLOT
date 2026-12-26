@@ -1,9 +1,9 @@
 // What an app or a card reader keeps of a sale. The usual fee from Settings is filled in until someone types another one.
 
-import { feeText, keepsFee, mayWaitForFee, type SalePayment } from "./saleLogic";
+import { feeText, keepsFee, mayWaitForFee, type SoldThrough } from "./saleLogic";
 
 interface Props {
-  payment: SalePayment;
+  payment: SoldThrough;
   /** What the buyer pays in all. */
   totalCents: number;
   /** Null until someone types here. */

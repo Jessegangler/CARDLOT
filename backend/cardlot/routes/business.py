@@ -13,7 +13,7 @@ from ..deps import CurrentUser, DbSession
 from ..models import BusinessProfile, User
 from ..permissions import Permission, may
 from ..services import accounts as acct
-from ..services import business, business_choices, business_logo, features, payment_fees, sales_tax
+from ..services import business, business_choices, business_logo, features, payment_fees, sales_tax, selling_places
 
 router = APIRouter(prefix="/api/business", tags=["business"])
 
@@ -59,6 +59,37 @@ class SportChoices(BaseModel):
     added: list[str] = []
 
 
+class UsualFeeIO(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    percent: str = Field(default="0", max_length=10)
+    fixed_cents: int = 0
+
+
+class SellingPlaceIn(BaseModel):
+    name: str = Field(max_length=100)
+    payment_method: acct.PaymentMethod
+    collects_tax: bool
+    fee: UsualFeeIO = UsualFeeIO()
+
+    def details(self) -> selling_places.PlaceDetails:
+        fee = payment_fees.UsualFee(**self.fee.model_dump())
+        return selling_places.PlaceDetails(self.name, self.payment_method, self.collects_tax, fee)
+
+
+class SellingPlaceOut(BaseModel):
+    """One of the business's own places to sell (#493). Everyone may read its name; who can't see how the business is
+    paid gets no more than that."""
+
+    id: int
+    channel: str  # what its sales are saved with: "place:3"
+    name: str
+    active: bool
+    payment_method: str = ""
+    collects_tax: bool = False
+    fee: UsualFeeIO = UsualFeeIO()
+
+
 class PaymentAccountOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -66,13 +97,6 @@ class PaymentAccountOut(BaseModel):
     name: str
     is_credit_card: bool
     active: bool
-
-
-class UsualFeeIO(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    percent: str = Field(default="0", max_length=10)
-    fixed_cents: int = 0
 
 
 class BusinessOut(BusinessIn):
@@ -90,6 +114,7 @@ class BusinessOut(BusinessIn):
     sports: SportChoices = SportChoices()  # what the sport pick lists offer (#494)
     collects_sales_tax: bool = False  # false: no screen mentions sales tax (#431)
     usual_fees: dict[str, UsualFeeIO] = {}  # what a way to be paid keeps, for the sale forms to fill in (#493)
+    places: list[SellingPlaceOut] = []
     payment_accounts: list[PaymentAccountOut] = []  # to pay with or be paid into, beside bank, cash, PayPal and Venmo
 
 
@@ -174,7 +199,14 @@ def _out(session: DbSession, user: User, row: BusinessProfile) -> BusinessOut:
     out.features_off = features.turned_off(session)
     out.sports = SportChoices(**business_choices.sport_choices(session))
     out.collects_sales_tax = bool(sales_tax.states(session))
+    for place in selling_places.places(session):
+        out.places.append(
+            SellingPlaceOut(id=place.id, channel=place.channel.value, name=place.name, active=place.hidden_at is None)
+        )
     if any(may(user, needed) for needed in NAMES_PAYMENT_ACCOUNTS):
+        for shown, place in zip(out.places, selling_places.places(session), strict=True):
+            shown.payment_method, shown.collects_tax = place.payment_method, place.collects_tax
+            shown.fee = UsualFeeIO.model_validate(selling_places.usual_fee(place))
         out.usual_fees = {
             payment: UsualFeeIO.model_validate(fee) for payment, fee in payment_fees.usual_fees(session).items()
         }
@@ -199,6 +231,28 @@ def save_usual_fees(body: dict[str, UsualFeeIO], session: DbSession, user: Curre
     """The whole list, by payment method."""
     fees = {payment: payment_fees.UsualFee(**fee.model_dump()) for payment, fee in body.items()}
     payment_fees.save(session, user, fees)
+    session.commit()
+    return _out(session, user, business.profile(session))
+
+
+@router.post("/selling-places")
+def add_selling_place(body: SellingPlaceIn, session: DbSession, user: CurrentUser) -> BusinessOut:
+    selling_places.add(session, user, body.details())
+    session.commit()
+    return _out(session, user, business.profile(session))
+
+
+@router.put("/selling-places/{place_id}")
+def change_selling_place(place_id: int, body: SellingPlaceIn, session: DbSession, user: CurrentUser) -> BusinessOut:
+    selling_places.change(session, user, place_id, body.details())
+    session.commit()
+    return _out(session, user, business.profile(session))
+
+
+@router.put("/selling-places/{place_id}/on")
+def show_selling_place(place_id: int, body: FeatureIn, session: DbSession, user: CurrentUser) -> BusinessOut:
+    """Off takes it off the list of places to sell; its past sales stay."""
+    selling_places.show(session, user, place_id, on=body.on)
     session.commit()
     return _out(session, user, business.profile(session))
 

@@ -4,6 +4,7 @@
  * Pure functions.
  */
 
+import { placesToSell } from "../../../lib/places";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
 import {
   FLAG_FIELDS,
@@ -142,8 +143,14 @@ export function sportIcon(sport: string): string {
   if (choices.added.includes(sport)) return OWN_SPORT_ICON;
   return SPORTS.find((each) => each.name === sport)?.icon ?? "❔";
 }
-/** Where a card is meant to sell. "" is not assigned yet. */
-export const ASSIGNED_TO = ["", "eBay", "Whatnot", "Card show inventory"];
+/** Where a card is meant to sell, the business's own places (#493) last. "" is not assigned yet. */
+export const placesToAssign = (): string[] => [
+  "",
+  "eBay",
+  "Whatnot",
+  "Card show inventory",
+  ...placesToSell().map((place) => place.name),
+];
 
 /** A blank listed price means "no price" (null), not $0.00. */
 function listedCents(text: string): number | null {

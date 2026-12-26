@@ -123,11 +123,25 @@ server, such as the host's daily backups? Then its data stays in those until the
 
 ## Update it
 
-`cardlot-update`, as root. It shows what changed and asks once, closes every business, saves a checked backup of each,
-updates CARDLOT and opens them again. If anything fails for one, the version from before comes back for all, with their
-books. Was it cut off halfway? Run it
-again: it keeps the new version if that had opened, and goes back if not. CARDLOT stays closed while it is half done.
-People can't use CARDLOT for those minutes, so not during a show or an import.
+`cardlot-update`, as root. A new version goes to one business first, then to three more, then to everyone. **Make your
+own business the first on the server,** so that you are the one who tries it. The steps:
+
+1. Run `cardlot-update`. It shows what changed and asks once. It builds the version while everyone works on, saves a
+   checked backup of the first business, and opens that one with it.
+2. Work with it for a day or so. Then run `cardlot-update` again for the next three, and once more for the rest. The
+   front desk comes last, and then CARDLOT is closed for a moment for everyone.
+
+A business is closed for less than a minute, but not during a show or an import, please.
+
+- **If it doesn't open** at one business, that one gets its version and books from before at once, and the others go on.
+  `cardlot-update` says which. It gets the next version again. At the very first one, nobody else gets it.
+- **A mistake that shows later:** `cardlot-update --go-back 1` gives business 1 its version and books from before.
+  Anything entered since is then gone. Usually it is better to fix it, and `cardlot-update --newest` gives that version
+  to the first business instead of going on with this one.
+- **Cut off halfway?** Run it again. A business whose books were just going back stays closed until then.
+
+Next to `/opt/cardlot`, which only holds the code to make versions from, `/opt/cardlot-versions` has the versions that
+run. An older one is deleted once nobody needs it.
 
 ## Put a backup back
 
@@ -144,7 +158,7 @@ cardlot@1`, `cardlot-manage 1 restore <file>`, `systemctl start cardlot@1`. The 
 | Its own key for the eBay and bank sign-ins                                                           | `/var/lib/cardlot-key/1`                                                                                                                          |
 | The front desk's list of businesses and logins, with a copy of each of the last 14 days in `backups` | `/var/lib/cardlot-desk`                                                                                                                           |
 | Settings and keys, for every business. Never in the repo or a chat                                   | `/etc/cardlot/settings.env`, then `systemctl restart cardlot`                                                                                     |
-| The code. CARDLOT can't change it                                                                    | `/opt/cardlot`                                                                                                                                    |
+| The versions that run, and `business/1`, a link to the one of business 1. CARDLOT can't change them  | `/opt/cardlot-versions`                                                                                                                           |
 | What went wrong                                                                                      | `journalctl -u cardlot@1 -n 50` for business 1, `journalctl -u cardlot -n 50` for the front desk, `journalctl -u caddy -n 50` for the web address |
 | Commands for business 1, such as `backup`                                                            | `cardlot-manage 1 <command>`                                                                                                                      |
 | Close or open business 1                                                                             | `systemctl stop cardlot@1`, `systemctl start cardlot@1`. Without the number: all of them                                                          |

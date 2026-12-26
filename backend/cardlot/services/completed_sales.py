@@ -16,6 +16,7 @@ from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, Sale, SaleItem, SaleItemOutcome, User
 from ..permissions import Permission, require
+from . import selling_places
 from .accounts import FEE_ACCOUNT_BY_PAYMENT_METHOD
 from .trades import TradedOut, traded_out
 
@@ -119,12 +120,15 @@ def set_sheet_channel(session: Session, user: User, card_ids: list[int], channel
     cards = list(session.scalars(select(Card).where(Card.id.in_(card_ids), Card.sheet_sold_date.is_not(None))))
     if len(cards) != len(set(card_ids)):
         raise BookkeepingError("Only sales that came in with the inventory sheet can be given a channel here.")
+    if channel.place_id is not None:
+        selling_places.in_use(session, channel.place_id)
     changed = [card for card in cards if card.sold_channel != channel]
     for card in changed:
         card.sold_channel = channel
     if changed:
         serials = ", ".join(card.serial for card in changed)
-        audit.log(session, user, "card.sold_channel", "card", "", f"{channel.value}: {serials}")
+        where = selling_places.names(session).get(channel, channel.value)
+        audit.log(session, user, "card.sold_channel", "card", "", f"{where}: {serials}")
     return len(changed)
 
 

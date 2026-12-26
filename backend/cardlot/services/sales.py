@@ -16,7 +16,7 @@ from ..models import Channel, Consignment, EntrySource, JournalEntry, Sale, Sale
 from ..money import split_proportional
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import consigned_sales, sales_tax
+from . import consigned_sales, sales_tax, selling_places
 from .booking import book
 from .cards import card_leaving, check_lowest_price, load_sellable_card, take_one_sold
 from .ledger import LineInput
@@ -63,26 +63,37 @@ def record_direct_sale(
     from_pile: Sequence[SoldFromPile] = (),
     post_now: bool = False,
     fee_cents: int | None = None,
+    place_id: int | None = None,
 ) -> Sale:
     """B4 A, once paid: debit the payment account; credit 4000 per card, 4110 shipping, 2230 tax; COGS per card.
     ``fee_cents`` is what PayPal, Venmo, an app or a card reader kept, when known (#272, #493): it goes to the fee
-    account and comes off what landed there. None leaves it for later (``add_fee``); the profit is then before fees."""
+    account and comes off what landed there. None leaves it for later (``add_fee``); the profit is then before fees.
+    ``place_id`` is one of the business's own places to sell (#493). It pays into its own account, whatever
+    ``payment_method`` says, always with its fee, and without our sales tax when it collects that itself."""
     require(user, "record sales", Permission.SELL)
+    place = None if place_id is None else selling_places.in_use(session, place_id)
+    if place:
+        payment_method = acct.PaymentMethod(place.payment_method)
+        if fee_cents is None:
+            raise BookkeepingError(f"Type what {place.name} kept of this sale, or 0.")
+    else:
+        _check_fee(payment_method, fee_cents)
     _check_payment_method(session, payment_method)
-    _check_fee(payment_method, fee_cents)
     if not cards and not from_pile:
         raise BookkeepingError("A sale needs at least one card.")
     price_cents = sum(sold.price_cents for sold in [*cards, *from_pile])
     tax = sales_tax.rule(session, buyer_state, entry_date)
+    place_taxes = place is not None and place.collects_tax
     sale = Sale(
-        channel=Channel.DIRECT,
+        channel=place.channel if place else Channel.DIRECT,
+        place_collects_tax=place_taxes,
         sale_date=entry_date,
         buyer_contact_id=buyer_id,
         buyer_state=buyer_state.upper(),
         payment_method=payment_method.value,
         shipping_cents=shipping_cents,
-        tax_cents=tax.direct_sale(price_cents, shipping_cents),
-        shipping_taxed=tax.taxes_shipping(shipping_cents),
+        tax_cents=0 if place_taxes else tax.direct_sale(price_cents, shipping_cents),
+        shipping_taxed=not place_taxes and tax.taxes_shipping(shipping_cents),
     )
     lines = _sold_card_lines(session, user, sale, cards) + _pile_lines(session, sale, from_pile)
     lines += [
@@ -95,7 +106,7 @@ def record_direct_sale(
     ]
     if fee_cents is not None:
         lines += _fee_lines(session, sale, fee_cents)
-    sale.entry_id = _book_sale(session, user, entry_date, reference, Channel.DIRECT, lines, buyer_id, post_now).id
+    sale.entry_id = _book_sale(session, user, entry_date, reference, sale.channel, lines, buyer_id, post_now).id
     return sale
 
 
@@ -125,7 +136,7 @@ def _fee_lines(session: Session, sale: Sale, fee_cents: int) -> list[LineInput]:
         return []
     method = acct.PaymentMethod(sale.payment_method)
     return [
-        LineInput(acct.account_id(session, acct.fee_account(method)), debit_cents=fee_cents),
+        LineInput(acct.account_id(session, selling_places.fee_account(sale)), debit_cents=fee_cents),
         LineInput(acct.payment_account_id(session, method), credit_cents=fee_cents),
     ]
 

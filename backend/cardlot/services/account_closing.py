@@ -23,9 +23,6 @@ DAYS_TO_CHANGE_YOUR_MIND = 30
 def close(session: Session, desk_key: str, plaid: PlaidClient | None) -> date:
     """Answers the day on which everything is deleted. A bank that can't be cut off now stops it."""
     owner = _owner(session, desk_key)
-    already = session.scalar(select(AccountClosing.delete_on))
-    if already is not None:
-        return already
     try:
         bank_connections.end_all(session, plaid)
     except BookkeepingError as problem:
@@ -33,6 +30,8 @@ def close(session: Session, desk_key: str, plaid: PlaidClient | None) -> date:
     ebay_account.forget_sign_in(session)
     ebay_health.forget(session)
     delete_on = datetime.now(UTC).date() + timedelta(days=DAYS_TO_CHANGE_YOUR_MIND)
+    # A restored backup can bring back the day of an earlier closing, which they had changed their mind about.
+    session.execute(delete(AccountClosing))
     session.add(AccountClosing(delete_on=delete_on))
     audit.log(session, owner, "business.close", "business", detail=f"deleted on {delete_on.isoformat()}")
     return delete_on

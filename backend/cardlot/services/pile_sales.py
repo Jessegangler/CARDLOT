@@ -38,6 +38,7 @@ def record_direct_sale(
     buyer_id: int | None = None,
     post_now: bool = False,
     fee_cents: int | None = None,
+    place_id: int | None = None,
 ) -> Sale:
     """A direct sale of logged cards, cards from the pile, or both. At an event the buyer is standing there, so more
     than the pile holds can be sold. Here nobody is waiting, so the count has to be right first."""
@@ -56,6 +57,7 @@ def record_direct_sale(
         buyer_id=buyer_id,
         post_now=post_now,
         fee_cents=fee_cents,
+        place_id=place_id,
     )
     entry = session.get(JournalEntry, sale.entry_id)
     for cards_sold, item, sold in zip(from_pile, sale.pile_items, taken, strict=True):

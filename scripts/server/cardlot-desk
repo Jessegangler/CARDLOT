@@ -8,7 +8,7 @@ set -euo pipefail
 # systemd reads the settings the way the service gets them: the links it prints start with the web address in there.
 exec systemd-run --quiet --pty --pipe --collect --wait \
   --uid=cardlot-desk \
-  --working-directory=/opt/cardlot/backend \
+  --working-directory=/ \
   --property=EnvironmentFile=/etc/cardlot/settings.env \
   --property=UMask=0077 \
-  /opt/cardlot/backend/.venv/bin/python -m cardlot.front_desk "$@"
+  /opt/cardlot-versions/desk/backend/.venv/bin/python -m cardlot.front_desk "$@"

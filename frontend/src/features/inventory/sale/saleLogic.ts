@@ -5,7 +5,8 @@
  * 2230 tax, and moves each card's cost to 5000. Pure functions in whole cents.
  */
 
-import { directTax, type TaxRule } from "../../../lib/salesTax";
+import { isPlace, placeOf, type PlaceChannel } from "../../../lib/places";
+import { directTax, NO_TAX, type TaxRule } from "../../../lib/salesTax";
 import { accountsToBePaidInto, paymentName, type AccountPayment } from "../../../lib/moneyAccounts";
 import { hasUsualFee, usualFeeCents } from "../../../lib/usualFees";
 import type { CardRow } from "../cards/cardsApi";
@@ -30,14 +31,21 @@ export const waysToBePaid = (): [SalePayment, string][] =>
     paymentName(payment, SALE_PAYMENT_LABELS),
   ]);
 
-/** A PayPal or Venmo fee can be added later (`FeesToAdd`). Any other is typed with the sale. */
-export const mayWaitForFee = (payment: SalePayment) => payment === "paypal" || payment === "venmo";
+/** How a sale in "Sell to a buyer" is paid: to us, or at one of the business's own places to sell (#493). */
+export type SoldThrough = SalePayment | PlaceChannel;
 
-/** PayPal, Venmo and every way to pay with a usual fee keep one; cash and Zelle don't. */
-export const keepsFee = (payment: SalePayment) => mayWaitForFee(payment) || hasUsualFee(payment);
+/** What the buyer's state asks us to collect. Nothing where the place collects the sales tax itself. */
+export const taxThrough = (through: SoldThrough, tax: TaxRule | null): TaxRule | null =>
+  tax && placeOf(through)?.collects_tax ? { ...NO_TAX, state: tax.state } : tax;
+
+/** A PayPal or Venmo fee can be added later (`FeesToAdd`). Any other is typed with the sale. */
+export const mayWaitForFee = (payment: SoldThrough) => payment === "paypal" || payment === "venmo";
+
+/** PayPal, Venmo, a place of our own and every way to pay with a usual fee keep one; cash and Zelle don't. */
+export const keepsFee = (payment: SoldThrough) => mayWaitForFee(payment) || hasUsualFee(payment);
 
 /** What the fee box shows: what was typed, or else the usual fee. `typed` is null until someone types in it. */
-export function feeText(payment: SalePayment, typed: string | null, totalCents: number): string {
+export function feeText(payment: SoldThrough, typed: string | null, totalCents: number): string {
   if (typed !== null) return typed;
   const usual = usualFeeCents(payment, totalCents);
   return usual === null ? "" : (usual / 100).toFixed(2);
@@ -195,7 +203,7 @@ export interface SaleProfit {
  * their owner gets when they are someone else's. */
 export function saleProfit(
   input: SaleInput,
-  payment: SalePayment,
+  payment: SoldThrough,
   feeTyped: string,
   totalCents: number,
   pileCostCents: number,
@@ -212,7 +220,7 @@ export function saleProfit(
 }
 
 /** The fee as it is in the box. Empty is fine where it can be added later. */
-export function readSaleFee(payment: SalePayment, typed: string, totalCents: number) {
+export function readSaleFee(payment: SoldThrough, typed: string, totalCents: number) {
   if (!keepsFee(payment)) return { cents: null, problem: "" };
   if (typed.trim() === "") return { cents: null, problem: mayWaitForFee(payment) ? "" : "Type the fee, or 0." };
   const cents = parseDollarsToCents(typed);
@@ -222,7 +230,7 @@ export function readSaleFee(payment: SalePayment, typed: string, totalCents: num
 }
 
 /** The invoice as text, to paste in a DM. */
-export function invoiceText(input: SaleInput, preview: SalePreview, payment: SalePayment, seller: string): string {
+export function invoiceText(input: SaleInput, preview: SalePreview, payment: SoldThrough, seller: string): string {
   return [
     `${seller}, invoice for ${input.buyerName.trim()}`,
     "",
@@ -233,7 +241,8 @@ export function invoiceText(input: SaleInput, preview: SalePreview, payment: Sal
   ].join("\n");
 }
 
-export function howToPay(payment: SalePayment): string {
+export function howToPay(payment: SoldThrough): string {
+  if (isPlace(payment)) return `Paid at ${placeOf(payment)?.name}.`;
   return payment === "show_cash"
     ? "Paid in cash."
     : `Pay with ${paymentName(payment, SALE_PAYMENT_LABELS)}, using the business payment link only.`;

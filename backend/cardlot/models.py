@@ -8,6 +8,7 @@ next steps of docs/WORK_PLAN.md.
 from __future__ import annotations
 
 import enum
+import re
 from datetime import UTC, date, datetime
 
 from sqlalchemy import (
@@ -22,10 +23,12 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    TypeDecorator,
     UniqueConstraint,
     func,
     select,
 )
+from sqlalchemy.engine import Dialect
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -302,8 +305,14 @@ class ExpenseKind(Base):
     hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+OWN_PLACE = "place:"
+
+
 class Channel(enum.StrEnum):
-    """Where a sale or event happened (B0: every entry carries a channel)."""
+    """Where a sale or event happened (B0: every entry carries a channel).
+
+    The ones below have always been there. A place the business added itself, such as its own website, is ``place:`` and
+    its id (#493), so it is saved and sent in the same field."""
 
     EBAY = "ebay"
     WHATNOT = "whatnot"
@@ -312,6 +321,55 @@ class Channel(enum.StrEnum):
     TRADE = "trade"
     CONSIGNMENT = "consignment"  # our card, sold by someone else for a fee (#294)
     NONE = "none"
+
+    @classmethod
+    def _missing_(cls, value: object) -> Channel | None:
+        """What ``Channel(value)`` gives for a value that isn't listed above; None refuses it."""
+        if not isinstance(value, str) or not re.fullmatch(OWN_PLACE + r"[1-9][0-9]{0,8}", value):
+            return None
+        channel = str.__new__(cls, value)
+        channel._name_ = channel._value_ = value
+        return channel
+
+    @property
+    def place_id(self) -> int | None:
+        return int(self.value.removeprefix(OWN_PLACE)) if self.value.startswith(OWN_PLACE) else None
+
+    @classmethod
+    def saved_as(cls, name: str) -> Channel:
+        """From the word in the database: "EBAY" or "place:3"."""
+        return cls(name) if name.startswith(OWN_PLACE) else cls[name]
+
+
+class ChannelColumn(TypeDecorator[Channel]):
+    """Saves a channel by its name, as an ``Enum`` column does, and leaves room for the business's own places."""
+
+    impl = String(20)
+    cache_ok = True
+
+    def process_bind_param(self, value: str | None, dialect: Dialect) -> str | None:
+        return None if value is None else Channel(value).name
+
+    def process_result_value(self, value: str | None, dialect: Dialect) -> Channel | None:
+        return None if value is None else Channel.saved_as(value)
+
+
+class SellingPlace(Base):
+    """A place to sell that the business added itself (services/selling_places.py)."""
+
+    __tablename__ = "selling_places"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(40))
+    fee_percent: Mapped[str] = mapped_column(String(10), default="0")  # of everything the buyer pays: "2.9"
+    fee_fixed_cents: Mapped[int] = mapped_column(Integer, default=0)
+    collects_tax: Mapped[bool] = mapped_column(Boolean)
+    payment_method: Mapped[str] = mapped_column(String(30))  # the account it pays into, as a sale saves it
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def channel(self) -> Channel:
+        return Channel(f"{OWN_PLACE}{self.id}")
 
 
 class CardStatus(enum.StrEnum):
@@ -342,7 +400,7 @@ class Card(Base):
     purchase_fees_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # B1 B: cheap similar cards from a bulk lot are one row; cost per card = cost_cents / group_count.
     group_count: Mapped[int] = mapped_column(Integer, default=1)
-    sold_channel: Mapped[Channel | None] = mapped_column(Enum(Channel), nullable=True)
+    sold_channel: Mapped[Channel | None] = mapped_column(ChannelColumn, nullable=True)
     purchase_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Which purchase or lot the card came from (the sheet's 'Details' column, e.g. 'JLJ Curveball').
     lot: Mapped[str] = mapped_column(String(120), default="")
@@ -1191,7 +1249,7 @@ class JournalEntry(Base):
     entry_date: Mapped[date] = mapped_column(Date, index=True)
     reference: Mapped[str] = mapped_column(String(160))
     source: Mapped[EntrySource] = mapped_column(Enum(EntrySource))
-    channel: Mapped[Channel] = mapped_column(Enum(Channel), default=Channel.NONE)
+    channel: Mapped[Channel] = mapped_column(ChannelColumn, default=Channel.NONE)
     contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
     status: Mapped[EntryStatus] = mapped_column(Enum(EntryStatus), default=EntryStatus.DRAFT)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
@@ -1329,7 +1387,9 @@ class Sale(Base):
     __tablename__ = "sales"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    channel: Mapped[Channel] = mapped_column(Enum(Channel))
+    channel: Mapped[Channel] = mapped_column(ChannelColumn)
+    # At a place of our own (#493) that collects the sales tax itself: then none of it is ours to pay.
+    place_collects_tax: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     sale_date: Mapped[date] = mapped_column(Date, index=True)
     order_number: Mapped[str] = mapped_column(String(60), default="")
     buyer_contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
@@ -1441,7 +1501,7 @@ class Payout(Base):
     __table_args__ = (UniqueConstraint("channel", "payout_ref"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    channel: Mapped[Channel] = mapped_column(Enum(Channel))
+    channel: Mapped[Channel] = mapped_column(ChannelColumn)
     payout_ref: Mapped[str] = mapped_column(String(60))
     payout_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     deposit_date: Mapped[date] = mapped_column(Date)

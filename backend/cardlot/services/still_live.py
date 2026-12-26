@@ -15,7 +15,7 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, StillLiveOnEbay, User, utcnow
 from ..permissions import Permission, require
-from . import ebay_health
+from . import ebay_health, selling_places
 from .ebay_ending import can_end, on_open_whatnot_show
 
 EBAY_ITEM_PAGE = "https://www.ebay.com/itm/"
@@ -48,14 +48,14 @@ class StillLive:
     end_problem: str  # why CARDLOT's last try to end it by itself failed, or ""
 
 
-def _shown(row: StillLiveOnEbay, connected: bool) -> StillLive:
+def _shown(session: Session, row: StillLiveOnEbay, connected: bool) -> StillLive:
     link, say = _link(row.ebay_item_id)
     return StillLive(
         id=row.id,
         card_id=row.card_id,
         serial=row.card.serial,
         description=row.card.description,
-        how=HOW_WORDS.get(row.how, row.how),
+        how=HOW_WORDS.get(row.how) or selling_places.sold_at(session, row.how),
         left_at=row.left_at,
         ebay_item_id=row.ebay_item_id,
         link=link,
@@ -78,7 +78,7 @@ def _waiting():
 
 def still_live(session: Session, ebay_connected: bool = False) -> list[StillLive]:
     """Every card still waiting for its eBay listing to be ended, oldest first."""
-    return [_shown(row, ebay_connected) for row in session.scalars(_waiting().order_by(StillLiveOnEbay.id))]
+    return [_shown(session, row, ebay_connected) for row in session.scalars(_waiting().order_by(StillLiveOnEbay.id))]
 
 
 def count_still_live(session: Session) -> int:

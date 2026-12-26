@@ -39,6 +39,7 @@ from ..models import (
     utcnow,
 )
 from ..permissions import Permission, require
+from . import selling_places
 from .accounts import PaymentMethod
 from .ebay_payouts import LABEL
 from .sale_lookup import orders_refunded_in_full, waiting_item_ids
@@ -160,11 +161,12 @@ def _shipments(session: Session, today: date, shipped_since: datetime | None) ->
 
 def _from_sales(session: Session, today: date, start: date, shipped_since: datetime | None) -> list[Shipment]:
     handed_over = (Sale.payment_method == PaymentMethod.SHOW_CASH.value) & (Sale.shipping_cents == 0)
+    own_and_sent = selling_places.own_sales() & (Sale.channel != Channel.IN_PERSON) & ~handed_over
     sales = session.scalars(
         select(Sale)
         .where(
             Sale.sale_date >= start,
-            or_(Sale.channel == Channel.EBAY, (Sale.channel == Channel.DIRECT) & ~handed_over),
+            or_(Sale.channel == Channel.EBAY, own_and_sent),
             Sale.shipped_at.is_(None) if shipped_since is None else Sale.shipped_at >= shipped_since,
         )
         .options(
@@ -175,6 +177,7 @@ def _from_sales(session: Session, today: date, start: date, shipped_since: datet
     ).all()
     if not sales:
         return []
+    places = selling_places.names(session)
     refunded = waiting_item_ids(session)
     refunded_orders = set(orders_refunded_in_full(session))
     orders = [sale.order_number for sale in sales if sale.order_number]
@@ -202,7 +205,7 @@ def _from_sales(session: Session, today: date, start: date, shipped_since: datet
                 kind=Kind.SALE,
                 id=sale.id,
                 cards=cards,
-                channel=CHANNEL_WORDS[sale.channel],
+                channel=CHANNEL_WORDS.get(sale.channel) or places[sale.channel.value],
                 sold_date=sale.sale_date,
                 days_waiting=_days(sale.sale_date, today),
                 note=_note(sale, sale.order_number in labelled),

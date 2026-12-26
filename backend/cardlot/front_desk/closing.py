@@ -87,6 +87,8 @@ def close_account(
 ) -> ClosingOut:
     business, desk_key = _picked(request, session, person, token)
     ask_password(request, session, person, body.current_password)
+    if business.delete_on is not None:  # closing it twice doesn't move the day
+        return _closing_out(business.delete_on)
     said = request.app.state.server.ask(business.number, "close-account", {"desk_key": desk_key})
     delete_on = date.fromisoformat(said["delete_on"])
     request.app.state.businesses.close_account(business.number, delete_on)

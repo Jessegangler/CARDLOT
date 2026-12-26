@@ -6,8 +6,8 @@ Description=Delete the half-made or closed CARDLOT business %i
 
 [Service]
 Type=oneshot
-WorkingDirectory=/opt/cardlot/backend
-ExecStart=/opt/cardlot/backend/.venv/bin/python -m cardlot.front_desk.throw_away %i
+WorkingDirectory=/
+ExecStart=/opt/cardlot-versions/desk/backend/.venv/bin/python -m cardlot.front_desk.throw_away %i
 ReadWritePaths=-/var/lib/cardlot -/var/lib/cardlot-key
 ProtectSystem=strict
 ProtectHome=yes

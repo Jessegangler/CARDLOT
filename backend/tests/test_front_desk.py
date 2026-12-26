@@ -3,7 +3,6 @@ right one. The businesses here are real, but in this program instead of behind a
 
 from __future__ import annotations
 
-import json
 import sqlite3
 import time
 from argparse import Namespace
@@ -16,7 +15,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from cardlot import server_updater
 from cardlot.api import create_app
 from cardlot.config import DeskSettings
 from cardlot.db import session_scope
@@ -29,12 +27,22 @@ from cardlot.front_desk.closing import delete_what_is_closed
 from cardlot.front_desk.headers import FROM_DESK, PERSON
 from cardlot.front_desk.new_business import NewBusiness, make
 from cardlot.front_desk.throw_away import throw_away
-from cardlot.models import Account, AccountKind, AuditLog, BankConnection, BusinessProfile, EbayConnection, Role, User
+from cardlot.front_desk.versions import Versions
+from cardlot.models import (
+    Account,
+    AccountClosing,
+    AccountKind,
+    AuditLog,
+    BankConnection,
+    BusinessProfile,
+    EbayConnection,
+    Role,
+    User,
+)
 from cardlot.plaid import PlaidError
 from cardlot.services import desk_people, second_step
 from cardlot.services.backups import BackupPlan, back_up
 from cardlot.services.restore import restore
-from cardlot.services.update_steps import UpdateFailed
 
 ADDRESS = "https://cards.example.com"
 VISITOR = "203.0.113.9"
@@ -159,7 +167,10 @@ class Desk:
         self.folder = folder / "desk"
         self.folder.mkdir()
         self.server = RealBusinesses(folder / "data")
-        self.app = create_desk(self.folder, self.server, DeskSettings(ADDRESS, None), lambda _password: False)
+        self.versions = Versions(folder / "versions")
+        self.app = create_desk(
+            self.folder, self.server, DeskSettings(ADDRESS, None), lambda _password: False, self.versions
+        )
         self.session_factory = self.app.state.session_factory
 
     def make(self, name, email, username="sam"):
@@ -249,6 +260,23 @@ def test_everyone_goes_straight_into_their_own_business(two):
         assert (me["username"], me["role"], me["more_businesses"]) == (username, "approver", False)
         assert browser.get("/api/business").json()["display_name"] == name
         assert [each["name"] for each in browser.get("/api/businesses").json()["businesses"]] == [name]
+
+
+def test_each_business_gets_the_screens_of_its_own_version(two):
+    old, new = "a" * 40, "b" * 40
+    for version in (old, new):
+        page = two.versions.folder(version) / "frontend/dist/index.html"
+        page.parent.mkdir(parents=True)
+        page.write_text(f"<html><head></head>{version}</html>")
+    two.versions.use_at_desk(old)
+    two.versions.use(1, new)
+    for browser, version in ((two.sign_in(SAM), new), (two.sign_in(PAT), old)):
+        assert browser.get("/api/auth/me").headers["x-cardlot-version"] == version
+        page = browser.get("/page")
+        assert f'content="{version}"' in page.text and page.headers["cache-control"] == "no-cache"
+    for made_up in ("", "../desk", "c" * 40):
+        page = two.browser().get("/page", headers={"Cookie": f"cardlot_version={made_up}"})
+        assert f'content="{old}"' in page.text
 
 
 def test_nothing_a_browser_says_gets_it_into_another_business(two):
@@ -613,6 +641,30 @@ def test_an_owner_closes_the_account_and_can_still_read_for_30_days(two):
     assert two.sign_in(PAT).get(CLOSING).json()["delete_on"] is None
 
 
+def test_a_day_that_came_back_with_a_backup_never_shortens_the_30_days(two):
+    """They closed it and kept it, and later restored a backup from in between."""
+    sam = two.sign_in(SAM)
+    with session_scope(two.server.apps[1].state.session_factory) as session:
+        session.add(AccountClosing(delete_on=date(2026, 1, 1)))
+    assert closed(two, sam)["delete_on"] == in_30_days().isoformat()
+    assert closed(two, sam)["delete_on"] == in_30_days().isoformat()  # twice changes nothing
+    with session_scope(two.server.apps[1].state.session_factory) as session:
+        assert session.scalars(select(AccountClosing.delete_on)).all() == [in_30_days()]
+
+
+def test_a_deletion_that_goes_wrong_keeps_no_other_business_closed(two, monkeypatch):
+    opened = []
+
+    def fail(*_):
+        raise RuntimeError("TEST: the disk is full")
+
+    monkeypatch.setattr("cardlot.front_desk.app.open_all", lambda _server, businesses: opened.extend(businesses) or [])
+    monkeypatch.setattr("cardlot.front_desk.closing.delete_what_is_closed", fail)
+    with pytest.raises(RuntimeError):
+        two.app.state.desk.open_everything()
+    assert [each.number for each in opened] == [1, 2]
+
+
 def test_only_an_owner_closes_the_account(two):
     alex = two.browser()
     token = two.invite(two.sign_in(SAM), ALEX)
@@ -753,30 +805,3 @@ def test_its_health_is_that_of_every_business(two):
     assert client.get("/health").status_code == 200
     two.server.close(2)
     assert (client.get("/health").status_code, client.get("/health").json()["closed"]) == (503, [2])
-
-
-# An update backs up and puts back every business
-
-
-def test_an_update_goes_back_for_every_business_it_can(tmp_path, monkeypatch):
-    for number in ("1", "2", "10"):
-        (tmp_path / number).mkdir()
-        with closing(sqlite3.connect(tmp_path / number / "cardlot.db")):
-            pass
-        (tmp_path / number / "cardlot.db").touch()
-    (tmp_path / "3").mkdir()  # nothing in it yet
-    assert server_updater.businesses_here(tmp_path) == ["1", "2", "10"]
-
-    ran = []
-
-    def pretend_run(command, _cwd):
-        ran.append(command[1:])
-        if command[1] == "1":
-            raise UpdateFailed("TEST damaged")
-
-    monkeypatch.setattr(server_updater, "run", pretend_run)
-    backups = tmp_path / "backups.json"
-    backups.write_text(json.dumps({"1": "/a.db", "2": "/b.db"}))
-    with pytest.raises(UpdateFailed, match="Business 1: TEST damaged"):
-        server_updater.OnlineServer().restore(backups)
-    assert ran == [["1", "restore", "/a.db"], ["2", "restore", "/b.db"]]
