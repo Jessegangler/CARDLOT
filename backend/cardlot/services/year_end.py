@@ -10,6 +10,7 @@ The year is the business year; "Dec 31" below means its last day.
 * refunds-and-returns.csv: what was given back or came back in the year, with its date, also for older sales;
 * unsold-inventory.csv: cards in stock on Dec 31, at cost;
 * sales-tax.csv: the figures of each state and filing period, where the business collects sales tax;
+* schedule-c.csv or owner-pay.csv, for a business that files that way: see tax_files.py;
 * partner-shares.csv: the year's net profit and each partner's share, for the 1065 and the K-1s. Only for a business
   that splits its profit;
 * platform-sales.csv: eBay and Whatnot income in the books, to check against their 1099-Ks;
@@ -48,6 +49,7 @@ from ..money import fmt
 from . import (
     business,
     dashboard,
+    features,
     low_value_cards,
     mileage_file,
     owners,
@@ -58,6 +60,7 @@ from . import (
     sales_tax_returns,
     statements,
     stock_on_date,
+    tax_files,
     tax_filing,
 )
 from .kept_files import kept_file
@@ -71,6 +74,8 @@ COVER_SHEET = "READ-ME-FIRST.txt"
 PARTNER_SHARES = "partner-shares.csv"
 # What each file in the package is for, in the order the cover sheet lists them.
 FILE_GUIDE = {
+    tax_files.SCHEDULE_C: "The Profit and Loss by the lines of Schedule C.",
+    tax_files.OWNER_PAY: "What each owner took out and put in.",
     "profit-and-loss.csv": "Income and expenses for the year.",
     "balance-sheet.csv": "Assets, liabilities and each owner's capital on {last}.",
     "trial-balance.csv": "Every account's balance on {last}.",
@@ -80,7 +85,7 @@ FILE_GUIDE = {
     "unsold-inventory.csv": "Cards in stock on {last}, at cost.",
     SALES_TAX_FILE: "Sales tax figures for each state and filing period.",
     PARTNER_SHARES: "Net profit and each partner's share (1065 and K-1s).",
-    "platform-sales.csv": "eBay and Whatnot income, to check against their 1099-Ks.",
+    "platform-sales.csv": "{platforms} income, to check against their 1099-Ks.",
     "mileage-log.csv": "Drives from Jan 1 to Dec 31, {year}, with totals per driver.",
     "receipts/": "Receipts kept with the year's entries, named <entry>-<receipt>-<name>.",
     "uploads/": "The original statements, payout files and imports behind the year.",
@@ -115,6 +120,7 @@ def tax_summary(session: Session, year: int) -> TaxSummary:
     shares = [] if why else periods.owners_shares(session, year)
     from_pile = low_value_cards.given_away(session, first, last)
     logged = problems.cards_given_away(session, first, last)
+    off = features.turned_off(session)
     sales = dashboard.sales_by_channel(session, first, last)
     return TaxSummary(
         year=year,
@@ -123,7 +129,7 @@ def tax_summary(session: Session, year: int) -> TaxSummary:
         share_words={owner.name: owners.words_between(session, owner, first, last) for owner, _ in shares},
         no_split_because=why,
         filing=tax_filing.filing(session, year),
-        platform_sales={channel: sales[channel] for channel in PLATFORMS},
+        platform_sales={channel: sales[channel] for channel in PLATFORMS if sales[channel] or channel not in off},
         giveaways=low_value_cards.Pool(from_pile.cards + logged.cards, from_pile.cost_cents + logged.cost_cents),
     )
 
@@ -151,6 +157,10 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
         "unsold-inventory.csv": _unsold_inventory(session, last),
         **_sales_tax(session, first, last, changes),
         **_tax_summary_tables(summary),
+        **{
+            name: build(session, first, last)
+            for name, build in tax_files.FILES_BY_TREATMENT.get(summary.filing.treatment, {}).items()
+        },
         "mileage-log.csv": mileage_file.log_table(session, year),
     }
     buffer = io.BytesIO()
@@ -161,7 +171,7 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
             first,
             last,
             sales_tax.home_rule(session, last),
-            has_sales_tax=SALES_TAX_FILE in tables,
+            files=[*tables, f"{RECEIPTS_FOLDER}/", f"{UPLOADS_FOLDER}/"],
         )
         package.writestr(COVER_SHEET, cover)
         for name, table in tables.items():
@@ -364,15 +374,18 @@ def _uploads_of_year(session: Session, files_dir: Path | None, first: date, last
 
 
 def _tax_summary_tables(summary: TaxSummary) -> dict[str, Table]:
-    platforms = [["Platform", f"Income in the books, {summary.year}"]]
-    platforms += [[PLATFORMS[channel], fmt(cents)] for channel, cents in summary.platform_sales.items()]
-    platforms.append(["A 1099-K shows gross sales before fees and refunds, so it is usually higher.", ""])
-    if not summary.partner_shares:
-        return {"platform-sales.csv": platforms}
-    shares = [["Partner", "Share", "Net profit share"]]
-    shares += [[name, summary.share_words[name], fmt(cents)] for name, cents in summary.partner_shares.items()]
-    shares.append(["Total", "", fmt(summary.net_profit_cents)])
-    return {PARTNER_SHARES: shares, "platform-sales.csv": platforms}
+    tables = {}
+    if summary.partner_shares:
+        shares = [["Partner", "Share", "Net profit share"]]
+        shares += [[name, summary.share_words[name], fmt(cents)] for name, cents in summary.partner_shares.items()]
+        shares.append(["Total", "", fmt(summary.net_profit_cents)])
+        tables[PARTNER_SHARES] = shares
+    if summary.platform_sales:
+        platforms = [["Platform", f"Income in the books, {summary.year}"]]
+        platforms += [[PLATFORMS[channel], fmt(cents)] for channel, cents in summary.platform_sales.items()]
+        platforms.append(["A 1099-K shows gross sales before fees and refunds, so it is usually higher.", ""])
+        tables["platform-sales.csv"] = platforms
+    return tables
 
 
 def _receipts_of_year(session: Session, files_dir: Path | None, first: date, last: date) -> list[tuple[Path, str]]:
@@ -394,7 +407,7 @@ def _receipts_of_year(session: Session, files_dir: Path | None, first: date, las
 
 
 def _cover_sheet(
-    summary: TaxSummary, structure: str, first: date, last: date, home_tax: sales_tax.TaxRule, *, has_sales_tax: bool
+    summary: TaxSummary, structure: str, first: date, last: date, home_tax: sales_tax.TaxRule, *, files: list[str]
 ) -> str:
     """Key totals first, then one line per file, so the accountant knows where to look before opening anything."""
     lines = [
@@ -417,10 +430,12 @@ def _cover_sheet(
     lines += _giveaway_lines(summary.giveaways, home_tax)
     lines += ["", "Files (CSV files open in Excel)"]
     last_day = f"{last:%b} {last.day}"
+    platforms = " and ".join(PLATFORMS[channel] for channel in summary.platform_sales)
+    opened_first = tax_files.FIRST_FILES.get(summary.filing.treatment, ())
     lines += [
-        f"  {name:<28} {purpose.format(last=last_day, year=summary.year)}"
-        for name, purpose in FILE_GUIDE.items()
-        if (name != SALES_TAX_FILE or has_sales_tax) and (name != PARTNER_SHARES or summary.partner_shares)
+        f"  {name:<28} {FILE_GUIDE[name].format(last=last_day, year=summary.year, platforms=platforms)}"
+        for name in [*opened_first, *(name for name in FILE_GUIDE if name not in opened_first)]
+        if name in files
     ]
     lines += ["", "Made by CARDLOT from what was entered in it. Not tax or legal advice: check it before you file."]
     return "\r\n".join(lines) + "\r\n"

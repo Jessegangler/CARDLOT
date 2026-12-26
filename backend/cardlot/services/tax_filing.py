@@ -5,7 +5,7 @@ nothing, runs no payroll and makes no tax choice. Without a clear answer there a
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy.orm import Session
 
@@ -14,12 +14,13 @@ from . import business, owners
 
 @dataclass(frozen=True)
 class Filing:
-    """``forms`` and ``checklist`` are empty while ``review`` says what the accountant should look at first."""
+    """``treatment``, ``forms`` and ``checklist`` are empty while ``review`` says what to ask first."""
 
     title: str
     forms: str = ""
     checklist: tuple[str, ...] = ()
     review: str = ""
+    treatment: str = ""  # of business.TAX_TREATMENTS
 
 
 NEEDS_REVIEW = "How the business files needs a look"
@@ -77,7 +78,7 @@ def filing(session: Session, year: int) -> Filing:
     ways = business.treatments_between(session, first, last)
     if why := _review(session, year, ways):
         return Filing(NEEDS_REVIEW, review=why)
-    return FILINGS[ways[0]]
+    return replace(FILINGS[ways[0]], treatment=ways[0])
 
 
 def _review(session: Session, year: int, ways: list[str]) -> str:

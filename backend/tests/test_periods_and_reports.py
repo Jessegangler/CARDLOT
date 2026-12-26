@@ -23,6 +23,7 @@ from cardlot.services import (
     sales,
     sales_tax_returns,
     statements,
+    tax_files,
     year_end,
 )
 from cardlot.services.accounts import PaymentMethod
@@ -320,7 +321,9 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
     assert [row[0] for row in shares[1:]] == ["Jesse", "Lucas", "Jaren", "Total"]
     cover = package.read("READ-ME-FIRST.txt").decode()
     assert "A three-partner LLC taxed as a partnership; each partner holds one third." in cover
-    assert "Net profit:" in cover and all(name in cover for name in year_end.FILE_GUIDE)
+    for_others = {tax_files.SCHEDULE_C, tax_files.OWNER_PAY}
+    assert "Net profit:" in cover and all(name in cover for name in set(year_end.FILE_GUIDE) - for_others)
+    assert not any(name in cover for name in for_others)
 
 
 def test_tax_summary_splits_the_profit_like_the_profit_split(session, approver):

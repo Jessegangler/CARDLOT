@@ -17,6 +17,13 @@ import { useAction, useLoad } from "../useLoad";
 
 const PLATFORM_LABELS: Record<string, string> = { ebay: "eBay", whatnot: "Whatnot" };
 
+/** What only a business that files this way gets: FILES_BY_TREATMENT in backend services/tax_files.py. */
+const LEADS: Record<string, string> = {
+  owners_return: "the P&L by the lines of Schedule C, ",
+  s_corporation: "what each owner took out and put in, ",
+  c_corporation: "what each owner took out and put in, ",
+};
+
 /** "third" for exactly a third, or the percentage. */
 const shareWords = (words: string): string => (words === "1/3" ? "third" : words);
 
@@ -58,8 +65,9 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
       <div className="bkGrid">
         <Card title="Package for the accountant" flow="B8 C">
           <p className="bkMuted">
-            One zip that opens with a one-page cover sheet of key totals and what each file is for, then the P&amp;L,
-            balance sheet, trial balance, general ledger, cost of goods by card, refunds and returns, unsold inventory,{" "}
+            One zip that opens with a one-page cover sheet of key totals and what each file is for, then{" "}
+            {LEADS[s?.filing.treatment ?? ""] ?? ""}the P&amp;L, balance sheet, trial balance, general ledger, cost of
+            goods by card, refunds and returns, unsold inventory,{" "}
             {collectsSalesTax() ? "sales tax for each state, " : ""}
             {s?.no_split_because ? "" : "partner shares, "}platform sales, receipts and the original statements. Every
             table is a CSV that opens in Excel.
