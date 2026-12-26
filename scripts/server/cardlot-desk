@@ -1,9 +1,14 @@
 #!/bin/bash
 # The front desk's commands, as its own user (docs/ONLINE.md). For example:
 #     sudo cardlot-desk list
-#     sudo cardlot-desk add "<business name>" <owner's username> --name "<Owner's Name>"
+#     sudo cardlot-desk add "<business name>" <owner's email> <owner's username> --name "<Owner's Name>"
 set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "Run this as root (put sudo in front)." >&2; exit 1; }
-cd /opt/cardlot/backend
-exec runuser --user cardlot-desk -- .venv/bin/python -m cardlot.front_desk "$@"
+# systemd reads the settings the way the service gets them: the links it prints start with the web address in there.
+exec systemd-run --quiet --pty --pipe --collect --wait \
+  --uid=cardlot-desk \
+  --working-directory=/opt/cardlot/backend \
+  --property=EnvironmentFile=/etc/cardlot/settings.env \
+  --property=UMask=0077 \
+  /opt/cardlot/backend/.venv/bin/python -m cardlot.front_desk "$@"

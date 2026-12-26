@@ -90,13 +90,17 @@ def list_people(session: DbSession, _user: CurrentUser) -> PeopleOut:
 
 @router.post("/invitations", status_code=201)
 def invite(body: InviteIn, request: Request, session: DbSession, user: CurrentUser) -> SentOut:
-    invitation, link = invitations.invite(session, user, **body.model_dump(), address=request.app.state.address)
+    state = request.app.state
+    invitation, link = invitations.invite(
+        session, user, **body.model_dump(), address=state.address, business_id=state.business_id
+    )
     return _send(request, session, invitation, link)
 
 
 @router.post("/invitations/{invitation_id}/send-again")
 def send_again(invitation_id: int, request: Request, session: DbSession, user: CurrentUser) -> SentOut:
-    invitation, link = invitations.send_again(session, user, invitation_id, request.app.state.address)
+    state = request.app.state
+    invitation, link = invitations.send_again(session, user, invitation_id, state.address, state.business_id)
     return _send(request, session, invitation, link)
 
 

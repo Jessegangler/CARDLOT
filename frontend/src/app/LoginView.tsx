@@ -2,25 +2,35 @@
 // Sign-in screen (one login per partner).
 // Signing in comes from the view model (v); a forgotten password is handled here (#438).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthenticatorSetup } from "../features/settings/AuthenticatorSetup";
 import { CodeInput } from "../features/settings/ProofInputs";
+import { getJson } from "../lib/apiClient";
 import { AcceptInvitation } from "./AcceptInvitation";
 import { ForgotPassword } from "./ForgotPassword";
+import { NewEmail } from "./NewEmail";
 import { NewPassword } from "./NewPassword";
-import { forgetLink, invitationToken, passwordLinkToken } from "./passwordLink";
+import { PickBusiness } from "./PickBusiness";
+import { forgetLink, invitationToken, newEmailToken, passwordLinkToken } from "./passwordLink";
 import type { ViewProps } from "./types";
 
-const STEP_TITLE: Record<string, string> = { code: "One more step", setUp: "Set up the second step" };
+const STEP_TITLE: Record<string, string> = {
+  code: "One more step",
+  setUp: "Set up the second step",
+  pick: "Pick a business",
+};
 
 export function LoginView({ v }: ViewProps) {
   const [token, setToken] = useState(passwordLinkToken);
   const [invited, setInvited] = useState(invitationToken);
+  const [newEmail, setNewEmail] = useState(newEmailToken);
   const [news, setNews] = useState("");
+  const byEmail = useSignInByEmail();
   const backToSignIn = (whatHappened = "") => {
     forgetLink();
     setToken(null);
     setInvited(null);
+    setNewEmail(null);
     setNews(whatHappened);
   };
 
@@ -115,7 +125,9 @@ export function LoginView({ v }: ViewProps) {
               ? "Pick a new password"
               : invited
                 ? "You are invited to CARDLOT"
-                : (STEP_TITLE[v.loginStep] ?? "Sign in with your own account")}
+                : newEmail
+                  ? "Your new email address"
+                  : (STEP_TITLE[v.loginStep] ?? "Sign in with your own account")}
           </div>
           {token ? (
             <NewPassword
@@ -129,6 +141,12 @@ export function LoginView({ v }: ViewProps) {
               done={(username) => backToSignIn(`Your login is ready. Sign in as ${username}.`)}
               cancel={() => backToSignIn()}
             />
+          ) : newEmail ? (
+            <NewEmail
+              token={newEmail}
+              done={(email) => backToSignIn(`Your address is changed. Sign in as ${email}.`)}
+              cancel={() => backToSignIn()}
+            />
           ) : v.loginStep === "setUp" ? (
             <>
               <div style={{ fontSize: "14px" }}>
@@ -139,6 +157,8 @@ export function LoginView({ v }: ViewProps) {
                 Log out
               </button>
             </>
+          ) : v.loginStep === "pick" ? (
+            <PickBusiness opened={v.businessPicked} logOut={v.goLogin} />
           ) : v.loginStep === "code" ? (
             <form onSubmit={v.submitSignIn} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
               <CodeInput
@@ -167,10 +187,11 @@ export function LoginView({ v }: ViewProps) {
               ) : null}
               <form onSubmit={v.submitSignIn} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                 <label>
-                  <span className="lbl">Username</span>
+                  <span className="lbl">{byEmail ? "Email address" : "Username"}</span>
                   <input
                     className="in"
-                    placeholder="jesse"
+                    placeholder={byEmail ? "you@example.com" : "jesse"}
+                    type={byEmail ? "email" : "text"}
                     autoComplete="username"
                     value={v.loginName ?? ""}
                     onChange={v.setLoginName}
@@ -214,4 +235,16 @@ export function LoginView({ v }: ViewProps) {
       </main>
     </>
   );
+}
+
+/** On a server with several businesses someone has one login for all of them, with their email address (#443). */
+function useSignInByEmail(): boolean {
+  const [byEmail, setByEmail] = useState(false);
+  useEffect(() => {
+    getJson<{ sign_in_by_email?: boolean }>("/api/health").then(
+      (health) => setByEmail(!!health.sign_in_by_email),
+      () => undefined, // Without an answer nobody can sign in either.
+    );
+  }, []);
+  return byEmail;
 }
