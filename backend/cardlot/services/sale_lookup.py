@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..models import (
     Card,
-    Channel,
     Contact,
     JournalEntry,
     JournalLine,
@@ -20,7 +19,7 @@ from ..models import (
     SaleItemOutcome,
     SalePileItem,
 )
-from .ebay_payouts import REFUND
+from .ebay_payouts import PLATFORMS, REFUND
 from .global_search import amount_cents, day
 from .problems import OWN_SALE_CHANNELS
 from .text_search import contains_text
@@ -80,14 +79,12 @@ def waiting_item_ids(session: Session) -> set[int]:
         SaleItem.refunded_cents > 0,
         SaleItem.refunded_cents == SaleItem.price_cents,
     )
-    on_ebay = open_items.where(
-        Sale.channel == Channel.EBAY, Sale.order_number.in_(orders_ebay_refunded_in_full(session))
-    )
-    return set(session.scalars(own)) | set(session.scalars(on_ebay))
+    on_platform = open_items.where(Sale.channel.in_(PLATFORMS), Sale.order_number.in_(orders_refunded_in_full(session)))
+    return set(session.scalars(own)) | set(session.scalars(on_platform))
 
 
 def references(session: Session, sales: list[Sale]) -> dict[int, str]:
-    """Each sale's entry reference, by sale id. eBay sales have none: their entry is the payout's."""
+    """Each sale's entry reference, by sale id. Platform sales have none: their entry is the payout's."""
     rows = session.execute(
         select(Sale.id, JournalEntry.reference)
         .join(JournalEntry, JournalEntry.id == Sale.entry_id)
@@ -96,13 +93,14 @@ def references(session: Session, sales: list[Sale]) -> dict[int, str]:
     return {sale_id: reference for sale_id, reference in rows}
 
 
-def orders_ebay_refunded_in_full(session: Session) -> list[str]:
-    """eBay's refund lines name the order, not the card, so only an order refunded in full says which cards: all."""
+def orders_refunded_in_full(session: Session) -> list[str]:
+    """The refund lines of eBay and Whatnot name the order, not the card, so only an order refunded in full says which
+    cards: all."""
     refunded: dict[str, int] = defaultdict(int)
     lines = session.execute(
         select(PayoutLine.order_number, PayoutLine.item_cents)
         .join(Payout)
-        .where(Payout.channel == Channel.EBAY, PayoutLine.kind == REFUND, PayoutLine.order_number != "")
+        .where(Payout.channel.in_(PLATFORMS), PayoutLine.kind == REFUND, PayoutLine.order_number != "")
     )
     for order_number, item_cents in lines:
         refunded[order_number] -= item_cents
@@ -111,7 +109,7 @@ def orders_ebay_refunded_in_full(session: Session) -> list[str]:
         sold = (
             select(Sale.order_number, func.sum(item.price_cents))
             .join(item, item.sale_id == Sale.id)
-            .where(Sale.channel == Channel.EBAY, Sale.order_number.in_(refunded))
+            .where(Sale.channel.in_(PLATFORMS), Sale.order_number.in_(refunded))
             .group_by(Sale.order_number)
         )
         for order_number, cents in session.execute(sold):
