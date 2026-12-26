@@ -34,6 +34,9 @@ cardlot = ["data/*.csv", "data/made_up_businesses/**/*", "papers/**/*.md"]
 testpaths = ["tests"]
 # tests/development/ (#258) imports the shared helpers in tests/ by name, as the other tests do.
 pythonpath = ["tests"]
+# The six made-up businesses take a minute, so they only run when asked for: pytest -m six_businesses (#442).
+addopts = "-m 'not six_businesses'"
+markers = ["six_businesses: the six made-up businesses, from an empty CARDLOT to the year-end package"]
 
 [tool.ruff]
 line-length = 120

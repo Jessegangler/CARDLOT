@@ -213,6 +213,7 @@ WORDINGS = {
     "business.remove_tax_change": Wording(SYSTEM, "Took back the change of how the business files its taxes, from"),
     "owners.change": Wording(SYSTEM, "Changed who owns the business, from"),
     "owners.remove_change": Wording(SYSTEM, "Took back the change of owners from"),
+    "owners.tax_rate": Wording(SYSTEM, "Changed the tax rate for the estimate of"),
     "owners.edit": Wording(SYSTEM, "Changed the owner"),
     "business.choice": Wording(SYSTEM, "Changed the"),
     "user.create": Wording(SYSTEM, "Added the user"),

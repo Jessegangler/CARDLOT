@@ -67,6 +67,7 @@ SPREADSHEETS = {
     ),
     "contacts.xlsx": (export_sheets.contacts, "Buyers, vendors and everyone else you deal with."),
     "mileage.xlsx": (export_sheets.mileage, "Every drive in the mileage log."),
+    "owner-hours.xlsx": (export_sheets.owner_hours, "The hours each owner logged."),
     "booked-lines.xlsx": (
         export_sheets.booked_lines,
         "Every booked line of the books, and the totals of each account since the start. A trial balance counts income "

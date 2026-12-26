@@ -1,0 +1,51 @@
+name: Six businesses
+
+# The six made-up card businesses, each from an empty CARDLOT to its year-end package (#442). Not for every change: only
+# for a pull request that says "Closes" or "Part of" an issue of the "Beta 2" milestone, and by hand before a customer
+# gets a new version.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["backend/**", ".github/workflows/six-businesses.yml"]
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  needed:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.pick.outputs.run }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEXT: ${{ github.event.pull_request.body }}
+          BETA_2: "2"
+        run: |
+          run=${{ github.event_name == 'workflow_dispatch' }}
+          for issue in $(grep -oiE '(closes|part of) #[0-9]+' <<< "$TEXT" | grep -oE '[0-9]+' | sort -u); do
+            milestone=$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue" --jq .milestone.number)
+            if [ "$milestone" = "$BETA_2" ]; then run=true; fi
+          done
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
+  six-businesses:
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: pytest -q -m six_businesses
+        env:
+          CARDLOT_DATA_DIR: ${{ runner.temp }}/cardlot-checks

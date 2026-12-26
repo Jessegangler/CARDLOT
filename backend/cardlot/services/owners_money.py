@@ -13,7 +13,8 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..errors import BookkeepingError, PermissionDenied
+from .. import audit
+from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import (
     Account,
     AccountKind,
@@ -23,6 +24,7 @@ from ..models import (
     JournalEntry,
     JournalLine,
     Owner,
+    OwnerHours,
     User,
 )
 from ..money import split_proportional
@@ -30,12 +32,16 @@ from ..permissions import Permission, may, require
 from . import accounts as acct
 from . import business, business_choices, owner_accounts, owners, periods, reports
 from .partners import paid_back_words
+from .report_files import Grid, GridColumn, GridRow
 from .statements import NON_CURRENT_LIABILITY_TYPE, OTHER_INCOME_TYPE
 
 ONLY_OWN_FIGURES = "owners_see_only_their_own"
+LOG_HOURS = "owners_log_hours"
 # The same accounts as "What it takes to sell" on What we kept (frontend, performance/keptLogic.ts).
 SELLING_FEES = {acct.MERCHANT_FEES, acct.EBAY_FEES, acct.WHATNOT_FEES}
 LONGEST_PERIOD_DAYS = 366
+WHOLE_RATE = 10_000  # 100%, in hundredths of a percent
+MINUTES_IN_A_DAY = 24 * 60
 
 
 @dataclass
@@ -61,6 +67,10 @@ class OwnerMoney:
     paid_back_cents: int
     put_in_cents: int
     still_theirs_cents: int  # on the last day: put in, plus profit, less what was taken out
+    is_theirs: bool  # it is their own column, so they may type their tax rate and hours in it
+    tax_rate: int | None  # only in their own column
+    tax_cents: int | None  # an estimate at that rate, and never below zero
+    minutes: int | None  # None while hours are turned off
 
 
 @dataclass
@@ -74,6 +84,7 @@ class OwnersMoney:
     note: str  # why the shares are only a way to look at it, or ""
     only_own: bool  # the setting
     sees_everyone: bool
+    log_hours: bool  # the setting
 
 
 @dataclass
@@ -111,6 +122,12 @@ def owners_money(session: Session, user: User, first: date, last: date) -> Owner
     shares, nobodys = periods.shares_between(session, first, last)
     moved, unknown = _moved(session, first, last)
     theirs, _ = _still_theirs(session, last)
+    taxes_itself = _taxes_itself(session, first, last)
+    minutes = _minutes(session, first, last) if logs_hours(session) else None
+
+    def rate_of(owner: Owner) -> int | None:
+        return owner.tax_rate if _is_theirs(user, owner) and not taxes_itself else None
+
     listed = [
         OwnerMoney(
             owner_id=owner.id,
@@ -121,6 +138,10 @@ def owners_money(session: Session, user: User, first: date, last: date) -> Owner
             paid_back_cents=moved[owner.id].paid_back,
             put_in_cents=moved[owner.id].put_in,
             still_theirs_cents=theirs.get(owner.id, 0),
+            is_theirs=_is_theirs(user, owner),
+            tax_rate=rate_of(owner),
+            tax_cents=_estimated_tax(shares.get(owner.id, 0), rate_of(owner)),
+            minutes=None if minutes is None else minutes.get(owner.id, 0),
         )
         for owner in owner_accounts.all_owners(session)
         # Who left before then only shows while something is still theirs.
@@ -139,6 +160,7 @@ def owners_money(session: Session, user: User, first: date, last: date) -> Owner
         note=_corporation_note(session, first, last),
         only_own=only_own_figures(session),
         sees_everyone=sees_everyone,
+        log_hours=logs_hours(session),
     )
 
 
@@ -187,8 +209,123 @@ def only_own_figures(session: Session) -> bool:
 
 def set_only_own_figures(session: Session, user: User, on: bool) -> None:
     require(user, "say who sees the owners' figures", Permission.BUSINESS)
-    said = "each owner sees only their own figures" if on else "every owner sees everyone's figures"
+    said = "owners' page: " + ("each owner sees only their own" if on else "every owner sees everyone's")
     business_choices.save(session, user, ONLY_OWN_FIGURES, {"on": on}, said)
+
+
+def logs_hours(session: Session) -> bool:
+    row = session.get(BusinessChoice, LOG_HOURS)
+    return bool(row and row.value["on"])
+
+
+def set_logs_hours(session: Session, user: User, on: bool) -> None:
+    """Turning it off keeps the hours that were typed."""
+    require(user, "say if owners log their hours", Permission.BUSINESS)
+    business_choices.save(session, user, LOG_HOURS, {"on": on}, f"owners' hours: {'on' if on else 'off'}")
+
+
+def set_tax_rate(session: Session, user: User, owner_id: int, rate: int | None) -> None:
+    """Their own rate, for their own estimate. CARDLOT never suggests one."""
+    owner = _their_own(session, user, owner_id, "type a tax rate")
+    if rate is not None and not 0 < rate < WHOLE_RATE:
+        raise BookkeepingError("Type a rate between 0% and 100%, or nothing for no estimate.")
+    owner.tax_rate = rate
+    audit.log(session, user, "owners.tax_rate", "owners", owner.id, owner.name)  # not the rate: others read History
+
+
+def hours(session: Session, user: User, owner_id: int, first: date, last: date) -> list[OwnerHours]:
+    """One owner's, the latest day first."""
+    seen = _who_they_may_see(session, user)
+    if seen is not None and owner_id not in seen:
+        raise PermissionDenied("Each owner sees only their own hours.")
+    mine = select(OwnerHours).where(OwnerHours.owner_id == owner_id, OwnerHours.day.between(first, last))
+    return list(session.scalars(mine.order_by(OwnerHours.day.desc(), OwnerHours.id.desc())))
+
+
+def log_hours(session: Session, user: User, owner_id: int, day: date, minutes: int) -> OwnerHours:
+    owner = _their_own(session, user, owner_id, "log hours")
+    if not logs_hours(session):
+        raise BookkeepingError("Logging hours is turned off. The approver can turn it on, on the same page.")
+    if day > business.today(session):
+        raise BookkeepingError("That day hasn't come yet.")
+    if not 0 < minutes <= MINUTES_IN_A_DAY:
+        raise BookkeepingError("Type how long it was, up to 24 hours.")
+    logged = OwnerHours(owner_id=owner.id, day=day, minutes=minutes)
+    session.add(logged)
+    session.flush()
+    return logged
+
+
+def remove_hours(session: Session, user: User, hours_id: int) -> None:
+    logged = session.get(OwnerHours, hours_id)
+    if logged is None:
+        raise NotFound("Those hours are gone already.")
+    _their_own(session, user, logged.owner_id, "remove hours")
+    session.delete(logged)
+
+
+def owner_page(session: Session, user: User, owner_id: int, first: date, last: date) -> Grid:
+    """One owner's figures on one page, to print or send."""
+    shown = owners_money(session, user, first, last)
+    owner = next((each for each in shown.owners if each.owner_id == owner_id), None)
+    if owner is None:
+        raise NotFound("That owner has no figures here that you can see.")
+    lines = shown.lines
+    columns = [GridColumn("", 70), GridColumn("Amount", 20, is_money=True)]
+    grid = Grid(f"What {owner.name} gets", f"{first.isoformat()} to {last.isoformat()}", columns)
+
+    def add(label: str, cents: int | None, *, bold: bool = False) -> None:
+        grid.rows.append(GridRow((label, cents), bold=bold))
+
+    add("Sales", lines.sales_cents)
+    add("What the sold cards cost", -lines.card_cost_cents)
+    add("Selling fees (eBay, Whatnot, card payments)", -lines.fees_cents)
+    add("Shipping", -lines.shipping_cents)
+    add("Other costs", -lines.other_costs_cents)
+    if lines.other_income_cents:
+        add("Other income", lines.other_income_cents)
+    add("What the business kept", lines.kept_cents, bold=True)
+    add(f"Share of {owner.name}: {owner.share or 'none then'}", owner.share_cents, bold=True)
+    if owner.tax_cents is not None:
+        add(f"Income tax at {_rate_words(owner.tax_rate)} (estimate, ask your accountant)", -owner.tax_cents)
+        add("Left after that estimate", owner.share_cents - owner.tax_cents)
+    add("Already took out", owner.taken_out_cents)
+    add("Was paid back", owner.paid_back_cents)
+    add("Put in", owner.put_in_cents)
+    add(f"Still theirs in the business on {last.isoformat()}", owner.still_theirs_cents, bold=True)
+    if owner.minutes:
+        add(f"Profit per hour, over {owner.minutes / 60:.1f} hours", owner.share_cents * 60 // owner.minutes)
+    if shown.note:
+        add("Taxed as a corporation: the profit isn't the owner's until the business pays it out.", None)
+    return grid
+
+
+def _is_theirs(user: User, owner: Owner) -> bool:
+    """Their login's, or of an owner who never signs in, for whom the approver types."""
+    return owner.user_id == user.id or (owner.user_id is None and may(user, Permission.BUSINESS))
+
+
+def _their_own(session: Session, user: User, owner_id: int, action: str) -> Owner:
+    require(user, action, Permission.SEE_OWNERS)
+    owner = session.get(Owner, owner_id)
+    if owner is None:
+        raise NotFound("That owner does not exist.")
+    if not _is_theirs(user, owner):
+        raise PermissionDenied(f"Only {owner.name} can {action} there.")
+    return owner
+
+
+def _estimated_tax(share_cents: int, rate: int | None) -> int | None:
+    return None if rate is None else max(0, share_cents) * rate // WHOLE_RATE
+
+
+def _rate_words(rate: int) -> str:
+    return f"{rate / 100:.2f}".rstrip("0").rstrip(".") + "%"
+
+
+def _minutes(session: Session, first: date, last: date) -> dict[int, int]:
+    total = select(OwnerHours.owner_id, func.sum(OwnerHours.minutes)).where(OwnerHours.day.between(first, last))
+    return {owner_id: int(minutes) for owner_id, minutes in session.execute(total.group_by(OwnerHours.owner_id))}
 
 
 def _who_they_may_see(session: Session, user: User) -> set[int] | None:
@@ -325,9 +462,14 @@ def _owner_by_account(session: Session) -> dict[int, int]:
 
 def _corporation_note(session: Session, first: date, last: date) -> str:
     ways = business.treatments_between(session, first, last)
-    if all(way in business.CORPORATIONS for way in ways):
-        return (
-            "The business is taxed as a corporation, so its profit isn't the owners' until it pays it to them. These "
-            "are their parts by percentage."
-        )
-    return ""
+    if not all(way in business.CORPORATIONS for way in ways):
+        return ""
+    return (
+        "The business is taxed as a corporation, so its profit isn't the owners' until it pays it to them. These are "
+        "their parts by percentage."
+    )
+
+
+def _taxes_itself(session: Session, first: date, last: date) -> bool:
+    """A C corporation pays the income tax itself. In every other business the owners pay it on their share."""
+    return all(way == "c_corporation" for way in business.treatments_between(session, first, last))

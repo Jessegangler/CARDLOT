@@ -150,12 +150,11 @@ def sales_tax(sale: dict, places: dict) -> tuple[int, int]:
 
 
 def split(profit: int, percents: list[tuple[str, int]]) -> dict[str, int]:
-    """Rounded down, then the spare cents to the largest remainders, ties to the owner listed first."""
+    """Rounded down, then the spare cents to the largest share, and of equal ones to the owner listed first."""
     sign = -1 if profit < 0 else 1
     shares = {name: abs(profit) * percent // 100 for name, percent in percents}
-    by_remainder = sorted(percents, key=lambda owner: -(abs(profit) * owner[1] % 100))
-    for name, _ in by_remainder[: abs(profit) - sum(shares.values())]:
-        shares[name] += 1
+    largest = max(percents, key=lambda owner: owner[1])[0]
+    shares[largest] += abs(profit) - sum(shares.values())
     return {name: sign * share for name, share in shares.items()}
 
 
@@ -206,7 +205,40 @@ def work_out(name: str, scratch: Path) -> dict:
             shipping_charged_cents=shipping,
             sales_tax_cents=tax,
         )
-        profit_by_date[sale["date"]] += earned + shipping - cost - fee
+        profit_by_date[sale.get("money_in", sale["date"])] += earned + shipping - cost - fee
+
+    for trade in month.get("trades", []):
+        # What they gave is sold for what it was worth; what they got came in at its own worth.
+        tax, tax_inside = sales_tax(trade | {"price_cents": trade["worth_cents"]}, places)
+        assert trade["gets_worth_cents"] + trade["cash_received_cents"] == trade["worth_cents"] + tax - tax_inside
+        price, cost = trade["worth_cents"] - tax_inside, cards[trade["gives"]][0]
+        left[trade["gives"]] -= 1
+        left[trade["id"]] += 1
+        cards[trade["id"]] = (trade["gets_worth_cents"], None)
+        totals.update(cards_sold=1, sales_cents=price, cost_of_sold_cents=cost, sales_tax_cents=tax)
+        totals.update(cards_bought=1, bought_cost_cents=trade["gets_worth_cents"])
+        cash += trade["cash_received_cents"]
+        profit_by_date[trade["date"]] += price - cost
+
+    given_back = []
+    for refund in month.get("refunds", []):
+        [sale] = [sale for sale in month["sales"] if sale["id"] == refund["sale"]]
+        tax, _ = sales_tax(sale | {"price_cents": refund["cents"], "shipping_cents": 0}, places)
+        cost = cards[refund["card"]][0]
+        assert refund["comes_back"]
+        left[refund["card"]] += 1
+        totals.subtract(cards_sold=1, sales_cents=refund["cents"], cost_of_sold_cents=cost, sales_tax_cents=tax)
+        profit_by_date[refund["date"]] -= refund["cents"] - cost
+        given_back.append(refund["cents"] + tax)
+
+    # What a grader costs is part of what the card cost.
+    grading = [sent["fee_cents"] + sent["shipping_cents"] for sent in month.get("grading", [])]
+
+    # A drive is a cost of the last day of its month, when it is booked. The driver is owed it.
+    for drive in month.get("drives", []):
+        cost = half_up(Decimal(drive["miles"]) * drive["cents_a_mile"]) + drive["tolls_cents"]
+        totals["expenses_cents"] += cost
+        profit_by_date[about["month"] + "-31"] -= cost
 
     pay_runs = month.get("pay_runs", [])
     for spent in month["expenses"]:
@@ -224,6 +256,7 @@ def work_out(name: str, scratch: Path) -> dict:
     explained += [-(run["gross_cents"] - run["withheld_cents"]) for run in pay_runs]
     explained += [-(run["withheld_cents"] + run["employer_tax_cents"]) for run in pay_runs]
     explained += [line["cents"] for line in month["other_lines"]]
+    explained += [-cents_out for cents_out in [*given_back, *grading]]
     lines, balance = statement_lines(name)
     assert sorted(lines) == sorted(explained), f"{name}: statement and month disagree"
     account = about["accounts"][0]
@@ -253,7 +286,7 @@ def work_out(name: str, scratch: Path) -> dict:
 
     keys = ["cards_sold", "sales_cents", "shipping_charged_cents", "commission_cents", "cost_of_sold_cents"]
     keys += ["fees_cents", "expenses_cents", "sales_tax_cents"]
-    stock_cost = sum(cards[card][0] * quantity for card, quantity in left.items())
+    stock_cost = sum(cards[card][0] * quantity for card, quantity in left.items()) + sum(grading)
     answers = {
         "inventory_file": {
             "cards": sum(row[1] for row in rows),
@@ -263,8 +296,8 @@ def work_out(name: str, scratch: Path) -> dict:
         },
         "month": {key: totals[key] for key in keys}
         | {
-            "cards_bought": sum(p["cards"] for p in month["purchases"]),
-            "bought_cost_cents": sum(p["cost_cents"] for p in month["purchases"]),
+            "cards_bought": totals["cards_bought"] + sum(p["cards"] for p in month["purchases"]),
+            "bought_cost_cents": totals["bought_cost_cents"] + sum(p["cost_cents"] for p in month["purchases"]),
             "profit_cents": profit,
         },
         "end_of_month": {"cards_left": sum(left.values()), "cost_left_cents": stock_cost},

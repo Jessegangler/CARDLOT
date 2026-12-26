@@ -48,3 +48,23 @@ export function whatWasKept(lines: ProfitLines, label: string, soFar: boolean): 
   if (lines.kept_cents < 0) return `${when} the business lost ${money(-lines.kept_cents, true)}.`;
   return `${when} the business kept ${money(lines.kept_cents, true)}.`;
 }
+
+/** 2450 is "24.5". */
+export const rateText = (rate: number | null): string => (rate === null ? "" : String(rate / 100));
+
+/** What was typed as a rate, in hundredths of a percent; undefined when it isn't one. Nothing typed is null. */
+export function rateOf(typed: string): number | null | undefined {
+  const text = typed.replace("%", "").trim();
+  if (!text) return null;
+  const rate = Math.round(Number(text) * 100);
+  return rate > 0 && rate < 10_000 ? rate : undefined;
+}
+
+/** "1.5" or "1:30" as minutes; null when it isn't a time of at most a day. */
+export function minutesOf(typed: string): number | null {
+  const clock = /^(\d{1,2}):([0-5]\d)$/.exec(typed.trim());
+  const minutes = clock ? Number(clock[1]) * 60 + Number(clock[2]) : Math.round(Number(typed.trim() || "x") * 60);
+  return minutes > 0 && minutes <= 24 * 60 ? minutes : null;
+}
+
+export const hoursText = (minutes: number): string => String(Math.round((minutes / 60) * 100) / 100);

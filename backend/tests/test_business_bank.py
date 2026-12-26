@@ -5,8 +5,9 @@ from datetime import date
 import pytest
 from conftest import get_user
 
+from cardlot.db import init_db, make_engine, make_session_factory
 from cardlot.errors import BookkeepingError
-from cardlot.models import EntrySource
+from cardlot.models import Account, EntrySource, Role, User
 from cardlot.services import accounts as acct
 from cardlot.services import business, chart_admin, ledger
 from cardlot.services.accounts import PaymentMethod
@@ -66,3 +67,21 @@ def test_a_picked_bank_with_a_code_is_protected_too(session):
     with pytest.raises(BookkeepingError, match="stay a bank"):
         changed = chart_admin.AccountInput(name="Test Bank", xero_type="Current Asset", code="1050")
         chart_admin.update_account(session, approver, bank.id, changed)
+
+
+@pytest.mark.parametrize("picked_first", [False, True])
+def test_a_new_business_never_gets_our_bank_account(picked_first):
+    engine = make_engine("sqlite://")
+    init_db(engine)
+    with make_session_factory(engine)() as session:
+        approver = User(username="test-owner", role=Role.APPROVER)
+        session.add(approver)
+        session.flush()
+        if picked_first:
+            bank = _new_bank(session, approver)
+            business.save(session, approver, {"legal_name": "Test Cards", "bank_account_id": bank.id})
+        chart_admin.add_recommended(session, approver, posting_rule_accounts_only=False)
+        names = [account.name for account in business.bank_choices(session)]
+        assert names == ["Test Bank" if picked_first else "Business Checking"]
+        assert session.get(Account, acct.payment_account_id(session, PaymentMethod.BANK)).name == names[0]
+        assert chart_admin.missing_posting_rule_accounts(session) == []

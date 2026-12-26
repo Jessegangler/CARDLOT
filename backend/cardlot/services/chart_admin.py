@@ -43,6 +43,8 @@ PAYMENT_COLUMNS = (
     CardShowSale.payment_method,
     CardShowBuy.payment_method,
 )
+# What the recommended chart's bank account is called in a business that hasn't picked its own.
+FIRST_BANK = "Business Checking"
 LONGEST_TAX_RATE = Account.tax_rate.type.length
 
 
@@ -105,7 +107,8 @@ def missing_posting_rule_accounts(session: Session) -> list[str]:
     """Accounts the posting rules book to that the chart lacks (say, after importing a chart from Xero, which has
     no Venmo or Whatnot accounts). Events that need one are refused until it is added."""
     missing = _missing(session, posting_rule_accounts(session) - ADDED_WHEN_NEEDED)
-    return [f"{row.code} {row.name}" if row.code else row.name for row in missing]
+    names = [f"{row.code} {row.name}" if row.code else row.name for row in missing]
+    return [FIRST_BANK if name == acct.BUSINESS_BANK else name for name in names]
 
 
 def _missing(session: Session, needed: frozenset[str]) -> list[ChartRow]:
@@ -118,6 +121,27 @@ def _missing(session: Session, needed: frozenset[str]) -> list[ChartRow]:
     ]
 
 
+def _give_it_its_own_bank(session: Session, added: list[Account]) -> None:
+    """The recommended chart has our own bank account in it, under our name (#442). Another business keeps the one it
+    picked, or starts with one it can name itself."""
+    profile = business.profile(session)
+    ours = next((account for account in added if account.name == acct.BUSINESS_BANK), None)
+    if ours is None or profile.legal_name == acct.BUSINESS_BANK:
+        return
+    if acct.chosen_bank(session) is not None or _taken(session, FIRST_BANK):
+        added.remove(ours)
+        session.delete(ours)
+    else:
+        ours.name = FIRST_BANK
+        profile.bank_account_id = ours.id
+        session.add(profile)
+    session.flush()
+
+
+def _taken(session: Session, name: str) -> bool:
+    return session.scalar(select(Account.id).where(func.lower(Account.name) == name.lower()).limit(1)) is not None
+
+
 def add_recommended(session: Session, user: User, posting_rule_accounts_only: bool) -> list[Account]:
     """Fill the chart from the recommended chart: every missing account, or only those the posting rules need."""
     require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
@@ -126,6 +150,7 @@ def add_recommended(session: Session, user: User, posting_rule_accounts_only: bo
     if posting_rule_accounts_only:
         # What the business's own chart has the code or the name of, on another account.
         added += [add_for_posting(session, row.code) for row in _missing(session, needed) if row.code]
+    _give_it_its_own_bank(session, added)
     for owner in owner_accounts.all_owners(session):
         added += owner_accounts.make_missing(session, owner)
     for account in added:
