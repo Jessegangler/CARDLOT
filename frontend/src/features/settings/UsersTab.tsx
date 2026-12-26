@@ -4,6 +4,7 @@
 
 import { Fragment, useState } from "react";
 import { uses } from "../../lib/features";
+import { loadTeam } from "../../lib/team";
 import { can } from "../../lib/whoIsIn";
 import type { Role } from "../../app/session";
 import { Avatar } from "../../lib/Avatar";
@@ -52,7 +53,12 @@ const about = (person: Person) =>
 
 export function UsersTab({ me, say }: { me: number; say: (text: string) => void }) {
   const mayChange = can("people");
-  const people = useLoad(async () => (mayChange ? loadPeople() : null));
+  const people = useLoad(async () => {
+    if (!mayChange) return null;
+    // Who has a board on Home follows the logins, also right after a change here.
+    const [loaded] = await Promise.all([loadPeople(), loadTeam().catch(() => null)]);
+    return loaded;
+  });
   const users = useLoad(async (): Promise<Login[] | null> => (mayChange ? null : loadUsers()));
   const roles = useLoad(async () => (mayChange ? loadRoles() : null));
   const save = useAction();

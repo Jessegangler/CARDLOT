@@ -1830,6 +1830,15 @@ class ViewSettings(Base):
     settings: Mapped[dict] = mapped_column(JSON)
 
 
+class BoardPerson(Base):
+    """The color someone picked for their board on Home (#439). ``person_id`` is as ``Todo.owner``."""
+
+    __tablename__ = "board_people"
+
+    person_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    color: Mapped[str] = mapped_column(String(7))
+
+
 class NotificationRead(Base):
     """Each person reads their own notifications. No row means unread."""
 

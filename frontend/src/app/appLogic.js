@@ -17,7 +17,7 @@ import { ROLE_NAMES } from "../features/settings/usersApi";
 import { invitationToken, newEmailToken, passwordLinkToken } from "./passwordLink";
 import { appInitialState } from "./initialState.js";
 import { addressOf, hasOpenPage, insteadOf, opening, pageAt, turnedOffPage } from "./pageAddress";
-import { ownerColor } from "../lib/owners";
+import { colorOf, loadTeam, nameOf, setTeam } from "../lib/team";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
 import { calendarInitialState } from "../features/calendar/initialState.js";
 import { operationsInitialState } from "../features/operations/initialState.js";
@@ -225,6 +225,7 @@ export class AppLogic {
     this.stopServerNotifications();
     onRefused(null);
     setPermissions(undefined);
+    setTeam(null);
     this.setState({
       screen: "starting",
       menu: false,
@@ -392,8 +393,8 @@ export class AppLogic {
       meId: s.meId,
       canPost: can("post"),
       // Who the account circle shows. A partner picked on Home has no picture there: the picture is the login's.
-      accountName: s.tryingAs || s.meName || s.me,
-      accountColor: ownerColor(s.me),
+      accountName: (s.tryingAs && nameOf(s.tryingAs)) || s.meName || s.me,
+      accountColor: colorOf(s.me),
       accountPicture: s.tryingAs ? null : s.mePicture,
       canChangePicture: !s.tryingAs,
       meRole: s.roleName,
@@ -419,7 +420,11 @@ export class AppLogic {
       isSettings: s.screen === "settings",
       settingsTab: s.settingsTab || "notifications",
       saySettings: (text) => this.say(text),
-      setMeName: (name) => this.setState({ meName: name }),
+      setMeName: (name) => {
+        this.setState({ meName: name });
+        const redraw = () => this.setState({});
+        loadTeam().then(redraw, redraw); // your board has your name on it
+      },
       // Search from anywhere (features/search): what a result opens.
       openFound: (found) => this.openFound(found),
       openPage: (link) => this.openPage(link),

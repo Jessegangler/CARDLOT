@@ -3,6 +3,7 @@
 // open past it = missed. "What feeds this?" opens Operations › What we track (#202, part 4).
 
 import { useState } from "react";
+import { nameOf } from "../../lib/team";
 import { useLoad } from "../bookkeeping/useLoad";
 import type { AppLink } from "../operations/history/historyLinks";
 import { loadScoreboard } from "../operations/track/trackApi";
@@ -26,8 +27,8 @@ export function KeepingUp({ goTo }: { goTo: (link: AppLink) => void }) {
       {board.data && board.data.length === 0 ? <div className="lbl">No to-do is due this month yet.</div> : null}
       {board.data?.map((score) => (
         <div key={score.owner} style={{ fontSize: "13px" }}>
-          <b>{score.owner}</b> {score.early + score.on_time} on time or early · {score.late} late · {score.missed}{" "}
-          missed
+          <b>{nameOf(score.owner)}</b> {score.early + score.on_time} on time or early · {score.late} late ·{" "}
+          {score.missed} missed
         </div>
       ))}
     </section>

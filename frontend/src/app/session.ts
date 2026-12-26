@@ -8,6 +8,7 @@ import { loadOwners } from "../features/settings/ownersApi";
 import { loadWorkerNames } from "../features/operations/workers/workersApi";
 import { ApiError, deleteJson, getJson, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
 import { setSignedInId } from "../lib/owners";
+import { loadTeam } from "../lib/team";
 import { openRightVersion } from "../lib/version";
 
 const NOT_SIGNED_IN = 401;
@@ -88,14 +89,15 @@ export async function signIn(username: string, password: string, code = ""): Pro
   return second_step_missing ? "setUp" : withBusiness(user);
 }
 
-/** Screens work out "this year" and list the owners and workers as they open, so these are read before the first does. */
+/** Screens work out "this year" and list the owners, workers and team as they open, so these are read before the first does. */
 async function withBusiness(user: SignedInUser): Promise<SignedInUser> {
   setSignedInId(user.id);
-  // Without an answer the year starts in January, and the lists of owners are empty.
+  // Without an answer the year starts in January, and the lists of people are empty.
   await Promise.all([
     loadBusiness().catch(() => null),
     loadOwners().catch(() => null),
     loadWorkerNames().catch(() => null),
+    loadTeam().catch(() => null),
   ]);
   if (openRightVersion()) await new Promise(() => {}); // nothing shows until the page is there again
   return user;

@@ -5,7 +5,7 @@
 // Reads the server's audit log (historyApi.ts), as Notifications › History does.
 
 import { useCallback, useState } from "react";
-import { ownerColor } from "../../../lib/owners";
+import { colorOfName } from "../../../lib/team";
 import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { ShowRecap } from "../../events/PlayRecap";
@@ -120,7 +120,7 @@ export function BusinessHistory({ v }: ViewProps) {
                   {info.icon}
                 </span>
                 <div className="biz-text">
-                  <b style={{ color: event.who === APP ? APP_COLOR : (ownerColor(event.who) ?? "var(--ink)") }}>
+                  <b style={{ color: event.who === APP ? APP_COLOR : (colorOfName(event.who) ?? "var(--ink)") }}>
                     {event.who === "CARDLOT" ? "CARDLOT" : event.who}
                   </b>{" "}
                   {asSentence(event.text)}

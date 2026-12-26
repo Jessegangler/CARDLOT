@@ -12,6 +12,7 @@ export const NEWS: News[] = [
   {
     day: "2026-12-26",
     lines: [
+      "Home has a board for everyone who works with you, in a color each of you picks under My account.",
       "See what's new in CARDLOT, here.",
       "Give your accountant a login that can only look, and that ends by itself on a day you pick.",
       "Type in your sales tax rates by state, and see what each state is owed for each period.",

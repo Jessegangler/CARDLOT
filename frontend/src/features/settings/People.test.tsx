@@ -29,6 +29,13 @@ beforeEach(() => {
   say.mockClear();
   people = [person(1, "test-boss", "approver"), person(2, "lucas", "partner"), person(3, "jaren", "partner")];
   fetched.mockReset().mockImplementation(async (path: string) => {
+    if (path === "/api/team") {
+      const members = people.map(({ username }) => ({
+        id: username[0].toUpperCase() + username.slice(1),
+        active: true,
+      }));
+      return new Response(JSON.stringify({ members }));
+    }
     if (path === "/api/roles") return new Response(JSON.stringify(roles));
     if (path === "/api/people") return new Response(JSON.stringify({ people, invitations: [invitation] }));
     if (path.startsWith("/api/people/invitations")) {
