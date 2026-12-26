@@ -185,6 +185,7 @@ WRITES_FILES = {
     "services/restore_pending.py": "a restore that waits for the next start",
     "routes/backups.py": "a backup dropped on the page to restore",
     "services/update_steps.py": "how far an update got",
+    "server_updater.py": "which backups an update made, for as long as it runs (#443)",
     "services/update_note.py": "what the page says about an update (#257)",
     "data/made_up_businesses/new_york_big/inventory.py": "a dummy file, made in a temporary folder (#475)",
     "whole_files.py": "how the two below are written",

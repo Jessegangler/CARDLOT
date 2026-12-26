@@ -1,12 +1,21 @@
 #!/bin/bash
-# Runs CARDLOT's own commands on the server with its settings, as its own user (docs/ONLINE.md). For example:
-#     sudo cardlot-manage add-user <username> approver
+# Runs CARDLOT's own commands for one business on the server, with its settings and as its own user (docs/ONLINE.md).
+# "cardlot-desk list" shows the numbers. For example:
+#     sudo cardlot-manage <business number> password-link <username>
 set -euo pipefail
 
-# systemd reads the settings the way the service gets them, so this can't end up with other ones.
+[[ ${1:-} =~ ^[1-9][0-9]*$ && -d /var/lib/cardlot/$1 ]] ||
+  { echo "Give the number of the business first, such as: cardlot-manage 1 backup" >&2; exit 1; }
+business=$1
+shift
+
+# systemd reads the settings the way the service gets them, so this can't end up with other ones. The rest is as in
+# cardlot@.service.
 exec systemd-run --quiet --pty --pipe --collect --wait \
   --uid=cardlot \
   --working-directory=/opt/cardlot/backend \
   --property=EnvironmentFile=/etc/cardlot/settings.env \
   --property=UMask=0077 \
+  /usr/bin/env CARDLOT_ONLINE=on CARDLOT_SIGN_IN=on CARDLOT_BUSINESS="$business" CARDLOT_DATA_DIR="/var/lib/cardlot/$business" \
+  CARDLOT_KEY_DIR="/var/lib/cardlot-key/$business" CARDLOT_DB_URL= CARDLOT_PRACTICE_COPY=off \
   /opt/cardlot/backend/.venv/bin/python -m cardlot.manage "$@"

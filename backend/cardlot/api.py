@@ -38,6 +38,7 @@ from .errors import (
     NotSignedIn,
     PasswordNeeded,
     PermissionDenied,
+    SomeoneElseNow,
     TooManyTries,
 )
 from .leaked_passwords import is_leaked
@@ -65,6 +66,7 @@ from .routes import (
     events,
     expense_kinds,
     feeds,
+    front_desk,
     grading,
     history,
     import_previews,
@@ -134,6 +136,7 @@ HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (PermissionDenied, 403),
     (NotFound, 404),
     (ChangedMeanwhile, 409),
+    (SomeoneElseNow, 412),
     (PasswordNeeded, 428),
     (TooManyTries, 429),
     (BookkeepingError, 400),
@@ -162,6 +165,7 @@ def create_app(
     mailer: Mailer | None = None,
     online: bool = False,
     key_dir: Path | None = None,
+    business_id: str = "",
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -179,7 +183,8 @@ def create_app(
     ``mailer`` sends the link for a forgotten password, which opens CARDLOT at ``address``.
     ``practice_copy`` tells the browser to say "Practice copy" on every page.
     ``online`` is a CARDLOT on a server, where closing it means it is opened again at once (docs/ONLINE.md).
-    ``key_dir`` is where CARDLOT keeps its own key for the saved sign-ins (not kept when it is None, as in tests)."""
+    ``key_dir`` is where CARDLOT keeps its own key for the saved sign-ins (not kept when it is None, as in tests).
+    ``business_id`` tells this business from the others on the same server; empty where it is the only one."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
         choice_allowed = not (practice_copy or online)
@@ -252,6 +257,7 @@ def create_app(
     app.state.sign_in_required = sign_in_required
     app.state.practice_copy = practice_copy
     app.state.address = address
+    app.state.business_id = business_id
     app.state.mailer = mailer
     app.state.restart = _close_to_be_opened_again if online else None
     app.state.second_step_key = second_step.load_key(files_dir.parent if files_dir else None)
@@ -326,6 +332,14 @@ def create_app(
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
     app.add_exception_handler(OperationalError, _busy_response)
 
+    if business_id:
+        # An app of its own: these aren't for a signed-in person, so no permission belongs to them.
+        for_front_desk = FastAPI(openapi_url=None)
+        for_front_desk.state = app.state
+        for_front_desk.include_router(front_desk.router)
+        for_front_desk.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
+        app.mount("/front-desk", for_front_desk)
+
     app.state.update_checker = update_checker or UpdateChecker()
 
     @app.get("/api/version")
@@ -395,4 +409,5 @@ app = create_app(
     mailer=settings.mailer,
     online=settings.online,
     key_dir=settings.key_dir,
+    business_id=settings.business_id,
 )

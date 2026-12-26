@@ -36,6 +36,7 @@ from ..services import (
     shipping,
     still_live,
 )
+from ..services.kept_files import AS_IT_SAYS, shown_type
 from .events import CardOut
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
@@ -228,7 +229,8 @@ def get_photo(card_id: int, side: PhotoSide, request: Request, session: DbSessio
     photo = card_photos.photos_of(session, card_id).get(side)
     if photo is None:
         raise NotFound(f"Card {card_id} has no {side.value} photo.")
-    return FileResponse(card_photos.photo_path(photo, request.app.state.files_dir), media_type=photo.content_type)
+    path = card_photos.photo_path(photo, request.app.state.files_dir)
+    return FileResponse(path, media_type=shown_type(photo.content_type), headers=AS_IT_SAYS)
 
 
 @router.post("/listings", status_code=201)
