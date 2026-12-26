@@ -208,6 +208,7 @@ WRITES_FILES = {
     "sign_in_keys.py": "the key for the saved sign-ins, in no backup on purpose (#584)",
     "ebay_limits.py": "how often eBay was asked today, which a restore must not turn back (#584)",
     "practice_copy.py": "the mark that says a folder is the practice copy",
+    "offsite.py": "the state of the copy, and businesses brought back",
 }
 
 
