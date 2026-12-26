@@ -46,7 +46,7 @@ from ..models import (
     as_utc,
 )
 from ..us_time import local
-from . import business
+from . import business, selling_places
 from .accounts import payment_accounts
 from .completed_sales import CompletedSale, completed_sales
 from .named_piles import every_pile
@@ -164,6 +164,7 @@ def own_cards(session: Session) -> list[Sheet]:
         # A card that came back is here again: with its old sale the importer would count it as sold.
         return lambda card: pick(sales[card.id]) if card.status == CardStatus.SOLD and card.id in sales else None
 
+    sold_where = CHANNEL_WORDS | selling_places.names(session)
     columns = [
         *_card_columns(),
         Column("Price paid", lambda card: card.cost_cents, is_money=True),
@@ -171,7 +172,7 @@ def own_cards(session: Session) -> list[Sheet]:
         Column("Date sold", sold(lambda sale: sale.sold_date)),
         Column("Sold price", sold(lambda sale: sale.price_cents), is_money=True),
         Column("Net after fees", sold(lambda sale: sale.net_cents if sale.fees_known else None), is_money=True),
-        Column("Sold where", sold(lambda sale: CHANNEL_WORDS.get(sale.channel, ""))),
+        Column("Sold where", sold(lambda sale: sold_where.get(sale.channel, ""))),
         Column("Who has it", lambda card: card.consignment.contact.name if card.consignment else ""),
         *_extra_columns(session),
     ]
@@ -303,10 +304,11 @@ def sales(session: Session) -> list[Sheet]:
         .outerjoin(JournalEntry, JournalEntry.id == Sale.entry_id)
         .order_by(Sale.sale_date, Sale.id)
     )
+    sold_where = CHANNEL_WORDS | selling_places.names(session)
     sale_columns = [
         Column("Sale", lambda row: row.Sale.id),
         Column("Date", lambda row: row.Sale.sale_date),
-        Column("Sold where", lambda row: CHANNEL_WORDS.get(row.Sale.channel, "")),
+        Column("Sold where", lambda row: sold_where.get(row.Sale.channel, "")),
         Column("Reference", lambda row: row.reference),
         Column("Order number", lambda row: row.Sale.order_number),
         Column("Buyer", lambda row: row.buyer),
@@ -442,12 +444,13 @@ def booked_lines(session: Session) -> list[Sheet]:
         .outerjoin(on_entry, on_entry.id == JournalEntry.contact_id)
         .order_by(JournalEntry.entry_date, JournalLine.entry_id, JournalLine.id)
     )
+    channel_words = CHANNEL_WORDS | selling_places.names(session)
     line_columns = [
         Column("Entry", lambda line: line.entry_id),
         Column("Date", lambda line: line.entry_date),
         Column("Reference", lambda line: line.reference),
         Column("Kind", lambda line: _words(line.source.value)),
-        Column("Channel", lambda line: CHANNEL_WORDS.get(line.channel, "")),
+        Column("Channel", lambda line: channel_words.get(line.channel, "")),
         Column("Status", lambda line: line.status.value.capitalize()),
         Column("Account code", lambda line: line.code),
         Column("Account", lambda line: line.name),

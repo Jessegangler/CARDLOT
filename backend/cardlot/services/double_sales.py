@@ -53,7 +53,7 @@ from ..models import (
 )
 from ..money import to_cents
 from ..permissions import Permission, require
-from . import ebay_account, ebay_payouts, restore_pending
+from . import ebay_account, ebay_payouts, restore_pending, selling_places
 from .cards import SELLABLE_STATUSES
 from .still_live import HOW_WORDS
 
@@ -141,7 +141,7 @@ def _sold(session: Session, card: Card) -> Left:
         found = _whatnot_sale(session, card)
     if found:
         return found
-    words = HOW_WORDS.get(card.sold_channel.value, card.sold_channel.value)
+    words = HOW_WORDS.get(card.sold_channel.value) or selling_places.sold_at(session, card.sold_channel.value)
     entry = session.scalars(
         select(JournalEntry)
         .join(Sale, Sale.entry_id == JournalEntry.id)

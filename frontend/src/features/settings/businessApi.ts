@@ -2,13 +2,14 @@
 
 import { setSportChoices, type SportChoices } from "../inventory/cards/cardEditLogic";
 import { setFirstMonth } from "../../lib/businessYear";
+import { setPlaces, type SellingPlace } from "../../lib/places";
 import { setPriceGroups } from "../../lib/priceGroups";
 import { setFeaturesOff } from "../../lib/features";
 import { setFilesAsCorporation } from "../../lib/filesTaxes";
 import { setCollectsSalesTax } from "../../lib/salesTax";
 import { setUsualFees, type UsualFee } from "../../lib/usualFees";
 import { setPaymentAccounts, type PaymentAccount } from "../../lib/moneyAccounts";
-import { deleteJson, fetchBlob, getJson, putForm, putJson } from "../../lib/apiClient";
+import { deleteJson, fetchBlob, getJson, postJson, putForm, putJson } from "../../lib/apiClient";
 
 export interface TaxChange {
   from_day: string;
@@ -57,6 +58,8 @@ export interface Business {
   collects_sales_tax?: boolean;
   /** To pay with or be paid into, beside bank, cash, PayPal and Venmo (#432). */
   payment_accounts?: PaymentAccount[];
+  /** Its own places to sell (#493). */
+  places?: SellingPlace[];
   /** By way to pay: what it usually keeps (#493). */
   usual_fees?: Record<string, UsualFee>;
 }
@@ -72,7 +75,10 @@ function keep(business: Business): Business {
   setSportChoices(business.sports);
   setCollectsSalesTax(business.collects_sales_tax);
   setPaymentAccounts(business.payment_accounts);
-  setUsualFees(business.usual_fees);
+  setPlaces(business.places);
+  // A place to sell fills in its fee the way PayPal does, under its own channel.
+  const ofPlaces = (business.places ?? []).map((place) => [place.channel, place.fee]);
+  setUsualFees({ ...business.usual_fees, ...Object.fromEntries(ofPlaces) });
   setFilesAsCorporation(business.files_as_corporation);
   return business;
 }
@@ -92,6 +98,16 @@ export const saveTaxChange = ({ from_day, treatment }: TaxChange) =>
   putJson<Business>(`/api/business/tax-changes/${from_day}`, { treatment }).then(keep);
 
 export const removeTaxChange = (day: string) => deleteJson<Business>(`/api/business/tax-changes/${day}`).then(keep);
+
+const PLACES = "/api/business/selling-places";
+
+export type PlaceDetails = Pick<SellingPlace, "name" | "payment_method" | "collects_tax" | "fee">;
+
+/** A new place to sell, or with its id a change to one. */
+export const savePlace = (id: number | null, details: PlaceDetails) =>
+  (id === null ? postJson<Business>(PLACES, details) : putJson<Business>(`${PLACES}/${id}`, details)).then(keep);
+
+export const showPlace = (id: number, on: boolean) => putJson<Business>(`${PLACES}/${id}/on`, { on }).then(keep);
 
 export const loadLogo = () => fetchBlob("/api/business/logo");
 

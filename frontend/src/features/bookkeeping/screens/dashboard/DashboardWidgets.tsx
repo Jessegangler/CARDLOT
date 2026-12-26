@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { businessYear, yearStart } from "../../../../lib/businessYear";
 import { uses, usesChannel } from "../../../../lib/features";
+import { placeOf } from "../../../../lib/places";
 import type { DashboardFigures, ProfitFigures } from "../../api";
 import { accountLabel, money, shortDate } from "../../format";
 import type { GoTo } from "../../navigation";
@@ -259,7 +260,7 @@ export function SalesByChannel({ sales }: { sales: Record<string, number> }) {
       <tbody>
         {shown.map(([channel, cents]) => (
           <tr key={channel}>
-            <td>{CHANNEL_LABELS[channel] ?? channel}</td>
+            <td>{CHANNEL_LABELS[channel] ?? placeOf(channel)?.name ?? channel}</td>
             <td className="bkChannelBarCell" aria-hidden="true">
               <span className="bkChannelBar" style={{ width: `${Math.max(0, (cents / largest) * 100)}%` }} />
             </td>

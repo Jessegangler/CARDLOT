@@ -70,7 +70,7 @@ def profit_split(year: int, session: DbSession, user: CurrentUser) -> EntryOut:
 @router.get("/year-end/{year}/summary")
 def year_end_summary(year: int, session: DbSession, _user: CurrentUser) -> dict:
     """``{year, net_profit_cents, partner_shares: {name: cents}, share_words: {name: "40%"},
-    no_split_because, platform_sales: {ebay, whatnot}}``"""
+    no_split_because, platform_sales: {ebay, whatnot}, place_sales}``"""
     return asdict(year_end.tax_summary(session, year))
 
 

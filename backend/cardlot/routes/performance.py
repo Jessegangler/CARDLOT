@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
@@ -217,7 +217,14 @@ def get_lots(session: DbSession, _user: CurrentUser) -> list[dict]:
 
 class SheetChannel(BaseModel):
     card_ids: list[int] = Field(min_length=1)
-    channel: Literal[Channel.EBAY, Channel.WHATNOT, Channel.DIRECT, Channel.IN_PERSON, Channel.TRADE]
+    channel: Channel
+
+    @field_validator("channel")
+    @classmethod
+    def _sells(cls, channel: Channel) -> Channel:
+        if channel in (Channel.CONSIGNMENT, Channel.NONE):
+            raise ValueError("Pick where the cards were sold.")
+        return channel
 
 
 @router.put("/sheet-channel")
