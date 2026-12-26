@@ -9,7 +9,7 @@ from fastapi import Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from .db import start_transaction
-from .errors import BookkeepingError, NotSignedIn, PasswordNeeded, PermissionDenied
+from .errors import BookkeepingError, NotSignedIn, PasswordNeeded, PermissionDenied, SomeoneElseNow
 from .models import User
 from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
 from .services import second_step
@@ -21,6 +21,8 @@ DEVICE = "_device"  # after the session cookie's name
 # What browsers put in Sec-Fetch-Site. Older ones, and http pages away from this computer, leave it out.
 OWN_PAGE, TYPED_ADDRESS = "same-origin", "none"
 ONLY_READS = "GET"
+ACCOUNT_HEADER = "x-cardlot-account"
+WHO_IS_IN = "/api/auth/me"
 # All that someone can do who still has to set up the second step.
 TO_SET_UP_SECOND_STEP = {
     "/api/auth/me",
@@ -147,6 +149,20 @@ def current_user(session: DbSession, token: SessionToken) -> User:
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
+def account_of(request: Request, user: User) -> str:
+    """This person at this business. The browser keeps what it holds apart by it, and sends it with every request."""
+    return f"{request.app.state.business_id}.{user.id}"
+
+
+def check_account(request: Request, user: User) -> None:
+    """All tabs of a browser share one cookie. After someone else signed in, or picked another business, in one tab, a
+    tab that was still open must not save the first one's work under their name (#443). What it says about itself only
+    ever refuses: the cookie alone decides who is signed in."""
+    opened_as = request.headers.get(ACCOUNT_HEADER)
+    if opened_as is not None and opened_as != account_of(request, user):
+        raise SomeoneElseNow("Someone else signed in here meanwhile, so nothing was done. Load this page again.")
+
+
 def is_online(request: Request) -> bool:
     return request.app.state.restart is not None
 
@@ -169,6 +185,8 @@ def check_permission(request: Request, session: DbSession) -> None:
     if needed is not Permission.OPEN:
         token = session_token(request)
         user = current_user(session, token)
+        if route.path != WHO_IS_IN:
+            check_account(request, user)
         if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, user):
             raise PermissionDenied("Set up the second step at sign-in first.")
         require(user, WORDS.get(needed, "do this"), needed)

@@ -14,6 +14,7 @@ CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the si
                     before go-live (docs/GO_LIVE.md).
 CARDLOT_ONLINE      "on" for a CARDLOT on the internet (docs/ONLINE.md): it refuses to start unless CARDLOT_SIGN_IN is
                     "on" too, and restarts itself for a restore. "off" is the default.
+CARDLOT_BUSINESS    this business's number on a server that holds several. Unset where it is the only one.
 CARDLOT_ADDRESS     where people open CARDLOT, such as https://cards.example.com, for the links it emails. The default
                     is this computer's own, http://localhost:5173.
 CARDLOT_MAIL_HOST, CARDLOT_MAIL_PORT, CARDLOT_MAIL_USERNAME, CARDLOT_MAIL_PASSWORD, CARDLOT_MAIL_FROM
@@ -75,6 +76,7 @@ class Settings:
     address: str = OWN_ADDRESS
     mailer: Mailer | None = None
     online: bool = False
+    business_id: str = ""
 
     @property
     def files_dir(self) -> Path:
@@ -94,7 +96,8 @@ def load_settings() -> Settings:
         raise ValueError("CARDLOT_ONLINE is on, so CARDLOT_SIGN_IN must be on too, or anyone could open the books.")
     if _load_on_or_off("CARDLOT_PRACTICE_COPY"):
         return Settings(data_dir=data_dir, db_url=own_db_url, sign_in_required=sign_in_required, practice_copy=True)
-    second_backup_dir = _load_second_backup_dir(data_dir)
+    business_id = os.environ.get("CARDLOT_BUSINESS", "").strip()
+    second_backup_dir = _load_second_backup_dir(data_dir, business_id)
     return Settings(
         data_dir=data_dir,
         db_url=os.environ.get("CARDLOT_DB_URL") or own_db_url,
@@ -109,6 +112,7 @@ def load_settings() -> Settings:
         address=os.environ.get("CARDLOT_ADDRESS", "").strip() or OWN_ADDRESS,
         mailer=_load_mailer(),
         online=online,
+        business_id=business_id,
     )
 
 
@@ -120,7 +124,7 @@ def _load_on_or_off(name: str) -> bool:
     return value == "on"
 
 
-def _load_second_backup_dir(data_dir: Path) -> Path | None:
+def _load_second_backup_dir(data_dir: Path, business_id: str) -> Path | None:
     value = os.environ.get("CARDLOT_BACKUP_DIR", "").strip()
     if not value:
         return None
@@ -129,6 +133,10 @@ def _load_second_backup_dir(data_dir: Path) -> Path | None:
     for taken, name in ((REPO_DIR, "the CARDLOT code folder"), (data_dir, "the data folder")):
         if folder.is_relative_to(taken):
             raise ValueError(f"CARDLOT_BACKUP_DIR must be outside {name}: {folder}")
+    if business_id and folder.is_dir():
+        # All businesses of a server have the same settings. In one folder they would clear out each other's backups.
+        folder = folder / business_id
+        folder.mkdir(exist_ok=True)
     return folder
 
 

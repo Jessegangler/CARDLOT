@@ -8,6 +8,7 @@ dependencies = [
   "uvicorn>=0.29",
   "sqlalchemy>=2.0",
   "python-multipart>=0.0.9",
+  "httpx>=0.27",  # the front desk of a server passes requests on to each business (cardlot/front_desk)
   "openpyxl>=3.1",
   "cryptography>=42",  # encrypts the bank access tokens of the live bank feed
   "pillow-heif>=1.0",  # iPhone photos of cards (HEIC), which browsers and eBay cannot show, become JPEGs
@@ -16,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6"]
 postgres = ["psycopg[binary]>=3.1"]  # only for a CARDLOT_DB_URL that points to PostgreSQL
 
 [build-system]
