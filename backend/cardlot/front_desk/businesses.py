@@ -98,7 +98,9 @@ class Businesses:
             server.open(number)
             link = server.first_owner(number, name, owner)
             with self._list() as connection:
-                connection.execute("UPDATE businesses SET state = ? WHERE number = ?", (OPEN, number))
+                opened = connection.execute("UPDATE businesses SET state = ? WHERE number = ?", (OPEN, number))
+            if opened.rowcount != 1:  # the front desk started again meanwhile, and cleaned this one up as half made
+                raise DeskProblem("The front desk started again meanwhile. Try again.")
         except BaseException:  # also Ctrl+C
             self._throw_away(server, number)
             raise

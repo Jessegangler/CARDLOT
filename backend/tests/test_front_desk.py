@@ -17,7 +17,8 @@ from cardlot.front_desk.app import create_desk
 from cardlot.front_desk.businesses import MAKING, OPEN, Businesses, DeskProblem, Owner
 from cardlot.front_desk.server import FROM_DESK
 from cardlot.front_desk.throw_away import throw_away
-from cardlot.models import BusinessProfile, User
+from cardlot.models import BusinessProfile, Role, User
+from cardlot.services.auth import create_user
 from cardlot.services.update_steps import UpdateFailed
 
 SAM = Owner("sam", "TEST Sam")
@@ -89,6 +90,19 @@ def test_what_could_not_be_deleted_then_goes_at_the_next_start(businesses):
     assert businesses.all() == [kept] and kept.state == OPEN and server.folders == {kept.number}
 
 
+def test_one_cleaned_up_while_it_was_made_is_not_called_ready(businesses):
+    server = PretendServer()
+
+    def restarted_meanwhile(*_details):
+        businesses.clean_up(server)
+        return "TEST link"
+
+    server.first_owner = restarted_meanwhile
+    with pytest.raises(DeskProblem, match="started again"):
+        businesses.make(server, "TEST Alpha", SAM)
+    assert businesses.all() == []
+
+
 # The first owner, at the business itself
 
 
@@ -154,9 +168,9 @@ def test_only_a_business_where_nobody_came_in_can_be_thrown_away(business, tmp_p
 def desk(businesses, business):
     """The front desk with one business behind it, reached without a socket."""
     server = PretendServer()
-    businesses.make(server, "TEST Alpha", SAM)
+    made, _ = businesses.make(server, "TEST Alpha", SAM)
     app = create_desk(businesses, server)
-    app.state.desk._lines[1] = httpx.AsyncClient(transport=httpx.ASGITransport(business))
+    app.state.desk.line_to(made)._transport = httpx.ASGITransport(business)
     return TestClient(app, client=(VISITOR, 50000))
 
 
@@ -184,10 +198,28 @@ def test_a_request_and_its_answer_come_through_as_they_are(desk, business):
 
 
 @pytest.mark.parametrize(
-    "path", ["/front-desk/first-owner", "/openapi.json", "/api/%2e%2e/front-desk/first-owner", "/api/..%5cfront-desk"]
+    "path",
+    [
+        "/front-desk/first-owner",
+        "/openapi.json",
+        "/api/%2e%2e/front-desk/first-owner",
+        "/api/..%5cfront-desk",
+        "/api/x%23/../y",
+    ],
 )
 def test_nothing_but_the_api_can_be_reached_from_outside(desk, path):
     assert desk.post(path, json=FIRST_OWNER, headers={FROM_DESK: "yes"}).status_code == 404
+
+
+def test_one_visitor_never_gets_the_sign_in_of_another(desk, business):
+    with session_scope(business.state.session_factory) as session:
+        create_user(session, "sam", "TEST password 12345", Role.APPROVER, leaked=lambda _password: False)
+    signed_in = desk.post("/api/auth/sign-in", json={"username": "sam", "password": "TEST password 12345"})
+    assert signed_in.status_code == 200 and desk.get("/api/auth/me").json()["username"] == "sam"
+
+    stranger = TestClient(desk.app, client=("198.51.100.7", 50000))
+    assert stranger.get("/api/auth/me").status_code == 401
+    assert list(desk.app.state.desk._lines[1].cookies.jar) == []
 
 
 def test_with_two_businesses_it_refuses_rather_than_guesses(desk, businesses):

@@ -12,6 +12,7 @@ import logging
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx
 from starlette.applications import Starlette
@@ -50,6 +51,12 @@ class NoBusiness(Exception):
     """It isn't clear which business this is for."""
 
 
+def no_cookies() -> CookieJar:
+    """All visitors share a line. By itself httpx keeps the cookies of every answer and adds them to later requests,
+    which would sign the next visitor in as the one before."""
+    return CookieJar(DefaultCookiePolicy(allowed_domains=[]))
+
+
 class FrontDesk:
     def __init__(self, businesses: Businesses, server: ThisServer) -> None:
         self.businesses = businesses
@@ -69,6 +76,7 @@ class FrontDesk:
             # Only connecting has a limit: an import may take minutes to answer.
             self._lines[business.number] = httpx.AsyncClient(
                 transport=httpx.AsyncHTTPTransport(uds=socket_of(business.number), limits=limits),
+                cookies=no_cookies(),
                 timeout=httpx.Timeout(None, connect=CONNECT_SECONDS, pool=CONNECT_SECONDS),
             )
         return self._lines[business.number]
@@ -97,7 +105,7 @@ def create_desk(businesses: Businesses, server: ThisServer) -> Starlette:
         await desk.hang_up()
 
     async def pass_on(request: Request) -> Response:
-        path = request.url.path
+        path = request.scope["path"]  # not request.url: that ends at a #, and is built from the Host header
         # A path with dots could be read as another one further on.
         if not path.startswith(PASSED_ON) or {".", ".."} & set(path.replace("\\", "/").split("/")):
             return _refused(404, "There is nothing here.")
