@@ -64,6 +64,7 @@ from .routes import (
     documents,
     download_everything,
     events,
+    expense_kinds,
     feeds,
     front_desk,
     grading,
@@ -283,6 +284,7 @@ def create_app(
     app.include_router(calendar.router)
     app.include_router(todos.router)
     app.include_router(note_subjects.router)
+    app.include_router(expense_kinds.router)
     app.include_router(show_jobs.router)
     app.include_router(purchase_drafts.router)
     app.include_router(setup.router)

@@ -68,6 +68,8 @@ WORDINGS = {
     "bank.choose_account": Wording(BOOKKEEPING, "Chose the account for the live bank feed", with_detail=False),
     "bank.connect": Wording(BOOKKEEPING, "Connected the bank"),
     "bank.disconnect": Wording(BOOKKEEPING, "Disconnected the bank"),
+    "expense_kind.add": Wording(BOOKKEEPING, "Added the kind of expense"),
+    "expense_kind.change": Wording(BOOKKEEPING, "Changed the kind of expense"),
     "feed.changed_after_reconcile": Wording(BOOKKEEPING, "Found a reconciled bank line the bank changed:"),
     "feed.import": Wording(BOOKKEEPING, "Imported a bank statement:"),
     "feed.live": Wording(BOOKKEEPING, "Received"),

@@ -11,6 +11,7 @@ import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
 import { useEscapeToClose } from "../../../lib/useEscape";
+import { useLoad } from "../../bookkeeping/useLoad";
 import "../../inventory/inventory.css";
 import {
   PARTNER_LABELS,
@@ -22,7 +23,8 @@ import {
 } from "../../inventory/purchase/purchaseLogic";
 import { NameBox } from "../../inventory/suggest/FormBoxes";
 import { buildExpenseRequest, postExpense } from "./expenseApi";
-import { CATEGORIES, buildExpensePreview, type ExpenseCategory } from "./expenseLogic";
+import { loadExpenseKinds } from "./expenseKindsApi";
+import { buildExpensePreview } from "./expenseLogic";
 
 const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
 
@@ -36,7 +38,9 @@ function todayLocal(): string {
 
 export function ExpenseModal({ v }: ViewProps) {
   useEscapeToClose(v.closeExpense);
-  const [category, setCategory] = useState<ExpenseCategory | "">("");
+  const [category, setCategory] = useState("");
+  const kinds = useLoad(loadExpenseKinds);
+  const shownKinds = (kinds.data ?? []).filter((kind) => !kind.hidden);
   const [vendor, setVendor] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [amount, setAmount] = useState("");
@@ -60,7 +64,7 @@ export function ExpenseModal({ v }: ViewProps) {
   }, [receiptUrl]);
 
   const input = { category, amount, salesTax, payment, partner, personalChoice, hasReceipt: receipt !== null };
-  const preview = buildExpensePreview(input);
+  const preview = buildExpensePreview(input, shownKinds);
 
   const save = async () => {
     setSaving(true);
@@ -95,15 +99,11 @@ export function ExpenseModal({ v }: ViewProps) {
         <div className="purchase-grid">
           <label>
             <span className="lbl">What was it for? *</span>
-            <select
-              className="in"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as ExpenseCategory | "")}
-            >
+            <select className="in" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">Pick one</option>
-              {CATEGORIES.map((each) => (
-                <option key={each.value} value={each.value}>
-                  {each.label}
+              {shownKinds.map((kind) => (
+                <option key={kind.key} value={kind.key}>
+                  {kind.name}
                 </option>
               ))}
             </select>
@@ -211,9 +211,9 @@ export function ExpenseModal({ v }: ViewProps) {
             {warning}
           </div>
         ))}
-        {serverError ? (
+        {serverError || kinds.error ? (
           <div role="alert" className="purchase-error">
-            {serverError}
+            {serverError || kinds.error}
           </div>
         ) : null}
 
