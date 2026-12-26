@@ -61,7 +61,7 @@ def beside_profit(session: Session, year: int) -> list[MonthBeside]:
         month.new_cards_cents += _spent_on_cards(lines[entry.id])
         month.sales_tax_cents += _tax_collected(lines[entry.id])
         # Debits only: the year's profit split credits these accounts to close them.
-        month.draws_cents += sum(line.debit_cents for line in lines[entry.id] if line.code in DRAWS)
+        month.draws_cents += sum(line.debit_cents for line in lines[entry.id] if line.books_as in DRAWS)
     return months
 
 
@@ -72,7 +72,7 @@ def _lines_by_entry(session: Session, first: date, last: date) -> dict[int, list
             JournalLine.entry_id,
             JournalLine.debit_cents,
             JournalLine.credit_cents,
-            Account.code,
+            Account.books_as.label("books_as"),
             Account.kind,
             Account.xero_type,
         )
@@ -89,16 +89,16 @@ def _lines_by_entry(session: Session, first: date, last: date) -> dict[int, list
 def _spent_on_cards(lines: list[Row]) -> int:
     """What was paid for cards that went into stock. Of a trade, only the cash that went with it; cards an owner put in
     or a buyer sent back cost nothing."""
-    if _net(line for line in lines if line.code == acct.COST_OF_GOODS_SOLD) < 0:
+    if _net(line for line in lines if line.books_as == acct.COST_OF_GOODS_SOLD) < 0:
         return 0
-    into_stock = _net(line for line in lines if line.code == acct.CARD_INVENTORY)
-    paid = -_net(line for line in lines if line.xero_type in MONEY_ACCOUNT_TYPES or line.code in PAID_FROM)
+    into_stock = _net(line for line in lines if line.books_as == acct.CARD_INVENTORY)
+    paid = -_net(line for line in lines if line.xero_type in MONEY_ACCOUNT_TYPES or line.books_as in PAID_FROM)
     return max(0, min(into_stock, paid))
 
 
 def _tax_collected(lines: list[Row]) -> int:
     """Sales tax on sales, less what refunds gave back. Paying the state is neither: no sale is in that entry."""
-    tax = -_net(line for line in lines if line.code == acct.SALES_TAX)
+    tax = -_net(line for line in lines if line.books_as == acct.SALES_TAX)
     has_sale = any(line.kind == AccountKind.INCOME for line in lines)
     return tax if tax > 0 or has_sale else 0
 

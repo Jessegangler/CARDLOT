@@ -30,6 +30,19 @@ export interface Account {
   used_by_posting_rules: boolean;
 }
 
+/** One thing CARDLOT books, and the account of this chart it goes to (#432). */
+export interface AccountUse {
+  /** Our own code for it, whatever the account's is. */
+  code: string;
+  name: string;
+  kind: AccountKind;
+  /** Null: nothing yet, so whatever books there is refused. */
+  account_id: number | null;
+  suggested_account_id: number | null;
+  /** CARDLOT has booked there already, so it stays. */
+  is_fixed: boolean;
+}
+
 /** What the Add account, Add bank account and edit forms send. */
 export interface AccountInput {
   name: string;
@@ -644,6 +657,10 @@ export const booksApi = {
   accounts: () => getJson<Account[]>(`${BOOKS}/accounts`),
   accountOptions: () => getJson<AccountOptions>(`${BOOKS}/accounts/options`),
   postingRuleCheck: () => getJson<{ missing: string[] }>(`${BOOKS}/accounts/posting-rule-check`),
+  accountUses: () => getJson<AccountUse[]>(`${BOOKS}/accounts/uses`),
+  /** Our code -> the account it is, or null to have a new one made. */
+  matchAccounts: (accounts: Record<string, number | null>) =>
+    putJson<AccountUse[]>(`${BOOKS}/accounts/uses`, { accounts }),
   addRecommendedAccounts: (postingRuleAccountsOnly: boolean) =>
     postJson<{ added: string[] }>(`${BOOKS}/accounts/recommended`, {
       posting_rule_accounts_only: postingRuleAccountsOnly,

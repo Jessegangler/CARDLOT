@@ -55,10 +55,13 @@ export function EmptyChartPanel({
 export function MissingAccountsWarning({
   missing,
   isApprover,
+  onMatch,
   onAdded,
 }: {
   missing: string[];
   isApprover: boolean;
+  /** The chart may have them under another code or name. */
+  onMatch: () => void;
   onAdded: () => void;
 }) {
   const add = useAction();
@@ -69,13 +72,19 @@ export function MissingAccountsWarning({
       <b>{missing.join(", ")}</b>. Until {missing.length === 1 ? "it is" : "they are"} added, anything that books there
       is refused.{" "}
       {isApprover ? (
-        <button
-          className="acctLink"
-          disabled={add.busy}
-          onClick={() => add.run(() => booksApi.addRecommendedAccounts(true), onAdded)}
-        >
-          Add {missing.length === 1 ? "it" : "them"} now
-        </button>
+        <>
+          <button
+            className="acctLink"
+            disabled={add.busy}
+            onClick={() => add.run(() => booksApi.addRecommendedAccounts(true), onAdded)}
+          >
+            Add {missing.length === 1 ? "it" : "them"} now
+          </button>{" "}
+          or{" "}
+          <button className="acctLink" disabled={add.busy} onClick={onMatch}>
+            pick accounts you already have
+          </button>
+        </>
       ) : null}
       <ErrorNote text={add.error} />
     </div>

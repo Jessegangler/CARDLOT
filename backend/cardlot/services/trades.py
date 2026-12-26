@@ -33,7 +33,7 @@ def traded_out(session: Session, *, card_id: int | None = None) -> list[TradedOu
             JournalEntry.channel == Channel.TRADE,
             JournalEntry.reversed_by_entry_id.is_(None),
             JournalLine.card_id.is_not(None),
-            Account.code.in_((SALE_OF_GOODS, COST_OF_GOODS_SOLD)),
+            Account.books_as.in_((SALE_OF_GOODS, COST_OF_GOODS_SOLD)),
         )
         .options(joinedload(JournalLine.entry), joinedload(JournalLine.account), joinedload(JournalLine.card))
         .order_by(JournalEntry.entry_date, JournalLine.id)
@@ -44,7 +44,7 @@ def traded_out(session: Session, *, card_id: int | None = None) -> list[TradedOu
     costs: dict[tuple[int, int], list[int]] = defaultdict(list)
     for line in session.scalars(lines):
         key = (line.entry_id, line.card_id)
-        if line.account.code == SALE_OF_GOODS:
+        if line.account.books_as == SALE_OF_GOODS:
             prices[key].append(line)
         else:
             costs[key].append(line.debit_cents)

@@ -218,7 +218,7 @@ def _pile_money_back(
     """What this entry gave back on each pile item, taken off ``price_left``."""
     refunded = dict.fromkeys(sale.pile_items, 0)
     for line in entry.lines:
-        if line.card_id is not None or line.account.code not in PRICE_ACCOUNTS:
+        if line.card_id is not None or line.account.books_as not in PRICE_ACCOUNTS:
             continue
         cents = line.debit_cents
         alike = [item for item in sale.pile_items if f"{item.count:,} x {item.description}" == line.description]
@@ -267,4 +267,4 @@ def _pile_cards_back(
 
 
 def _debits(lines: Sequence[JournalLine], codes: set[str]) -> int:
-    return sum(line.debit_cents for line in lines if line.account.code in codes)
+    return sum(line.debit_cents for line in lines if line.account.books_as in codes)

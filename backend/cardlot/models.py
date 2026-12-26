@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
     select,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -248,6 +249,20 @@ class Account(Base):
     # Bank accounts only: the account number from the bank, as Jesse wants it shown (often the last 4 digits).
     bank_account_number: Mapped[str] = mapped_column(String(40), default="", server_default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Our own code for what CARDLOT books here, such as "1290", when this chart gives the account another code (#432,
+    # services/chart_matching.py). Empty: its own code says it. "-": its code is one of ours, but means something else.
+    used_for: Mapped[str] = mapped_column(String(20), default="", server_default="")
+
+    @hybrid_property
+    def books_as(self) -> str:
+        """What the posting rules know the account by. Compare this with a code of services/accounts.py, never
+        ``code``: that one is whatever the business's own chart says."""
+        return self.used_for or self.code or self.name
+
+    @books_as.inplace.expression
+    @classmethod
+    def _books_as_in_a_query(cls) -> ColumnElement[str]:
+        return func.coalesce(func.nullif(cls.used_for, ""), cls.code, cls.name)
 
     @property
     def is_bank(self) -> bool:

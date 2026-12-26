@@ -29,6 +29,8 @@ from .chart import (
     MONEY_ACCOUNT_TYPES,
     TAX_EXEMPT,
     TAX_RATES,
+    ChartRow,
+    add_for_posting,
     add_recommended_accounts,
     recommended_chart,
 )
@@ -103,20 +105,28 @@ def posting_rule_accounts(session: Session) -> frozenset[str]:
 def missing_posting_rule_accounts(session: Session) -> list[str]:
     """Accounts the posting rules book to that the chart lacks (say, after importing a chart from Xero, which has
     no Venmo or Whatnot accounts). Events that need one are refused until it is added."""
-    present = set(session.scalars(select(Account.code).where(Account.code.is_not(None))))
-    present |= set(session.scalars(select(Account.name).where(Account.code.is_(None))))
-    needed = posting_rule_accounts(session) - ADDED_WHEN_NEEDED
+    missing = _missing(session, posting_rule_accounts(session) - ADDED_WHEN_NEEDED)
+    return [f"{row.code} {row.name}" if row.code else row.name for row in missing]
+
+
+def _missing(session: Session, needed: frozenset[str]) -> list[ChartRow]:
+    # An account of another kind that happens to have our code is not the one we mean.
+    present = {(known_as, kind) for known_as, kind in session.execute(select(Account.books_as, Account.kind))}
     return [
-        f"{row.code} {row.name}" if row.code else row.name
+        row
         for row in recommended_chart()
-        if (row.code or row.name) in needed and (row.code or row.name) not in present
+        if (row.code or row.name) in needed and (row.code or row.name, KIND_BY_XERO_TYPE[row.xero_type]) not in present
     ]
 
 
 def add_recommended(session: Session, user: User, posting_rule_accounts_only: bool) -> list[Account]:
     """Fill the chart from the recommended chart: every missing account, or only those the posting rules need."""
     require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
-    added = add_recommended_accounts(session, posting_rule_accounts(session) if posting_rule_accounts_only else None)
+    needed = posting_rule_accounts(session)
+    added = add_recommended_accounts(session, needed if posting_rule_accounts_only else None)
+    if posting_rule_accounts_only:
+        # What the business's own chart has the code or the name of, on another account.
+        added += [add_for_posting(session, row.code) for row in _missing(session, needed) if row.code]
     for account in added:
         audit.log(session, user, "account.create", "account", account.id, f"{account_label(account)} (recommended)")
     return added
@@ -127,7 +137,7 @@ def is_used_by_posting_rules(account: Account) -> bool:
     chosen = acct.chosen_bank(session)
     if chosen is not None and account.id == chosen.id:  # by id: it may have a code
         return True
-    return (account.code or account.name) in posting_rule_accounts(session)
+    return account.books_as in posting_rule_accounts(session)
 
 
 def ytd_by_account(session: Session, today: date) -> dict[int, int]:
@@ -194,12 +204,21 @@ def update_account(
     account = _load(session, account_id)
     data = _cleaned(data)
     _check_input(session, data, existing=account, any_tax_rate=any_tax_rate)
-    if is_used_by_posting_rules(account) and (data.code, data.name) != (account.code, account.name):
+    if (
+        not account.used_for
+        and is_used_by_posting_rules(account)
+        and (data.code, data.name) != (account.code, account.name)
+    ):
         raise BookkeepingError(f"The posting rules use {account_label(account)}: its code and name can't change.")
     chosen = acct.chosen_bank(session)
     if chosen is not None and account.id == chosen.id and data.xero_type != account.xero_type:
         raise BookkeepingError(f"The business banks in {account_label(account)}: it has to stay a bank account.")
     new_kind = KIND_BY_XERO_TYPE[data.xero_type]
+    if new_kind != account.kind and account.used_for and is_used_by_posting_rules(account):
+        raise BookkeepingError(
+            f"The posting rules use {account_label(account)}, so it can't move from {account.kind.value} to "
+            f"{new_kind.value}."
+        )
     if new_kind != account.kind and account.id in accounts_with_activity(session):
         raise BookkeepingError(
             f"{account_label(account)} has entries, so it can't move from {account.kind.value} to {new_kind.value}."
