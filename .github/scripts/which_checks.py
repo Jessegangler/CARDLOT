@@ -1,12 +1,13 @@
 """Decide which checks a change needs, from the names of the files it changed (Jesse, December 24).
 
 Reads one file name per line and prints the outputs for .github/workflows/checks.yml. Notes need no tests, screens need
-the frontend's, the server the backend's and the receiver for eBay's notices its own. Anything else, or no list at all, runs everything.
+the frontend's, the server the backend's, and the receiver for eBay's notices and the watcher their own. Anything else,
+or no list at all, runs everything.
 """
 
 import sys
 
-PARTS = ("frontend", "backend", "receiver")
+PARTS = ("frontend", "backend", "receiver", "watcher")
 
 
 def checks_needed(changed_files: list[str]) -> dict[str, bool]:

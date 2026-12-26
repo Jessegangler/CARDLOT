@@ -1,6 +1,7 @@
 """The front desk's commands. On the server: ``cardlot-desk <command>``.
 
     cardlot-desk list
+    cardlot-desk health
     cardlot-desk add "<business name>" <owner's email> <owner's username> [--name "<Owner's Name>"]
     cardlot-desk let-in <business number> <username> <email>
     cardlot-desk password-link <email>
@@ -10,11 +11,13 @@
     cardlot-desk ebay-on <business number>
     cardlot-desk ebay-notices
 
-add makes a new business and prints a link for its first owner. let-in prints one for a login that a business has
-already: someone from a CARDLOT on a PC, or an owner whose link was too old. Whoever opens the link gets that login, so
-give it only to that person. It works once, for 7 days, and a password-link for an hour. ebay-off cuts one business off
-from eBay at once, when it breaks eBay's rules: the others notice nothing. ebay-notices shows what to paste at eBay for
-its account deletion notices (receiver/README.md).
+health shows how each business does: its version, when it was last used and backed up, what is broken, how far its
+set-up is, and errors and slow pages of the last 7 days. Never its sales or books. add makes a new business and prints
+a link for its first owner. let-in prints one for a login that a business has already: someone from a CARDLOT on a PC,
+or an owner whose link was too old. Whoever opens the link gets that login, so give it only to that person. It works
+once, for 7 days, and a password-link for an hour. ebay-off cuts one business off from eBay at once, when it breaks
+eBay's rules: the others notice nothing. ebay-notices shows what to paste at eBay for its account deletion notices
+(receiver/README.md).
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ from .businesses import DESK_DIR, MAKING, Businesses, Server
 from .ebay_for_all import switch_ebay
 from .new_business import NewBusiness, make
 from .server import ThisServer
+from .versions import Versions
+from .watching import in_words
 
 GET_IN = "{email} gets in with this link. It works once, for 7 days: {link}"
 PASSWORD = "They pick a password here. It works once, for an hour: {link}"
@@ -46,6 +51,9 @@ def main() -> None:
             if business.delete_on is not None:
                 state += f", closed by its owner and deleted on {business.delete_on.isoformat()}"
             print(f"{business.number}  {business.name}  ({state})")
+        return
+    if args.command == "health":
+        print(in_words(businesses, server, Versions()))
         return
     settings = load_desk_settings()
     if args.command == "ebay-notices":
@@ -67,7 +75,7 @@ def run(
     server: Server,
     address: str,
 ) -> str:
-    """Everything but ``list`` and ``ebay-notices``. Answers what to print."""
+    """Everything but ``list``, ``health`` and ``ebay-notices``. Answers what to print."""
     if args.command == "add":
         new = NewBusiness(args.business, args.email, args.username, args.name)
         made = make(session_factory, businesses, server, new, address, mailer=None)
@@ -103,6 +111,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cardlot-desk")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="show the businesses on this server")
+    commands.add_parser("health", help="show how each business does, without its sales or books")
     add = commands.add_parser("add", help="make a new business with its first owner")
     add.add_argument("business")
     add.add_argument("email", help="the owner's, to sign in with")

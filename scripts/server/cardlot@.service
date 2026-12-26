@@ -14,8 +14,8 @@ WorkingDirectory=/
 # with the front desk's. As root (+): CARDLOT can't change which version it runs.
 ExecStartPre=+/bin/sh -c '[ -e /opt/cardlot-versions/business/%i ] || ln -sfn "$$(readlink /opt/cardlot-versions/desk)" /opt/cardlot-versions/business/%i'
 EnvironmentFile=/etc/cardlot/settings.env
-# The front desk picks up eBay's notices for all businesses.
-UnsetEnvironment=EBAY_NOTICES_PASSWORD
+# The front desk picks up eBay's notices for all businesses, and answers the watcher.
+UnsetEnvironment=EBAY_NOTICES_PASSWORD CARDLOT_WATCH_PASSWORD
 # What makes it this business comes after the settings that all share, so those can't point two of them at one folder.
 # Only the front desk can reach the socket, and it says where a visitor comes from.
 # One worker: the background checks and the eBay call limits count per copy that runs.
@@ -37,7 +37,7 @@ RuntimeDirectory=cardlot/%i
 # The folders, sockets and programs of the other businesses aren't there for it: not to read, not even to see.
 TemporaryFileSystem=/var/lib/cardlot /var/lib/cardlot-key /run/cardlot
 BindPaths=/var/lib/cardlot/%i /var/lib/cardlot-key/%i /run/cardlot/%i
-InaccessiblePaths=-/var/lib/cardlot-desk -/etc/cardlot
+InaccessiblePaths=-/var/lib/cardlot-desk -/var/lib/cardlot-offsite -/etc/cardlot
 PrivatePIDs=yes
 PrivateIPC=yes
 UMask=0077

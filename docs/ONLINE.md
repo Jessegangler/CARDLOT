@@ -193,6 +193,14 @@ old lists of logins (#445).
 
 Count on an hour for the new server, and a few minutes for each business. The web address may take longer to move.
 
+## Watching it
+
+- `cardlot-desk health` shows for each business: its version, when it was last used and backed up, which connections are
+  broken, how far its set-up is, and the errors and slow pages of the last 7 days. **Never what it sells or earns.** An
+  error is a kind and a place in the code. Its own words can hold a buyer's name, so they stay in the server's journal.
+- [The watcher](../watcher/README.md) runs at another company. It sends a message when CARDLOT is down or something is
+  wrong, and has the public status page.
+
 ## What is where
 
 | What                                                                                                 | Where                                                                                                                                             |

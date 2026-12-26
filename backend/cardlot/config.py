@@ -20,6 +20,9 @@ CARDLOT_ADDRESS     where people open CARDLOT, such as https://cards.example.com
 CARDLOT_MAIL_HOST, CARDLOT_MAIL_PORT, CARDLOT_MAIL_USERNAME, CARDLOT_MAIL_PASSWORD, CARDLOT_MAIL_FROM
                     the SMTP details of a mail service, for "Forgot your password?". Port 587 is the default. Without
                     all of the others no email is sent. Never commit them.
+CARDLOT_WATCH_PASSWORD
+                    on a server with a front desk: what the watcher at another company asks with whether everything
+                    works (watcher/README.md), 32 characters or more. Unset: nobody can ask. Never commit it.
 CARDLOT_PRACTICE_COPY
                     "on" makes this the practice copy (scripts/start-practice-copy.bat): it keeps to its own data
                     folder, says "Practice copy" on every page, and ignores CARDLOT_DB_URL and every key below, so it
@@ -57,6 +60,7 @@ from .plaid import PlaidClient
 
 OWN_ADDRESS = "http://localhost:5173"
 DEFAULT_MAIL_PORT = 587
+SHORTEST_WATCH_PASSWORD = 32
 REPO_DIR = Path(__file__).resolve().parents[2]
 
 
@@ -122,11 +126,12 @@ class DeskSettings:
     address: str
     mailer: Mailer | None
     notice_receiver: NoticeReceiver | None = None
+    watch_password: str = ""
 
 
 def load_desk_settings() -> DeskSettings:
     """What the front desk of a server needs (front_desk/app.py)."""
-    return DeskSettings(_load_address(), _load_mailer(), _load_notice_receiver())
+    return DeskSettings(_load_address(), _load_mailer(), _load_notice_receiver(), _load_watch_password())
 
 
 def _load_address() -> str:
@@ -206,6 +211,13 @@ def _load_notice_receiver() -> NoticeReceiver | None:
     address = os.environ.get("EBAY_NOTICES_URL", "").strip()
     password = os.environ.get("EBAY_NOTICES_PASSWORD", "").strip()
     return NoticeReceiver(address, password) if address and password else None
+
+
+def _load_watch_password() -> str:
+    password = os.environ.get("CARDLOT_WATCH_PASSWORD", "").strip()
+    if password and len(password) < SHORTEST_WATCH_PASSWORD:
+        raise ValueError(f"CARDLOT_WATCH_PASSWORD must have at least {SHORTEST_WATCH_PASSWORD} characters.")
+    return password
 
 
 def _load_whatnot() -> WhatnotClient | None:
