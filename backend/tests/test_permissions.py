@@ -69,6 +69,7 @@ APPROVER_ONLY = """
     DELETE /business/logo
     PUT /business/sports
     PUT /business/home-links
+    PUT /business/usual-fees
     PUT /business/price-groups
     PUT /business/sales-tax
     GET /business/features

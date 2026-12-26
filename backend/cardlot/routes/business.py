@@ -13,7 +13,7 @@ from ..deps import CurrentUser, DbSession
 from ..models import BusinessProfile, User
 from ..permissions import Permission, may
 from ..services import accounts as acct
-from ..services import business, business_choices, business_logo, features, sales_tax
+from ..services import business, business_choices, business_logo, features, payment_fees, sales_tax
 
 router = APIRouter(prefix="/api/business", tags=["business"])
 
@@ -68,6 +68,13 @@ class PaymentAccountOut(BaseModel):
     active: bool
 
 
+class UsualFeeIO(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    percent: str = Field(default="0", max_length=10)
+    fixed_cents: int = 0
+
+
 class BusinessOut(BusinessIn):
     model_config = ConfigDict(from_attributes=True)
 
@@ -82,6 +89,7 @@ class BusinessOut(BusinessIn):
     features_off: list[str] = []  # what the business doesn't use, so the screens leave it out (#492)
     sports: SportChoices = SportChoices()  # what the sport pick lists offer (#494)
     collects_sales_tax: bool = False  # false: no screen mentions sales tax (#431)
+    usual_fees: dict[str, UsualFeeIO] = {}  # what a way to be paid keeps, for the sale forms to fill in (#493)
     payment_accounts: list[PaymentAccountOut] = []  # to pay with or be paid into, beside bank, cash, PayPal and Venmo
 
 
@@ -167,6 +175,9 @@ def _out(session: DbSession, user: User, row: BusinessProfile) -> BusinessOut:
     out.sports = SportChoices(**business_choices.sport_choices(session))
     out.collects_sales_tax = bool(sales_tax.states(session))
     if any(may(user, needed) for needed in NAMES_PAYMENT_ACCOUNTS):
+        out.usual_fees = {
+            payment: UsualFeeIO.model_validate(fee) for payment, fee in payment_fees.usual_fees(session).items()
+        }
         out.payment_accounts = [PaymentAccountOut.model_validate(each) for each in acct.payment_accounts(session)]
     return out
 
@@ -181,6 +192,15 @@ def save_business(body: BusinessIn, session: DbSession, user: CurrentUser) -> Bu
     row = business.save(session, user, body.model_dump())
     session.commit()
     return _out(session, user, row)
+
+
+@router.put("/usual-fees")
+def save_usual_fees(body: dict[str, UsualFeeIO], session: DbSession, user: CurrentUser) -> BusinessOut:
+    """The whole list, by payment method."""
+    fees = {payment: payment_fees.UsualFee(**fee.model_dump()) for payment, fee in body.items()}
+    payment_fees.save(session, user, fees)
+    session.commit()
+    return _out(session, user, business.profile(session))
 
 
 @router.put("/tax-changes/{from_day}")

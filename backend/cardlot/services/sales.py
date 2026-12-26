@@ -65,12 +65,11 @@ def record_direct_sale(
     fee_cents: int | None = None,
 ) -> Sale:
     """B4 A, once paid: debit the payment account; credit 4000 per card, 4110 shipping, 2230 tax; COGS per card.
-    ``fee_cents`` is what PayPal or Venmo kept, when known (#272, part 5): it goes to their fee account and comes off
-    what landed in PayPal or Venmo. None leaves it for later (``add_fee``); the profit is then before fees."""
+    ``fee_cents`` is what PayPal, Venmo, an app or a card reader kept, when known (#272, #493): it goes to the fee
+    account and comes off what landed there. None leaves it for later (``add_fee``); the profit is then before fees."""
     require(user, "record sales", Permission.SELL)
     _check_payment_method(session, payment_method)
-    if fee_cents is not None and payment_method not in acct.FEE_ACCOUNT_BY_PAYMENT_METHOD:
-        raise BookkeepingError("Only PayPal and Venmo keep a fee.")
+    _check_fee(payment_method, fee_cents)
     if not cards and not from_pile:
         raise BookkeepingError("A sale needs at least one card.")
     price_cents = sum(sold.price_cents for sold in [*cards, *from_pile])
@@ -100,6 +99,11 @@ def record_direct_sale(
     return sale
 
 
+def _check_fee(payment_method: acct.PaymentMethod, fee_cents: int | None) -> None:
+    if fee_cents is not None and not acct.keeps_fee(payment_method):
+        raise BookkeepingError("Cash, Zelle and the bank keep no fee.")
+
+
 def tax_line(session: Session, sale: Sale) -> LineInput:
     return LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=sale.tax_cents, tax_state=sale.buyer_state)
 
@@ -121,7 +125,7 @@ def _fee_lines(session: Session, sale: Sale, fee_cents: int) -> list[LineInput]:
         return []
     method = acct.PaymentMethod(sale.payment_method)
     return [
-        LineInput(acct.account_id(session, acct.FEE_ACCOUNT_BY_PAYMENT_METHOD[method]), debit_cents=fee_cents),
+        LineInput(acct.account_id(session, acct.fee_account(method)), debit_cents=fee_cents),
         LineInput(acct.payment_account_id(session, method), credit_cents=fee_cents),
     ]
 
@@ -166,11 +170,13 @@ def record_show_sale(
     payment_method: acct.PaymentMethod,
     from_pile: Sequence[SoldFromPile] = (),
     post_now: bool = False,
+    fee_cents: int | None = None,
 ) -> JournalEntry:
     """One buyer at a show, booked when they pay (#233). The prices are without ``tax_cents``, which is for
     ``tax_state``, where the show is."""
     require(user, "record show sales", Permission.SELL)
     _check_payment_method(session, payment_method)
+    _check_fee(payment_method, fee_cents)
     sale = Sale(
         channel=Channel.IN_PERSON,
         sale_date=show_date,
@@ -186,6 +192,8 @@ def record_show_sale(
             debit_cents=sum(sold.price_cents for sold in [*cards, *from_pile]) + tax_cents,
         ),
     ]
+    if fee_cents is not None:
+        lines += _fee_lines(session, sale, fee_cents)
     entry = _book_sale(session, user, show_date, reference, Channel.IN_PERSON, lines, None, post_now)
     sale.entry_id = entry.id
     return entry

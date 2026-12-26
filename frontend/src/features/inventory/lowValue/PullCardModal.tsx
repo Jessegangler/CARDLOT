@@ -15,7 +15,8 @@ import { savePictures } from "../addCards/cardScanApi";
 import "../inventory.css";
 import { requestCard } from "../purchase/purchaseApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
-import { buildSalePreview, waysToBePaid, type SalePayment } from "../sale/saleLogic";
+import { FeeBox } from "../sale/FeeBox";
+import { buildSalePreview, feeText, readSaleFee, waysToBePaid, type SalePayment } from "../sale/saleLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { Field } from "./FormCard";
 import { LotSelect } from "./LotSelect";
@@ -46,6 +47,8 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
   const [price, setPrice] = useState("");
   const [buyerName, setBuyerName] = useState("");
   const [payment, setPayment] = useState<SalePayment>("show_cash");
+  /** The fee they kept, or null for the usual one. */
+  const [fee, setFee] = useState<string | null>(null);
   const [date, setDate] = useState(todayLocal);
   const taxOn = useSalesTaxOn(sold ? date : "");
   // Our own state until someone types another.
@@ -64,6 +67,7 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
     tax: taxOn.ruleFor(buyerState),
     cards: [{ cardId: 0, serial: "The card", description: card.description, price }],
   });
+  const keptFee = readSaleFee(payment, feeText(payment, fee, sale.totalCents), sale.totalCents);
   // One from the pile can have cost less than a cent. With a buyer waiting, the player and sport can come later.
   const canWait = sold ? ["price", "player", "sport"] : ["price"];
   const missing = entryProblems(entry).filter((each) => !canWait.includes(each));
@@ -72,7 +76,7 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
   const problems = [
     ...(missing.length ? [`Still needs: ${missing.join(", ")}.`] : []),
     ...(cost !== null && cost > most ? [`Only ${formatCents(most)} is left ${where}.`] : []),
-    ...(sold ? sale.problems : []),
+    ...(sold ? [...sale.problems, ...(keptFee.problem ? [keptFee.problem] : [])] : []),
     ...(taxOn.error ? [taxOn.error] : []),
   ];
 
@@ -95,6 +99,7 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
               buyer_state: buyerState.trim().toUpperCase(),
               reference: `Direct sale to ${buyerName.trim()}`,
               post_now: canPost,
+              fee_cents: keptFee.cents,
             }
           : null,
       });
@@ -161,7 +166,14 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
               <Field label="Buyer's state *" value={buyerState} onChange={setBuyerState} placeholder="Two letters" />
               <label>
                 <span className="lbl">Paid with *</span>
-                <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as SalePayment)}>
+                <select
+                  className="in"
+                  value={payment}
+                  onChange={(e) => {
+                    setPayment(e.target.value as SalePayment);
+                    setFee(null);
+                  }}
+                >
                   {waysToBePaid().map(([method, label]) => (
                     <option key={method} value={method}>
                       {label}
@@ -169,6 +181,7 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
                   ))}
                 </select>
               </label>
+              <FeeBox payment={payment} totalCents={sale.totalCents} typed={fee} setTyped={setFee} />
               <Field label="Date sold *" type="date" value={date} onChange={setDate} />
             </div>
             <div className="low-value-intro">

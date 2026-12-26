@@ -17,6 +17,7 @@ import { SalesTaxCard } from "./SalesTaxCard";
 import { ShowJobs } from "./ShowJobs";
 import { Sports } from "./Sports";
 import { STATES } from "./states";
+import { UsualFees } from "./UsualFees";
 import { TaxChanges } from "./TaxChanges";
 import { TAX_CHOICES } from "./taxChoices";
 import { WhatWeUse } from "./WhatWeUse";
@@ -97,6 +98,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
         <TaxChanges changes={business.data.tax_changes ?? []} say={say} reload={business.reload} />
       ) : null}
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
+      {isApprover ? <UsualFees say={say} reload={business.reload} /> : null}
       <SalesTaxCard isApprover={isApprover} say={say} />
       {uses("todos") ? <NoteSubjects isApprover={isApprover} /> : null}
       {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}

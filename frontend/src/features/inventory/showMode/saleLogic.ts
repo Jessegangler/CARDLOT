@@ -6,6 +6,8 @@
  */
 
 import { showTax, type TaxRule } from "../../../lib/salesTax";
+import { hasUsualFee } from "../../../lib/usualFees";
+import { feeText, readSaleFee } from "../sale/saleLogic";
 import type { CardRow } from "../cards/cardsApi";
 import { costOf } from "../lowValue/lowValueLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
@@ -41,6 +43,8 @@ export interface Draft {
   total: string;
   payment: ShowPayment;
   handed: string;
+  /** What the card reader or app keeps, as typed. Null or left out: the usual fee. */
+  fee?: string | null;
   /** Only if someone types it. */
   buyer: string;
 }
@@ -109,6 +113,7 @@ export function draftOf(sale: ShowSale, cards: SaleCard[], tax: TaxRule): Draft 
     total: typedPrice(sale.total_cents - (isOnTop ? sale.tax_cents : 0)),
     payment: sale.payment_method,
     buyer: sale.buyer,
+    fee: sale.fee_cents == null ? null : typedPrice(sale.fee_cents),
   };
 }
 
@@ -161,6 +166,14 @@ export function checkPrices(total: string, cards: { price: string; weight: numbe
   return { totalCents, shares: own.map((one) => one ?? rest[next++]), problem: "" };
 }
 
+/** The fee on the sale. Only a way to pay with a usual fee asks for one at a show. */
+export function feeAtShow(draft: Draft, buyerPaysCents: number) {
+  if (!hasUsualFee(draft.payment)) return { text: "", cents: null, problem: "" };
+  const text = feeText(draft.payment, draft.fee ?? null, buyerPaysCents);
+  const { cents, problem } = readSaleFee(draft.payment, text, buyerPaysCents);
+  return { text, cents, problem: problem || (cents === null ? "Type the fee, or 0." : "") };
+}
+
 export interface CheckedSale extends CheckedPrices {
   /** What they hand over: `totalCents`, and the tax if it comes on top. */
   buyerPaysCents: number;
@@ -171,7 +184,11 @@ export function checkSale(draft: Draft, tax: TaxRule): CheckedSale {
   const cards = draft.cards.map((card) => ({ price: card.paid, weight: card.weight }));
   const prices = checkPrices(draft.total, cards, "Type what the buyer pays.");
   const { paysCents, problem } = showTax(tax, prices.totalCents);
-  return { ...prices, problem: prices.problem || problem, buyerPaysCents: paysCents };
+  return {
+    ...prices,
+    problem: prices.problem || problem || feeAtShow(draft, paysCents).problem,
+    buyerPaysCents: paysCents,
+  };
 }
 
 /** Sold for less than it cost, once the tax is out? */
@@ -186,10 +203,12 @@ export function toSend(draft: Draft, tax: TaxRule): SaleIn {
     description: card.id === null && card.description !== PILE_NAME ? card.description : "",
     paid_cents: card.paid.trim() ? parseDollarsToCents(card.paid) : null,
   }));
+  const { totalCents, buyerPaysCents } = checkSale(draft, tax);
   return {
     client_id: draft.id,
     payment_method: draft.payment,
-    total_cents: checkSale(draft, tax).totalCents,
+    total_cents: totalCents,
+    fee_cents: feeAtShow(draft, buyerPaysCents).cents,
     cards,
     buyer: draft.buyer.trim(),
   };

@@ -885,6 +885,8 @@ class CardShowSale(Base):
     buyer: Mapped[str] = mapped_column(String(120), default="", server_default="")  # only if someone typed it
     # The sales tax that was inside what the buyer paid. None on a sale logged before #233: its tax comes on top.
     tax_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # What the card reader or app kept (#493). None: nobody said.
+    fee_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The sale's own entry. None on a sale logged before #233: closing the show books it.
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
     # When it was sold. A changed sale is a new row that keeps the time of the first one.

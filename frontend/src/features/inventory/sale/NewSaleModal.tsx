@@ -30,6 +30,7 @@ import { FrontPicture } from "../cards/FrontPicture";
 import { loadLowValueCards } from "../lowValue/lowValueApi";
 import { costOf, parseCards } from "../lowValue/lowValueLogic";
 import { todayLocal } from "../../performance/dateRange";
+import { FeeBox } from "./FeeBox";
 import { FeesToAdd } from "./FeesToAdd";
 import {
   buildDirectSaleRequest,
@@ -45,6 +46,7 @@ import {
   fromPileOf,
   howToPay,
   invoiceText,
+  feeText,
   keepsFee,
   saleCardOf,
   saleProfit,
@@ -92,7 +94,7 @@ export function NewSaleModal({ v }: ViewProps) {
   const seller = business?.display_name || NO_NAME;
   const [now] = useState(() => Date.now());
 
-  const [fee, setFee] = useState("");
+  const [fee, setFee] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
   const pile = useLoad(async () => (fromPile ? loadLowValueCards() : null), fromPile ? "pile" : "");
 
@@ -107,7 +109,7 @@ export function NewSaleModal({ v }: ViewProps) {
   const ourCost = soldPile ? costOf(soldPile, pileCount) : 0;
   // Of what someone else's cards sell for, only our fee is ours.
   const pileCost = theirDeal ? pilePrice - feeCents(theirDeal, pilePrice, pileCount) : ourCost;
-  const profit = saleProfit(input, payment, fee, preview.totalCents, pileCost);
+  const profit = saleProfit(input, payment, feeText(payment, fee, preview.totalCents), preview.totalCents, pileCost);
   const missing = (step: SaleStep) =>
     preview.missing[step].map((problem) => (
       <div key={problem} role="alert" className="purchase-error">
@@ -180,7 +182,7 @@ export function NewSaleModal({ v }: ViewProps) {
             }
           : null,
       );
-      setFee("");
+      setFee(null);
       setOpened(sale);
     });
 
@@ -191,7 +193,7 @@ export function NewSaleModal({ v }: ViewProps) {
       setOpened(null);
       setCards([]);
       setFromPile(null);
-      setFee("");
+      setFee(null);
       setBuyerName("");
       waitingList.reload();
     });
@@ -380,7 +382,14 @@ export function NewSaleModal({ v }: ViewProps) {
                 <div className="purchase-grid narrow">
                   <label>
                     <span className="lbl">Buyer pays with *</span>
-                    <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as SalePayment)}>
+                    <select
+                      className="in"
+                      value={payment}
+                      onChange={(e) => {
+                        setPayment(e.target.value as SalePayment);
+                        setFee(null);
+                      }}
+                    >
                       {waysToBePaid().map(([each, label]) => (
                         <option key={each} value={each}>
                           {label}
@@ -388,12 +397,7 @@ export function NewSaleModal({ v }: ViewProps) {
                       ))}
                     </select>
                   </label>
-                  {keepsFee(payment) ? (
-                    <label>
-                      <span className="lbl">Fee they kept (leave empty if not known yet)</span>
-                      <input className="in" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="$0.00" />
-                    </label>
-                  ) : null}
+                  <FeeBox payment={payment} totalCents={preview.totalCents} typed={fee} setTyped={setFee} />
                 </div>
                 {profit.feeProblem ? (
                   <div role="alert" className="purchase-error">
