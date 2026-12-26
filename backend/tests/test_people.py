@@ -330,6 +330,12 @@ def test_an_accountants_login_looks_only_and_ends_after_its_last_day(client, app
     assert me(client, sign_in(client, "test-sam")).status_code == 200
 
 
+def test_an_invitation_stops_when_the_last_day_of_its_sender_is_over(client, approver):
+    token = invite(client, approver)
+    move_last_day(client, "test-approver", date(2020, 4, 30))
+    assert client.post("/api/auth/invitation", json={"token": token}).status_code == 400
+
+
 def test_a_last_day_is_not_over_yet_and_never_an_approvers(client, approver, partner_id):
     def refused(url, **body):
         answer = client.request("PUT" if "last-day" in url else "POST", url, json=body, headers=approver)

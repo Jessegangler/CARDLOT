@@ -628,6 +628,8 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/starting-balances
         P /bookkeeping/starting-balances/preview
         P /bookkeeping/starting-balances/undo
+        P /bookkeeping/quickbooks-history
+        P /bookkeeping/quickbooks-history/preview
         P /bookkeeping/rules
         U /bookkeeping/rules/{rule_id}
         D /bookkeeping/rules/{rule_id}

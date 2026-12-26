@@ -91,18 +91,19 @@ def preview(file: UploadFile, session: DbSession, _user: CurrentUser) -> Preview
         file_name=file_name,
         as_of=balances.as_of,
         warnings=balances.warnings,
-        rows=[
-            PreviewRowOut(
-                row=each.row.row,
-                number=each.row.number,
-                name=each.row.name,
-                amount_cents=each.row.amount_cents,
-                side_known=each.row.side_known,
-                account_id=each.account_id,
-                new_type=each.new_type,
-            )
-            for each in starting_balances.suggest(session, balances.rows)
-        ],
+        rows=[preview_row(each) for each in starting_balances.suggest(session, balances.rows)],
+    )
+
+
+def preview_row(suggested: starting_balances.Suggestion) -> PreviewRowOut:
+    return PreviewRowOut(
+        row=suggested.row.row,
+        number=suggested.row.number,
+        name=suggested.row.name,
+        amount_cents=suggested.row.amount_cents,
+        side_known=suggested.row.side_known,
+        account_id=suggested.account_id,
+        new_type=suggested.new_type,
     )
 
 

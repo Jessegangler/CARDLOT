@@ -22,12 +22,14 @@ from sqlalchemy.orm import Session
 from ..errors import BookkeepingError, ImportRefused
 from ..imports import ebay_payout
 from ..models import (
+    HISTORY_SOURCES,
     Card,
     Channel,
     DoubleSale,
     EntrySource,
     EntryStatus,
     JournalEntry,
+    JournalLine,
     MatchMethod,
     Payout,
     PayoutLine,
@@ -127,9 +129,9 @@ def import_ebay_file(
     ).all()
     if already:
         raise ImportRefused(f"Payout {', '.join(already)} is already booked. Nothing was imported.")
-    in_xero = _payouts_in_xero_history(session, list(rows_by_payout))
-    if in_xero:
-        raise ImportRefused(f"Payout {', '.join(in_xero)} is already in the Xero history. Nothing was imported.")
+    in_history = _payouts_in_history(session, list(rows_by_payout))
+    if in_history:
+        raise ImportRefused(f"Payout {', '.join(in_history)} is already in the history. Nothing was imported.")
     payouts = []
     for ref, rows in rows_by_payout.items():
         payout = _create_payout(session, ref, rows, parsed.file_amount if single_payout else None, file_name)
@@ -272,12 +274,14 @@ def rebuild_entries(session: Session, user: User | None, payout: Payout) -> Payo
     return payout
 
 
-def _payouts_in_xero_history(session: Session, refs: list[str]) -> list[str]:
-    """B10 D: payouts booked in Xero before go-live come in with the history; never book them twice."""
-    references = session.scalars(
-        select(JournalEntry.reference).where(JournalEntry.source == EntrySource.XERO_HISTORY)
-    ).all()
-    tokens = {token for reference in references for token in re.findall(r"[A-Za-z0-9-]+", reference or "")}
+def _payouts_in_history(session: Session, refs: list[str]) -> list[str]:
+    """B10 D: payouts booked in another program before go-live come in with the history; never book them twice."""
+    references = select(JournalEntry.reference).where(JournalEntry.source.in_(HISTORY_SOURCES))
+    # QuickBooks has the payout's number in the memo.
+    memos = select(JournalLine.description).join(JournalEntry)
+    memos = memos.where(JournalEntry.source == EntrySource.QUICKBOOKS_HISTORY)
+    texts = [*session.scalars(references), *session.scalars(memos)]
+    tokens = {token for text in texts for token in re.findall(r"[A-Za-z0-9-]+", text or "")}
     return [ref for ref in refs if ref in tokens]
 
 

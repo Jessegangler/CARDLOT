@@ -5,7 +5,7 @@
  * - Import a file: a form that asks what the file is (and the dates a Journal Report covers, or the account a
  *   statement is for), so the server puts it where it belongs and refuses a file of another kind. Payout CSVs are dropped in Reconcile,
  *   on the deposit they paid.
- * - Bringing the books over from Xero: the go-live steps in order, each showing what is already in the app.
+ * - Bringing the books over: the go-live steps in order, each showing what is already in the app.
  * - Compare with Xero: the balances in both, before the books move over.
  * - Exports: the chart, this year's reports as CSV, and the year-end package for the accountant.
  */
@@ -21,11 +21,12 @@ import { CompareWithXero } from "./CompareWithXero";
 import { ImportChartModal } from "./chart/ImportChartModal";
 import { describeUpload } from "./describeUpload";
 import { isMoneyAccount } from "./moneyAccounts";
+import { QuickBooksHistory } from "./starting/QuickBooksHistory";
 import { StartingBalancesCard } from "./starting/StartingBalancesCard";
 import { StatementAccountField } from "./StatementAccountField";
 import { STATEMENT_FILES, useStatementImport } from "./statement/useStatementImport";
 
-type ImportChoice = UploadKind | "chart";
+type ImportChoice = UploadKind | "chart" | "quickbooks_journal";
 
 const IMPORT_CHOICES: { kind: ImportChoice; label: string; accept: string; how: string }[] = [
   {
@@ -39,6 +40,14 @@ const IMPORT_CHOICES: { kind: ImportChoice; label: string; accept: string; how: 
     label: "Past transactions: Xero Journal Report",
     accept: ".xlsx",
     how: "In Xero: Reporting › Journal Report for the dates below, exported to Excel. Comes in locked, as history.",
+  },
+  {
+    kind: "quickbooks_journal",
+    label: "Past transactions: QuickBooks Journal report",
+    accept: ".xlsx,.csv",
+    how:
+      "In QuickBooks: Reports, then Journal, for all dates, exported to Excel, with the columns Date, Account, Debit " +
+      "and Credit. Comes in locked, as history.",
   },
   {
     kind: "inventory_sheet",
@@ -71,7 +80,7 @@ export function ImportsExportsScreen({ isApprover, go }: ScreenProps) {
         <StartingBalancesCard isApprover={isApprover} onChanged={status.reload} />
       </div>
       <ImportForm isApprover={isApprover} onImported={status.reload} />
-      <Card title="Bringing the books over from Xero" flow="B10 D">
+      <Card title="Bringing the books over" flow="B10 D">
         <LoadState loading={status.loading} error={status.error} empty={!s}>
           {s ? (
             <ol className="bkSteps">
@@ -80,7 +89,11 @@ export function ImportsExportsScreen({ isApprover, go }: ScreenProps) {
                   Open the chart
                 </button>
               </Step>
-              <Step found={s.xero_history_entries} noun="journals from Xero" title="Past transactions" />
+              {s.quickbooks_history_entries ? (
+                <Step found={s.quickbooks_history_entries} noun="entries from QuickBooks" title="Past transactions" />
+              ) : (
+                <Step found={s.xero_history_entries} noun="journals from Xero" title="Past transactions" />
+              )}
               <Step found={s.cards} noun="cards" title="Inventory sheet" />
               <Step found={s.statement_lines} noun="statement lines" title="Bank statements">
                 <button className="acctLink" onClick={() => go("reconcile")}>
@@ -112,10 +125,12 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
   const choice = IMPORT_CHOICES.find((item) => item.kind === kind) ?? IMPORT_CHOICES[0];
   const isJournalReport = kind === "xero_journal_report";
   const isStatement = kind === "bank_statement";
+  const isQuickBooks = kind === "quickbooks_journal";
   const isReady = kind === "chart" || (files.length > 0 && (!isStatement || accountName !== ""));
 
   function send() {
     if (kind === "chart") return setChartOpen(true);
+    if (kind === "quickbooks_journal") return;
     const account = moneyAccounts.find((each) => each.name === accountName);
     setResults([]);
     if (isStatement) {
@@ -165,7 +180,7 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
         {isStatement ? (
           <StatementAccountField accounts={moneyAccounts} value={accountName} onChange={setAccountName} />
         ) : null}
-        {kind !== "chart" ? (
+        {kind !== "chart" && !isQuickBooks ? (
           <label className="recField recFieldWide">
             <span>File</span>
             <input
@@ -177,11 +192,15 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
           </label>
         ) : null}
       </div>
-      <div className="bkRow" style={{ marginTop: "10px" }}>
-        <button className="btn" disabled={upload.busy || statement.busy || !isReady} onClick={send}>
-          {upload.busy || statement.busy ? "Importing…" : kind === "chart" ? "Open the chart import" : "Import"}
-        </button>
-      </div>
+      {isQuickBooks ? (
+        <QuickBooksHistory onImported={onImported} />
+      ) : (
+        <div className="bkRow" style={{ marginTop: "10px" }}>
+          <button className="btn" disabled={upload.busy || statement.busy || !isReady} onClick={send}>
+            {upload.busy || statement.busy ? "Importing…" : kind === "chart" ? "Open the chart import" : "Import"}
+          </button>
+        </div>
+      )}
       <ErrorNote text={upload.error || (isStatement ? statement.error || accounts.error : "")} />
       {results.map((result) => (
         <div key={result.file_name} className="bkOk">

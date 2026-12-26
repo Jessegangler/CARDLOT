@@ -10,10 +10,11 @@ from sqlalchemy.orm import Session
 
 from .db import start_transaction
 from .errors import BookkeepingError, NotSignedIn, PasswordNeeded, PermissionDenied, SomeoneElseNow
+from .front_desk.headers import PASSWORD_AT, PERSON, SECOND_STEP, YES
 from .models import User
 from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
-from .services import second_step
-from .services.auth import DEVICE_KEPT_FOR, typed_password_lately, user_for_token
+from .services import desk_people, second_step
+from .services.auth import DEVICE_KEPT_FOR, counts_still, typed_password_lately, user_for_token
 
 BEARER_PREFIX = "Bearer "
 COOKIE_PATH = "/api"
@@ -142,8 +143,21 @@ def session_token(request: Request) -> str:
 SessionToken = Annotated[str, Depends(session_token)]
 
 
-def current_user(session: DbSession, token: SessionToken) -> User:
-    return user_for_token(session, token)
+def has_front_desk(request: Request) -> bool:
+    """One of several businesses on a server. People sign in at the desk, which says who asks; no cookie counts here."""
+    return bool(request.app.state.business_id)
+
+
+def current_user(request: Request, session: DbSession) -> User:
+    if has_front_desk(request):
+        return desk_people.signed_in(session, request.headers.get(PERSON, ""))
+    return user_for_token(session, session_token(request))
+
+
+def password_typed_lately(request: Request, session: Session) -> bool:
+    if has_front_desk(request):
+        return counts_still(float(request.headers.get(PASSWORD_AT, 0)))
+    return typed_password_lately(session, session_token(request))
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
@@ -169,7 +183,11 @@ def is_online(request: Request) -> bool:
 
 def second_step_missing(request: Request, session: Session, user: User) -> bool:
     """Online, owners and whoever sees the bank can't do without it (#438)."""
-    return is_online(request) and second_step.is_required(user) and not second_step.is_on(session, user)
+    if not is_online(request) or not second_step.is_required(user):
+        return False
+    if has_front_desk(request):
+        return request.headers.get(SECOND_STEP) != YES
+    return not second_step.is_on(session, user)
 
 
 def check_permission(request: Request, session: DbSession) -> None:
@@ -183,15 +201,14 @@ def check_permission(request: Request, session: DbSession) -> None:
     if needed is None:
         raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
     if needed is not Permission.OPEN:
-        token = session_token(request)
-        user = current_user(session, token)
+        user = current_user(request, session)
         if route.path != WHO_IS_IN:
             check_account(request, user)
         if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, user):
             raise PermissionDenied("Set up the second step at sign-in first.")
         require(user, WORDS.get(needed, "do this"), needed)
         asks = request.app.state.sign_in_required and (request.method, route.path) in ASKS_PASSWORD_AGAIN
-        if asks and not typed_password_lately(session, token):
+        if asks and not password_typed_lately(request, session):
             raise PasswordNeeded("Type your password again first.")
         if request.method != ONLY_READS and not route.path.startswith(SAVES_IN_ITS_OWN_TIME):
             start_transaction(session)

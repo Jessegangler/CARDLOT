@@ -14,7 +14,7 @@ import { currentAccount, setAccount } from "../lib/account";
 import { onRefused } from "../lib/apiClient";
 import { can, setPermissions } from "../lib/whoIsIn";
 import { ROLE_NAMES } from "../features/settings/usersApi";
-import { invitationToken, passwordLinkToken } from "./passwordLink";
+import { invitationToken, newEmailToken, passwordLinkToken } from "./passwordLink";
 import { appInitialState } from "./initialState.js";
 import { addressOf, hasOpenPage, insteadOf, opening, pageAt, turnedOffPage } from "./pageAddress";
 import { ownerColor } from "../lib/owners";
@@ -73,13 +73,13 @@ export class AppLogic {
 
   /** Signs the user straight in if the server allows it (see session.ts), or else shows the sign-in screen. */
   async resumeSession() {
-    if (passwordLinkToken() || invitationToken()) {
+    if (passwordLinkToken() || invitationToken() || newEmailToken()) {
       this.setState({ screen: "login" }); // the link from the email opens its own page there, signed in or not
       return;
     }
     const user = await restoreSession();
-    if (user === "setUp") {
-      this.setState({ screen: "login", loginStep: "setUp" });
+    if (typeof user === "string") {
+      this.setState({ screen: "login", loginStep: user });
       return;
     }
     if (!user) {
@@ -95,6 +95,7 @@ export class AppLogic {
       ...pageAt(window.location.hash, this.state),
       me: personKey(user),
       meName: displayName(user),
+      loginPassword: "",
     });
     this.signedIn(user);
   }
@@ -107,7 +108,12 @@ export class AppLogic {
     this.loadHomeBoard();
     this.loadCalendar();
     loadMe().then(
-      (me) => this.setState({ signInOn: !!me.sign_in_on, mePicture: me.picture_url || null }),
+      (me) =>
+        this.setState({
+          signInOn: !!me.sign_in_on,
+          moreBusinesses: !!me.more_businesses,
+          mePicture: me.picture_url || null,
+        }),
       () => undefined, // Without an answer, Log out stays hidden: the safe side while testing.
     );
   }
@@ -200,6 +206,12 @@ export class AppLogic {
   /** The second step is set up, so everything opens. */
   secondStepReady() {
     this.setState({ screen: "starting", loginPassword: "", loginStep: "" });
+    return this.resumeSession();
+  }
+
+  /** They picked a business. Another one than before loads the page again, so nothing of the first one stays. */
+  businessPicked() {
+    this.setState({ screen: "starting", loginStep: "" });
     return this.resumeSession();
   }
 
@@ -458,6 +470,8 @@ export class AppLogic {
       setLoginCode: (loginCode) => this.setState({ loginCode }),
       backToPassword: () => this.setState({ loginStep: "", loginCode: "", loginPassword: "", loginError: "" }),
       secondStepReady: () => this.secondStepReady(),
+      businessPicked: () => this.businessPicked(),
+      switchBusiness: s.moreBusinesses ? set({ screen: "login", loginStep: "pick", settingsMenu: false }) : null,
       submitSignIn: (e) => {
         e.preventDefault();
         this.signIn();

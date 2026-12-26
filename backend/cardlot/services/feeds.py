@@ -19,6 +19,7 @@ from ..errors import BookkeepingError
 from ..imports import bank_csv
 from ..imports.wallet import LineRole
 from ..models import (
+    HISTORY_SOURCES,
     Account,
     BankConnection,
     CardShow,
@@ -638,13 +639,13 @@ def _matching_rule(session: Session, line: FeedLine) -> MatchRule | None:
 
 
 def _is_matchable(session: Session, entry: JournalEntry, account_id: int) -> bool:
-    """Posted entries, and Xero history entries no feed line has matched yet: bank lines from before go-live
-    confirm journals that came over from Xero (B10 D). And a transfer that only the other account has confirmed."""
+    """Posted entries, and entries from Xero or QuickBooks no feed line has matched yet: bank lines from before go-live
+    confirm what came over from there (B10 D). And a transfer that only the other account has confirmed."""
     if entry.status == EntryStatus.POSTED:
         return not _is_voided(session, entry)
     if wallet_matching.waits_for_other_side(session, entry, account_id):
         return True
-    if entry.source != EntrySource.XERO_HISTORY:
+    if entry.source not in HISTORY_SOURCES:
         return False
     return session.scalar(select(func.count(FeedMatch.id)).where(FeedMatch.entry_id == entry.id)) == 0
 

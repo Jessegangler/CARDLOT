@@ -148,18 +148,19 @@ def test_a_payout_that_is_not_complete_is_never_booked(session, approver):
     assert not session.scalars(select(Payout)).all()
 
 
-def test_a_payout_in_the_xero_history_is_refused(session, approver):
+@pytest.mark.parametrize("source", [EntrySource.XERO_HISTORY, EntrySource.QUICKBOOKS_HISTORY])
+def test_a_payout_in_the_history_from_before_is_refused(session, approver, source):
     bank, clearing = (acct.account_id(session, code) for code in (acct.BUSINESS_BANK, acct.CLEARING))
     ledger.create_draft(
         session,
         approver,
         entry_date=date(2027, 1, 20),
         reference="WHATNOT deposit",
-        source=EntrySource.XERO_HISTORY,
+        source=source,
         lines=[ledger.LineInput(bank, debit_cents=6293), ledger.LineInput(clearing, credit_cents=6293)],
     )
     (row,) = review_files(session, approver, FILES)
-    assert row.status == BatchStatus.BLOCKED and "already in the Xero history" in row.reason
+    assert row.status == BatchStatus.BLOCKED and "already in the history" in row.reason
 
 
 def test_the_show_says_which_card_with_a_coupon_and_a_two_for_one(session, approver):

@@ -78,7 +78,9 @@ by hand: close both windows, `git pull` on `claude/restructure-app`, run the ins
 takes a trial balance from QuickBooks, Xero or another program, a spreadsheet with a balance per account, or, for a
 business without books, a few typed amounts. All of it becomes one entry, dated the day before the first day in CARDLOT.
 Bring in the chart and the cards first, and after it only statements from the first day on. The steps below are for
-bringing in every past entry from Xero; a business does one or the other.
+bringing in every past entry from Xero; a business does one or the other. **Every past entry from QuickBooks** comes in
+from its Journal report, exported to Excel: choose it under **Import a file** and say where each account goes. Its entries
+can't be changed or taken out afterwards, so make a backup first.
 
 Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
 "Import a file" form asks what each file is (and, for the Journal Report, the dates it covers), and refuses a

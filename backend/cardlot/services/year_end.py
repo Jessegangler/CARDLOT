@@ -120,7 +120,6 @@ def tax_summary(session: Session, year: int) -> TaxSummary:
     shares = [] if why else periods.owners_shares(session, year)
     from_pile = low_value_cards.given_away(session, first, last)
     logged = problems.cards_given_away(session, first, last)
-    off = features.turned_off(session)
     sales = dashboard.sales_by_channel(session, first, last)
     return TaxSummary(
         year=year,
@@ -129,7 +128,7 @@ def tax_summary(session: Session, year: int) -> TaxSummary:
         share_words={owner.name: owners.words_between(session, owner, first, last) for owner, _ in shares},
         no_split_because=why,
         filing=tax_filing.filing(session, year),
-        platform_sales={channel: sales[channel] for channel in PLATFORMS if sales[channel] or channel not in off},
+        platform_sales={channel: sales[channel] for channel in PLATFORMS},
         giveaways=low_value_cards.Pool(from_pile.cards + logged.cards, from_pile.cost_cents + logged.cost_cents),
     )
 
@@ -141,6 +140,9 @@ def package_name(year: int) -> str:
 def year_end_package(session: Session, year: int, files_dir: Path | None) -> bytes:
     first, last = business.year_bounds(session, year)
     summary = tax_summary(session, year)
+    off = features.turned_off(session)
+    in_use = {channel: cents for channel, cents in summary.platform_sales.items() if cents or channel not in off}
+    summary = replace(summary, platform_sales=in_use)
     changes = sale_changes(session)
     name = business.report_name(session)
 
