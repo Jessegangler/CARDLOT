@@ -198,6 +198,18 @@ def test_a_backup_someone_changed_opens_no_file_of_another_business(two, way_out
         assert (answer.status_code, ONLY_BS in answer.text) == (404, False), path
 
 
+def test_a_backup_someone_changed_opens_nothing_as_a_web_page(two):
+    """Its script could act as whoever opens it, such as an accountant who works for two businesses."""
+    _, theirs = two
+    with session_scope(theirs.app.state.session_factory) as session:
+        session.execute(text("UPDATE receipts SET content_type = 'text/html'"))
+        session.execute(text("UPDATE card_photos SET content_type = 'image/svg+xml'"))
+    headers = signed_in(theirs)
+    for path in (f"/api/bookkeeping/receipts/{BS_NUMBER}/file", f"/api/sabo/cards/{BS_NUMBER}/photos/front"):
+        sent = theirs.client.get(path, headers=headers).headers
+        assert (sent["content-type"], sent["x-content-type-options"]) == ("application/octet-stream", "nosniff"), path
+
+
 def test_online_nobody_picks_a_folder_of_the_server(two, tmp_path):
     _, theirs = two
     folder = tmp_path / "c"
