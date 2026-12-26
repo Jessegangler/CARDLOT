@@ -71,7 +71,14 @@ def import_payout(session: Session, user: User | None, payout: WhatnotPayout, fi
 
 
 def _refuse_booked(session: Session, payout: WhatnotPayout) -> None:
-    orders = [row.ledger.order_id for row in payout.rows if row.ledger.type == LedgerType.SALES and row.ledger.order_id]
+    # The Ledger calls a refund SALES too, and that one belongs to an order that an earlier payout paid for.
+    orders = [
+        row.ledger.order_id
+        for row in payout.rows
+        if row.ledger.type == LedgerType.SALES
+        and row.ledger.order_id
+        and not (row.weekly and row.weekly.type == WeeklyType.ORDER_REFUND)
+    ]
     same_sales = Payout.id.in_(
         select(PayoutLine.payout_id).where(PayoutLine.kind == ORDER, PayoutLine.order_number.in_(orders))
     )

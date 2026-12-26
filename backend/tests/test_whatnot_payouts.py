@@ -211,6 +211,30 @@ def test_a_refund_asks_for_the_card_as_on_ebay(session, approver):
     assert item.card_id == card.id and sale_lookup.waiting_item_ids(session) == {item.id}
 
 
+def test_a_refund_of_an_order_in_an_earlier_payout_is_booked_with_the_later_one(session, approver):
+    show(session, approver, ROOKIE, INSERT)
+    first = sale_files(("1", "Sample Rookie Card", "50.00", "50.00"))
+    book_with_deposit(session, approver, first, "50.00")
+    ledger_csv = file_of(
+        LEDGER_HEADER,
+        ledger_row("$50.00", "SALES", DAY, "1"),
+        ledger_row("$50.00", "PAYOUT", "Jan 18, 2027, 10:00:00 AM"),
+        ledger_row("$20.00", "SALES", "Jan 19, 2027, 9:00:00 AM", "2"),
+        ledger_row("-$5.00", "SALES", "Jan 19, 2027, 9:30:00 AM", "1"),
+        ledger_row("$15.00", "PAYOUT", "Jan 20, 2027, 10:00:00 AM"),
+    )
+    later = "2027-01-19 14:00:00"
+    week = file_of(
+        WEEKLY_HEADER,
+        weekly_row("50.00", "ORDER_EARNINGS", UTC, "1", "t1", (50, 0, 0, 0, 0, 0)),
+        weekly_row("20.00", "ORDER_EARNINGS", later, "2", "t2", (20, 0, 0, 0, 0, 0)),
+        weekly_row("-5.00", "ORDER_REFUND", later, "1", "t3", (-5, 0, 0, 0, 0, 0)),
+    )
+    rows = review_files(session, approver, [as_file("ledger.csv", ledger_csv), as_file("week.csv", week)])
+    assert rows[0].reason == "This payout is already booked."
+    assert rows[1].payout is not None, rows[1].reason
+
+
 def test_one_whatnot_file_elsewhere_says_where_they_go(session, approver):
     with pytest.raises(ImportRefused, match="together"):
         uploads.import_upload(session, approver, LEDGER.encode(), "ledger.csv", files_dir=None)
