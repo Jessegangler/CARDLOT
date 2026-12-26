@@ -20,6 +20,7 @@ const LINK_LABELS: Record<string, string> = {
   journals: "Open Bookkeeping",
   inventory: "Open Inventory",
   sabo: "Open Sabo",
+  returns: "Open Returns and lost cards",
   calendar: "Open Calendar",
   home: "Open Home",
   mileage: "Open the Mileage log",
@@ -81,7 +82,7 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
   // A listing CARDLOT couldn't end on eBay is Sabo's news too: it opens Sabo's page.
   const fromSabo =
     (notification.kind ?? "").startsWith("sabo_") ||
-    ["ebay_listing_not_ended", "ebay_sold", "ebay_sold_twice"].includes(notification.kind ?? "");
+    ["ebay_listing_not_ended", "ebay_sold", "ebay_sold_twice", "ebay_not_received"].includes(notification.kind ?? "");
   const isPaper = notification.screen === "documents";
   const fromHome = notification.screen === "home";
   return {
@@ -111,6 +112,7 @@ function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.screen === "documents") return { screen: "ops", ops: "docs" };
   if (notification.kind === "low_value_count") return { screen: "inventory", tab: "low" };
   if (notification.kind === "show_entries") return { screen: "events" };
+  if (notification.kind === "ebay_not_received") return { screen: "inventory", tab: "returns" };
   const [screen, page] = notification.screen.split(":");
   if (screen === "inventory") return { screen: "inventory", tab: "db", ...(page ? { watch: page } : {}) };
   if (notification.kind === "ebay_listing_not_ended") return { screen: "sabo", sabo: "ops" };

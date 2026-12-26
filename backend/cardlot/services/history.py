@@ -95,6 +95,7 @@ WORDINGS = {
     "xero.import": Wording(BOOKKEEPING, "Imported the Xero history:"),
     "quickbooks.import": Wording(BOOKKEEPING, "Imported the QuickBooks history:"),
     "card.edit": Wording(INVENTORY, "Changed"),
+    "ebay.not_received_done": Wording(INVENTORY, 'Settled a buyer\'s "it never arrived":'),
     "card.one_spelling": Wording(INVENTORY, "Made one spelling of"),
     "card.photo": Wording(INVENTORY, "Added a photo:"),
     "card.graded": Wording(INVENTORY, "Took in a graded card:"),

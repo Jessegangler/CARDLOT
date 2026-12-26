@@ -13,7 +13,6 @@ const PLAN = "https://github.com/Jessegangler/CARDLOT/issues/153";
 /** What Sabo can't watch yet: each needs an outside connection (#153). No switch, because it would do nothing. */
 const NOT_YET: [string, Feature][] = [
   ["eBay auctions ending soon, and deal alerts", "ebay"],
-  ["A buy check on asking prices at a show", "in_person"],
   ["Whatnot listings", "whatnot"],
 ];
 

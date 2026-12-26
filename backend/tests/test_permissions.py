@@ -195,6 +195,7 @@ FOR_ALL_THREE = """
     POST /notifications/read
     DELETE /purchase-draft/{client_id}
     POST /sabo/price-checks
+    POST /sabo/table-prices
 """
 
 

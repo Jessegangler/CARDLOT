@@ -210,3 +210,24 @@
     margin-bottom: 14px;
   }
 }
+/* The buy check: the card, their price and the answer. */
+.buy-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.buy-check label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 110px;
+}
+.buy-check .buy-check-title {
+  flex: 5 1 260px;
+}
+.buy-check-verdict {
+  font-size: 26px;
+}
+.buy-check-answer p {
+  margin: 6px 0 0;
+}

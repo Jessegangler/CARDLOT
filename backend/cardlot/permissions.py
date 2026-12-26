@@ -250,6 +250,7 @@ _ROUTES: dict[Permission, str] = {
         G /inventory/low-value
         G /inventory/low-value/count
         G /inventory/lost-cards
+        G /inventory/lost-cards/not-received
         G /inventory/lots/changes
         G /inventory/grading
         G /sabo/ebay
@@ -273,6 +274,7 @@ _ROUTES: dict[Permission, str] = {
     Permission.SEE_COST: """
         G /purchase-draft
         P /sabo/price-checks
+        P /sabo/table-prices
         G /card-shows/{show_id}/booking
         G /card-shows/{show_id}/results
         G /card-shows/{show_id}/table-fees
@@ -371,6 +373,7 @@ _ROUTES: dict[Permission, str] = {
         P /inventory/lots/join
         A /inventory/lost-cards/{card_id}
         P /inventory/lost-cards/{card_id}/came-back
+        P /inventory/lost-cards/not-received/{inquiry_id}/done
         P /inventory/low-value/count
         P /consignments/{consignment_id}/lost
         P /bookkeeping/events/write-off
@@ -385,6 +388,7 @@ _ROUTES: dict[Permission, str] = {
         D /inventory/lots/changes/{change_id}
     """,
     Permission.BUY: """
+        P /sabo/buy-check
         U /inventory/low-value/lots
         P /consignments/payments
         U /inventory/low-value/moves/{move_id}
