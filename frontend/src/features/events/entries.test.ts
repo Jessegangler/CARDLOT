@@ -1,8 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { setAccount } from "../../lib/account";
 import { emptyBuy } from "../inventory/showMode/buyLogic";
 import { emptyDrafts, isStarted, keepEntries, keptEntries, openedHere, thisDevice } from "./entries";
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  setAccount(undefined);
+});
 
 it("keeps what is typed for this show only", () => {
   const drafts = { ...emptyDrafts(), buy: { ...emptyBuy(), total: "15" } };
@@ -28,6 +32,37 @@ it("still finds what was kept before each show had its own place", () => {
   localStorage.setItem("cardlot_show_entries", JSON.stringify(kept));
   expect(keptEntries(4)).toEqual(kept);
   expect(keptEntries(5).waiting).toEqual([]);
+});
+
+const waitingAs = (account: string, showId = 4) => {
+  setAccount(account);
+  return keptEntries(showId).waiting.map((entry) => entry.draft.id);
+};
+
+it("keeps one person's unsent entries from another person and another business (#443)", () => {
+  const keepFor = (account: string) => {
+    setAccount(account);
+    const drafts = emptyDrafts();
+    const waiting = [{ kind: "sale" as const, draft: drafts.sale, problem: "" }];
+    keepEntries({ showId: 4, drafts, waiting, hideCosts: false });
+    return drafts.sale.id;
+  };
+  // The same show number at two businesses, and two people at the first one.
+  const [first, colleague, otherBusiness] = ["1.1", "1.2", "2.1"].map(keepFor);
+  expect(waitingAs("1.1")).toEqual([first]);
+  expect(waitingAs("1.2")).toEqual([colleague]);
+  expect(waitingAs("2.1")).toEqual([otherBusiness]);
+  expect(waitingAs("2.2")).toEqual([]);
+});
+
+it("gives what was kept before that to the first who opens the show, and to nobody else", () => {
+  const drafts = emptyDrafts();
+  const kept = { showId: 4, drafts, waiting: [{ kind: "sale", draft: drafts.sale, problem: "" }], hideCosts: false };
+  localStorage.setItem("cardlot_show_entries_4", JSON.stringify(kept));
+  expect(waitingAs(".1", 5)).toEqual([]);
+  expect(waitingAs(".1")).toEqual([drafts.sale.id]);
+  expect(waitingAs(".2")).toEqual([]);
+  expect(waitingAs(".1")).toEqual([drafts.sale.id]);
 });
 
 it("only calls something started once it would be missed", () => {

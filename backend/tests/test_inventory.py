@@ -29,7 +29,7 @@ def test_only_the_sent_fields_change_and_each_change_is_audited(client):
     changes = {"location": " Binder 2 ", "listed_price_cents": 2500, "listed_date": "2026-12-05", "sport": "Hockey"}
     saved = client.put(f"/api/inventory/cards/{card['id']}", json=changes, headers=headers)
     assert saved.status_code == 200
-    unchanged = {"sale": None, "photos": [], "ebay_price_problems": []}
+    unchanged = {"sale": None, "photos": [], "ebay_price_problems": [], "not_received_on": None}
     assert without_search_links(saved.json()) == card | changes | unchanged | {"location": "Binder 2"}
 
     cleared = client.put(f"/api/inventory/cards/{card['id']}", json={"listed_date": None}, headers=headers).json()
@@ -51,6 +51,7 @@ def test_cost_and_status_stay_read_only(client):
         "sale": None,
         "photos": [],
         "ebay_price_problems": [],
+        "not_received_on": None,
     }
 
 
@@ -127,6 +128,7 @@ def test_a_sport_can_go_on_every_card_of_the_player(client):
         "sale": None,
         "photos": [],
         "ebay_price_problems": [],
+        "not_received_on": None,
     }
     assert [sport_of(each) for each in (card, same_player, other_player)] == ["Basketball", "Basketball", ""]
     with client.app.state.session_factory() as session:
@@ -163,6 +165,7 @@ def test_a_lot_never_mixes_purchase_dates(client):
         "sale": None,
         "photos": [],
         "ebay_price_problems": [],
+        "not_received_on": None,
     }
     assert change(first, purchase_date="2026-12-02").status_code == 400
     # Out of the lot, the date can change. A card alone in its lot can change too.
@@ -201,6 +204,7 @@ def test_a_sheet_lot_with_mixed_dates_works_as_before(client):
         "sale": None,
         "photos": [],
         "ebay_price_problems": [],
+        "not_received_on": None,
     }
     sale = {
         "entry_date": "2026-12-05",

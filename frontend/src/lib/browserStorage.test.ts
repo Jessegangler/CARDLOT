@@ -18,6 +18,7 @@ const ALLOWED: Record<string, string> = {
     "a sale or buy at a card show still being typed, kept while the signal is gone until it can be saved, and this device's id (#233)",
   "src/features/operations/mileage/MileageLog.tsx":
     "legs kept in this browser before the log was on the server (#76), read once to bring them over",
+  "src/lib/version.ts": "which version of CARDLOT this tab already opened itself again for (#445)",
 };
 
 const sources = import.meta.glob(["/src/**/*.{ts,tsx,js}", "!/src/**/*.test.{ts,tsx}"], {

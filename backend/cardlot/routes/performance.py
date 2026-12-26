@@ -4,20 +4,22 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
 from ..models import Channel, ExpenseNoteKind, GoalMetric, GoalPeriod
-from ..services import avoidable_costs, goals, performance
+from ..services import avoidable_costs, business, goals, owners_money, performance, report_files
 from ..services.beside_profit import beside_profit
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
 from ..services.outside_analytics import Source
 from ..services.performance import PeriodLength
+from ..services.report_files import FileFormat
 
 router = APIRouter(prefix="/api/performance", tags=["performance"])
 
@@ -59,6 +61,103 @@ def get_beside_profit(session: DbSession, _user: CurrentUser, year: Annotated[in
     """What isn't in the profit, for each month of the year: ``[{month, new_cards_cents, sales_tax_cents, draws_cents,
     booked, drafts}]``."""
     return [asdict(month) for month in beside_profit(session, year)]
+
+
+class WhoSees(BaseModel):
+    only_own: bool
+
+
+class LogHours(BaseModel):
+    on: bool
+
+
+class TaxRateIn(BaseModel):
+    """In hundredths of a percent: 24% is 2400. None takes the estimate away."""
+
+    rate: int | None
+
+
+class HoursIn(BaseModel):
+    day: date
+    minutes: int
+
+
+class HoursOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    day: date
+    minutes: int
+
+
+@router.get("/owners")
+def get_owners_money(session: DbSession, user: CurrentUser, date_from: date, date_to: date) -> dict:
+    """What each owner gets (#430): ``{lines, owners, drafts, nobodys_cents, paid_back_to_unknown_cents, note, only_own,
+    sees_everyone, cash}``. Someone who may only see their own figures gets no other owner's."""
+    return {
+        **asdict(owners_money.owners_money(session, user, date_from, date_to)),
+        "cash": asdict(owners_money.cash_now(session)),
+    }
+
+
+@router.get("/owners/pay-out")
+def try_pay_out(session: DbSession, user: CurrentUser, amount_cents: int) -> dict:
+    """What if that much was paid out: ``{amount_cents, owners: [[id, name, cents]], left_cents, too_much}``. It books
+    nothing."""
+    return asdict(owners_money.try_pay_out(session, user, amount_cents))
+
+
+@router.put("/owners/who-sees")
+def set_who_sees_owners(body: WhoSees, session: DbSession, user: CurrentUser) -> WhoSees:
+    owners_money.set_only_own_figures(session, user, body.only_own)
+    session.commit()
+    return body
+
+
+@router.put("/owners/log-hours")
+def set_owners_log_hours(body: LogHours, session: DbSession, user: CurrentUser) -> LogHours:
+    owners_money.set_logs_hours(session, user, body.on)
+    session.commit()
+    return body
+
+
+@router.put("/owners/{owner_id}/tax-rate")
+def set_tax_rate(owner_id: int, body: TaxRateIn, session: DbSession, user: CurrentUser) -> TaxRateIn:
+    """For their own estimate. No other login is ever sent it."""
+    owners_money.set_tax_rate(session, user, owner_id, body.rate)
+    session.commit()
+    return body
+
+
+@router.get("/owners/{owner_id}/hours")
+def list_hours(owner_id: int, session: DbSession, user: CurrentUser, date_from: date, date_to: date) -> list[HoursOut]:
+    return [HoursOut.model_validate(each) for each in owners_money.hours(session, user, owner_id, date_from, date_to)]
+
+
+@router.post("/owners/{owner_id}/hours", status_code=201)
+def log_hours(owner_id: int, body: HoursIn, session: DbSession, user: CurrentUser) -> HoursOut:
+    logged = owners_money.log_hours(session, user, owner_id, body.day, body.minutes)
+    session.commit()
+    return HoursOut.model_validate(logged)
+
+
+@router.delete("/owners/hours/{hours_id}")
+def remove_hours(hours_id: int, session: DbSession, user: CurrentUser) -> dict:
+    owners_money.remove_hours(session, user, hours_id)
+    session.commit()
+    return {"deleted": True}
+
+
+@router.get("/owners/{owner_id}/pdf")
+def owner_pdf(owner_id: int, session: DbSession, user: CurrentUser, date_from: date, date_to: date) -> Response:
+    """One owner's figures on one page."""
+    grid = owners_money.owner_page(session, user, owner_id, date_from, date_to)
+    grid.organisation = business.report_name(session)
+    return Response(
+        content=report_files.write(grid, FileFormat.PDF),
+        media_type=report_files.MEDIA_TYPES[FileFormat.PDF],
+        headers={"Content-Disposition": f'attachment; filename="owner-{date_from}-to-{date_to}.pdf"'},
+    )
 
 
 @router.get("/avoidable-costs")
@@ -118,7 +217,14 @@ def get_lots(session: DbSession, _user: CurrentUser) -> list[dict]:
 
 class SheetChannel(BaseModel):
     card_ids: list[int] = Field(min_length=1)
-    channel: Literal[Channel.EBAY, Channel.WHATNOT, Channel.DIRECT, Channel.IN_PERSON, Channel.TRADE]
+    channel: Channel
+
+    @field_validator("channel")
+    @classmethod
+    def _sells(cls, channel: Channel) -> Channel:
+        if channel in (Channel.CONSIGNMENT, Channel.NONE):
+            raise ValueError("Pick where the cards were sold.")
+        return channel
 
 
 @router.put("/sheet-channel")

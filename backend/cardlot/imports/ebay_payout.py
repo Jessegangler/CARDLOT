@@ -59,6 +59,23 @@ FEE_COLUMNS = [
     "Deposit processing fee",
 ]
 
+# Promoted listings, auction extras and fees for selling abroad (#476). eBay's own file has these on lines of their own;
+# in its answers to CARDLOT they can also be on the order. By eBay's name (FeeTypeEnum of its Finances API).
+EXTRA_FEES = {
+    "AD_FEE": "Promoted listings fee",
+    "PREMIUM_AD_FEES": "Promoted listings priority fee",
+    "INSERTION_FEE": "Insertion fee",
+    "RESERVE_PRICE_FEE": "Reserve price fee",
+    "BUY_IT_NOW_FEE": "Buy It Now fee",
+    "SUBTITLE_FEE": "Subtitle fee",
+    "BOLD_FEE": "Bold fee",
+    "GALLERY_PLUS_FEE": "Gallery Plus fee",
+    "PRIVATE_LISTING_FEE": "Private listing fee",
+    "AUCTION_END_EARLY_FEE": "Auction ended early fee",
+    "INTERNATIONAL_LISTING_FEE": "International listing fee",
+}
+FEE_COLUMNS += EXTRA_FEES.values()
+
 # eBay 'Type' -> our line kind (B2 D).
 TYPE_KINDS = {
     "order": "order",

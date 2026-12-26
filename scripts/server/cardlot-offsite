@@ -1,0 +1,13 @@
+#!/bin/bash
+# The copy of all backups at another company (docs/ONLINE.md). For example:
+#     sudo cardlot-offsite status
+set -euo pipefail
+
+[[ $EUID -eq 0 ]] || { echo "Run this as root (put sudo in front)." >&2; exit 1; }
+[[ -f /etc/cardlot/offsite.env ]] || { echo "Set it up first: docs/ONLINE.md, \"A copy away from the server\"." >&2; exit 1; }
+# systemd reads the settings the way the timer's service gets them.
+exec systemd-run --quiet --pty --pipe --collect --wait \
+  --working-directory=/ \
+  --property=EnvironmentFile=/etc/cardlot/offsite.env \
+  --property=UMask=0077 \
+  /opt/cardlot-versions/desk/backend/.venv/bin/python -m cardlot.offsite "$@"

@@ -15,6 +15,7 @@ import { ConnectionsTab } from "./ConnectionsTab";
 import { NotificationsTab } from "./NotificationsTab";
 import "./settings.css";
 import { UsersTab } from "./UsersTab";
+import { LetSupportIn } from "../support/LetSupportIn";
 
 export const SETTINGS_TABS = [
   ["notifications", "Notification settings"],
@@ -62,6 +63,7 @@ export function SettingsView({ v }: ViewProps) {
         <AccountTab me={String(v.meName ?? "")} say={say} renamed={v.setMeName} signInOn={!!v.signInOn} />
       ) : null}
       {tab === "users" ? <UsersTab me={v.meId} say={say} /> : null}
+      {tab === "users" && can("account") ? <LetSupportIn /> : null}
       {tab === "business" ? <BusinessTab isApprover={can("business")} say={say} /> : null}
 
       {tab === "backups" ? <CardlotVersion canUpdate={can("update")} /> : null}

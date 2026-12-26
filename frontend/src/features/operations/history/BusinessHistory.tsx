@@ -5,6 +5,7 @@
 // Reads the server's audit log (historyApi.ts), as Notifications › History does.
 
 import { useCallback, useState } from "react";
+import { ownerColor } from "../../../lib/owners";
 import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { ShowRecap } from "../../events/PlayRecap";
@@ -14,7 +15,9 @@ import { areaInfo, HISTORY_AREAS, linkFor, type AppLink } from "./historyLinks";
 import { byDay, dayHeading, groupEvents, timeLabel } from "./historyLogic";
 import "./history.css";
 
-const COLORS: Record<string, string> = { Jesse: "#d7263d", Lucas: "#1f4fd1", Jaren: "#1f9d55", CARDLOT: "#6b7486" };
+/** Steps the app took by itself. */
+const APP = "CARDLOT";
+const APP_COLOR = "#6b7486";
 const TALLIED = HISTORY_AREAS.slice(0, 5);
 
 /** "Shipped the Wemby" reads "Jaren shipped the Wemby"; "eBay …" and "CL-…" keep their capitals. */
@@ -117,7 +120,7 @@ export function BusinessHistory({ v }: ViewProps) {
                   {info.icon}
                 </span>
                 <div className="biz-text">
-                  <b style={{ color: COLORS[event.who] ?? "var(--ink)" }}>
+                  <b style={{ color: event.who === APP ? APP_COLOR : (ownerColor(event.who) ?? "var(--ink)") }}>
                     {event.who === "CARDLOT" ? "CARDLOT" : event.who}
                   </b>{" "}
                   {asSentence(event.text)}

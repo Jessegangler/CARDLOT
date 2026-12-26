@@ -15,6 +15,7 @@ from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import JournalEntry, Receipt
 from ..services import receipts
+from ..services.kept_files import AS_IT_SAYS, shown_type
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["receipts"])
 
@@ -68,5 +69,9 @@ def receipt_file(receipt_id: int, request: Request, session: DbSession, _user: C
         raise NotFound(f"Receipt {receipt_id} does not exist.")
     path = receipts.receipt_path(receipt, request.app.state.files_dir)
     return FileResponse(
-        path, media_type=receipt.content_type, filename=receipt.file_name, content_disposition_type="inline"
+        path,
+        media_type=shown_type(receipt.content_type),
+        filename=receipt.file_name,
+        content_disposition_type="inline",
+        headers=AS_IT_SAYS,
     )

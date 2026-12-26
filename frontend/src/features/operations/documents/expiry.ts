@@ -2,7 +2,7 @@
 // days left come from the server, which counts them on Michigan's clock.
 
 import { money, parseMoney, shortDate } from "../../bookkeeping/format";
-import type { CompanyDocument, Expiry } from "./documentsApi";
+import type { CompanyDocument, CostState, Expiry } from "./documentsApi";
 
 /** "Runs out soon" starts with the first reminder. */
 export const SOON_DAYS = 60;
@@ -26,11 +26,23 @@ function renewsLabel(months: number | null): string {
   return count === 1 ? `renews every ${unit}` : `renews every ${count} ${unit}s`;
 }
 
-/** "Expires Dec 31, 2026 · renews every year · renewing costs $0.00 (not put in the books)". */
+/** "Expires Dec 31, 2026 · renews every year · renewing costs $50.00". */
 export function expirySummary(document: CompanyDocument): string {
   const { expires_on: day, renews_every_months: months, renewal_cost_cents: cost } = document;
-  const costs = cost === null ? "" : ` · renewing costs ${money(cost)} (not put in the books)`;
+  const costs = cost === null ? "" : ` · renewing costs ${money(cost)}`;
   return `Expires ${shortDate(day)} · ${renewsLabel(months)}${costs}`;
+}
+
+const COST_WORDS: Record<CostState, string> = {
+  "": "",
+  waiting: "isn't in the books yet: Reconcile suggests it when the bank line comes in",
+  booked: "is in the books",
+  paid_another_way: "was paid another way",
+};
+
+/** "The $50.00 for renewing it is in the books", or "" when there is nothing to pay. */
+export function costSummary({ cost_state: state, renewal_cost_cents: cost }: CompanyDocument): string {
+  return state ? `The ${money(cost)} for renewing it ${COST_WORDS[state]}.` : "";
 }
 
 /** What is typed in the form. */
@@ -40,9 +52,17 @@ export interface ExpiryDraft {
   every: string;
   cost: string;
   renewAt: string;
+  costAccountId: number | null;
 }
 
-export const BLANK_EXPIRY: ExpiryDraft = { day: "", renews: "", every: "1", cost: "", renewAt: "" };
+export const BLANK_EXPIRY: ExpiryDraft = {
+  day: "",
+  renews: "",
+  every: "1",
+  cost: "",
+  renewAt: "",
+  costAccountId: null,
+};
 
 export function draftOf(document: CompanyDocument): ExpiryDraft {
   if (!document.expires_on) return BLANK_EXPIRY;
@@ -54,6 +74,7 @@ export function draftOf(document: CompanyDocument): ExpiryDraft {
     every: !months ? "1" : String(inYears ? months / MONTHS_IN_A_YEAR : months),
     cost: costText(document.renewal_cost_cents),
     renewAt: document.renew_at,
+    costAccountId: document.cost_account_id,
   };
 }
 
@@ -79,6 +100,7 @@ export function expiryOf(draft: ExpiryDraft): Expiry | null {
     renews_every_months: renews ? every * (draft.renews === "years" ? MONTHS_IN_A_YEAR : 1) : null,
     renewal_cost_cents: cost,
     renew_at: draft.renewAt.trim(),
+    cost_account_id: draft.costAccountId,
   };
 }
 

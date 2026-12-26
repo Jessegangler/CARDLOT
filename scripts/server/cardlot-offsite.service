@@ -1,0 +1,22 @@
+# Sends a copy of every business's backups to another company (docs/ONLINE.md). cardlot-offsite.timer starts it.
+# setup.sh copies this to /etc/systemd/system.
+[Unit]
+Description=Copy CARDLOT's backups away from the server
+After=network-online.target cardlot.service
+Wants=network-online.target
+ConditionPathExists=/etc/cardlot/offsite.env
+
+[Service]
+Type=oneshot
+WorkingDirectory=/
+EnvironmentFile=/etc/cardlot/offsite.env
+Environment=RESTIC_CACHE_DIR=/var/cache/cardlot-offsite
+CacheDirectory=cardlot-offsite
+CacheDirectoryMode=0700
+ExecStart=/opt/cardlot-versions/desk/backend/.venv/bin/python -m cardlot.offsite copy
+# Whoever is working goes first.
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+ProtectHome=yes
+PrivateTmp=yes

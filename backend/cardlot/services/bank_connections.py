@@ -161,12 +161,30 @@ def choose_bank_account(
 def disconnect(session: Session, plaid: PlaidClient, user: User, connection: BankConnection) -> None:
     """Stop the feed and end CARDLOT's access at Plaid. Lines already brought in stay."""
     require(user, "disconnect bank accounts", Permission.CONNECT)
+    _end(session, plaid, user, connection)
+
+
+def end_all(session: Session, plaid: PlaidClient | None) -> int:
+    """The business leaves CARDLOT. Each one is saved as it goes, so a later one that fails can be tried again alone."""
+    connections = session.scalars(select(BankConnection)).all()
+    if connections and plaid is None:
+        raise BookkeepingError("PLAID_CLIENT_ID and PLAID_SECRET are not set, so the banks can't be disconnected.")
+    for connection in connections:
+        _end(session, plaid, None, connection)
+        session.commit()
+    return len(connections)
+
+
+def _end(session: Session, plaid: PlaidClient, user: User | None, connection: BankConnection) -> None:
     with _one_at_a_time:
         try:
             plaid.remove_item(_access_token(plaid, connection))
         except PlaidError as error:
             if error.code not in (UNREADABLE_TOKEN, "ITEM_NOT_FOUND", "INVALID_ACCESS_TOKEN"):
                 raise
+            if error.code == UNREADABLE_TOKEN:
+                # Plaid goes on asking money for it until a person removes it there.
+                logger.warning("The connection to %s is still at Plaid: remove it there.", connection.institution_name)
         audit.log(session, user, "bank.disconnect", "account", connection.account_id, connection.institution_name)
         session.delete(connection)
         session.flush()

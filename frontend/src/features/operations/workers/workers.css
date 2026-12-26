@@ -1,0 +1,36 @@
+/* Operations › Workers (WorkersTab.tsx). */
+.workers,
+.workers .workers-box {
+  display: grid;
+  /* Not wider than the page, however wide a table in it is. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.workers .workers-box {
+  gap: 8px;
+}
+.workers-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.workers-row .in {
+  width: auto;
+}
+.workers-note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.workers-file {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.workers-file input {
+  max-width: 100%;
+}
+.workers th.amount {
+  text-align: right;
+}

@@ -1,6 +1,4 @@
 // Sabo's Operations: show to-dos and deadlines from the calendar, the run sheet from inventory, and what still has to ship.
-/* BACKEND (show day planner): still open is a floor and ask price per Hold card for a show. It can't come from
-   eBay's data without eBay's written consent. */
 /* BACKEND (deadlines): calendar and paper dates show (Deadlines.tsx). Left: the oldest ended month that isn't locked
    needs a read of the locked months, and the year-end package has no date of its own. */
 
@@ -8,7 +6,6 @@ import { uses } from "../../lib/features";
 import { useState, type ReactNode } from "react";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { inMenu } from "../../lib/access";
-import { NotConnected } from "../../lib/NotConnected";
 import { can } from "../../lib/whoIsIn";
 import { Deadlines } from "./Deadlines";
 import { useLoad } from "../bookkeeping/useLoad";
@@ -25,6 +22,7 @@ import { MatchListings } from "./MatchListings";
 import { ShowDayTodos } from "./ShowDayTodos";
 import { StillLiveOnEbay } from "./StillLiveOnEbay";
 import { loadStillLive } from "./stillLiveApi";
+import { loadTablePrices, saleWords, type TablePrice } from "./tablePricesApi";
 
 const ROWS_PER_STEP = 25;
 
@@ -56,11 +54,6 @@ export function SaboOperationsTab({ openOperations, refreshTodos }: Props) {
           }
         >
           {uses("todos") ? <ShowDayTodos canChange={can("team")} onTodosAdded={refreshTodos} /> : null}
-          <NotConnected
-            kind="build"
-            what="The asking and lowest price per card for a show will be drafted here."
-            plan={153}
-          />
           <RunSheet />
         </Section>
       ) : null}
@@ -132,15 +125,24 @@ function RunSheet() {
   useCardSaved(cards.reload);
   const rows = cards.data?.items ?? [];
   const total = cards.data?.total ?? rows.length;
+  const seesPrices = can("see_cost");
+  const ids = rows.map((card) => card.id);
+  const prices = useLoad(async () => (seesPrices && ids.length ? loadTablePrices(ids) : null), JSON.stringify(rows));
   return (
     <div className="card" style={{ padding: "0", overflow: "auto" }}>
       <div style={{ padding: "12px 14px" }} className="lbl">
         Run sheet: cards on Hold{total ? ` (${total})` : ""}
       </div>
-      {cards.error ? (
+      {cards.error || prices.error ? (
         <div role="alert" className="purchase-error">
-          {cards.error}
+          {cards.error || prices.error}
         </div>
+      ) : null}
+      {rows.length && seesPrices ? (
+        <p className="sbWhat" style={{ padding: "0 14px" }}>
+          Ask goes by what we sold the same card for away from eBay in the last 180 days. The lowest price leaves us 20%
+          of it. Both are before sales tax, and you decide.
+        </p>
       ) : null}
       {cards.data && rows.length === 0 ? <p style={{ padding: "0 14px" }}>No cards on Hold.</p> : null}
       {rows.length ? (
@@ -151,6 +153,13 @@ function RunSheet() {
                 <th>Card</th>
                 <th>Location</th>
                 <th>We paid</th>
+                {seesPrices ? (
+                  <>
+                    <th>Lowest</th>
+                    <th>Ask</th>
+                    <th>We sold one for</th>
+                  </>
+                ) : null}
               </tr>
             </thead>
             <tbody>
@@ -166,6 +175,7 @@ function RunSheet() {
                   </td>
                   <td style={{ fontSize: "13px" }}>{card.location || "—"}</td>
                   <td style={{ fontWeight: "700", whiteSpace: "nowrap" }}>{costLabel(card, formatCents)}</td>
+                  {seesPrices ? <Prices price={prices.data?.get(card.id)} /> : null}
                 </tr>
               ))}
             </tbody>
@@ -180,5 +190,16 @@ function RunSheet() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+function Prices({ price }: { price: TablePrice | undefined }) {
+  const words = (cents: number | null | undefined) => (cents == null ? "—" : formatCents(cents));
+  return (
+    <>
+      <td>{words(price?.lowest_cents)}</td>
+      <td style={{ fontWeight: "700" }}>{words(price?.asking_cents)}</td>
+      <td style={{ fontSize: "13px" }}>{price?.own_sale ? saleWords(price.own_sale) : "—"}</td>
+    </>
   );
 }

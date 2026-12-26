@@ -1,0 +1,16 @@
+.whatsNew {
+  width: min(560px, 100%);
+  padding: 20px 24px;
+}
+.whatsNew-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.whatsNew ul {
+  padding-left: 20px;
+}
+.whatsNew li {
+  margin: 6px 0;
+}

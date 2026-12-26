@@ -17,7 +17,7 @@ describe("buildPartnerMoneyPreview", () => {
     expect(preview.canSave).toBe(true);
     expect(preview.lines.map((line) => line.account)).toEqual([
       "6140 Equipment and Tools",
-      "3110 Capital Account - Lucas",
+      "3110 Capital Account - Lucas Shook",
     ]);
   });
 
@@ -35,7 +35,7 @@ describe("buildPartnerMoneyPreview", () => {
     expect(buildPartnerMoneyPreview(draw).problems).toContain("Only the approver can record a draw.");
     const approved = buildPartnerMoneyPreview({ ...draw, isApprover: true });
     expect(approved.canSave).toBe(true);
-    expect(approved.lines[0].account).toBe("3220 Member Draws - Jaren");
+    expect(approved.lines[0].account).toBe("3220 Member Draws - Member 3");
   });
 
   it("pays a partner back out of 2220", () => {
@@ -58,7 +58,7 @@ describe("a partner's own cards", () => {
     expect(preview.lines).toEqual([
       { account: "1290 Card Inventory", debitCents: 120000, creditCents: 0 },
       { account: "1290 Card Inventory", debitCents: 3050, creditCents: 0 },
-      { account: "3110 Capital Account - Lucas", debitCents: 0, creditCents: 123050 },
+      { account: "3110 Capital Account - Lucas Shook", debitCents: 0, creditCents: 123050 },
     ]);
   });
 

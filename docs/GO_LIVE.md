@@ -35,6 +35,9 @@ python -m cardlot.manage add-user jaren partner --name Jaren
 python -m cardlot.manage add-user accountant accountant     # read-only, for the year-end review
 ```
 
+Only the first login needs a command. The approver can invite everyone else under **Settings › Users and roles**, and
+switch a login off or hand CARDLOT over there too.
+
 Each command asks for that person's password: 15 characters or more, such as a few words in a row, and not one from a
 known break-in. Passwords made before this rule keep working. After 5 wrong tries the next one has to wait, a minute at
 first and 15 at most.
@@ -75,7 +78,9 @@ by hand: close both windows, `git pull` on `claude/restructure-app`, run the ins
 takes a trial balance from QuickBooks, Xero or another program, a spreadsheet with a balance per account, or, for a
 business without books, a few typed amounts. All of it becomes one entry, dated the day before the first day in CARDLOT.
 Bring in the chart and the cards first, and after it only statements from the first day on. The steps below are for
-bringing in every past entry from Xero; a business does one or the other.
+bringing in every past entry from Xero; a business does one or the other. **Every past entry from QuickBooks** comes in
+from its Journal report, exported to Excel: choose it under **Import a file** and say where each account goes. Its entries
+can't be changed or taken out afterwards, so make a backup first.
 
 Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
 "Import a file" form asks what each file is (and, for the Journal Report, the dates it covers), and refuses a
@@ -251,7 +256,7 @@ Then lock the month. A locked month cannot change. Unlocking needs a reason, whi
 
 ## 7. Every quarter
 
-**Year end**, Michigan sales tax: pick the quarter. The return figures are there. After paying, record the
+**Tax › Sales tax**: pick the state and the period. The return figures are there. After paying, record the
 payment.
 
 ## 8. Every year
@@ -260,7 +265,7 @@ payment.
 2. **Year end**: "Split the profit" books the year's profit in equal thirds to the partners' capital accounts
    and closes their draws.
 3. **Year end**: "Download the package" saves one zip for the accountant. It holds the P&L, balance sheet,
-   trial balance, general ledger, cost of goods by card, unsold inventory on Dec 31, sales tax by quarter and
+   trial balance, general ledger, cost of goods by card, unsold inventory on Dec 31, sales tax by state and period and
    every file behind them.
 
 ## Backups

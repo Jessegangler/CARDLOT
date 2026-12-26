@@ -1,6 +1,7 @@
 /** Starting without books: a few amounts in plain words. What is left over is the owners' own money, and it is shown. */
 
 import { useState } from "react";
+import { uses } from "../../../../lib/features";
 import type { StartingBalances } from "../../api";
 import { money, parseMoney } from "../../format";
 import { ErrorNote } from "../../ui";
@@ -55,7 +56,7 @@ export function BalancesTyped({ chart, status, balanceDate, busy, onSave }: Form
         />
         <Amount
           label="Money still on its way to you"
-          hint="Such as an eBay payout for cards you had already sold."
+          hint={`Such as ${uses("ebay") ? "an eBay payout" : "a payment"} for cards you had already sold.`}
           value={onTheWay}
           onChange={setOnTheWay}
         />

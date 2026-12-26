@@ -61,6 +61,8 @@ def set_access(
     role, business_role = picked(session, role, business_role_id)
     base = base_of(role, business_role)
     more, less = _tickable(added) - base, _tickable(removed) & base
+    if role == Role.APPROVER and person.last_day:
+        raise BookkeepingError(f"This login ends after {person.last_day}. Take that date away first.")
     if role == Role.APPROVER and less:
         raise BookkeepingError("The approver can do everything. Give another role first, then take permissions away.")
     if role != Role.APPROVER:
@@ -100,8 +102,8 @@ def check_approver_stays(session: Session, person: User) -> None:
     others = select(func.count()).where(
         User.role == Role.APPROVER, User.id != person.id, User.switched_off_at.is_(None)
     )
-    if person.password_hash:  # one without a password only works while sign-in is off
-        others = others.where(User.password_hash != "")
+    if person.password_hash or person.desk_key:  # one with neither only works while sign-in is off
+        others = others.where((User.password_hash != "") | User.desk_key.is_not(None))
     if not session.scalar(others):
         raise BookkeepingError("CARDLOT needs at least one approver, or nobody could post or lock the books.")
 

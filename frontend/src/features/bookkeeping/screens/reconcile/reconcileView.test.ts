@@ -51,9 +51,9 @@ describe("reconcile view", () => {
     expect(matchShortfall(line({}), candidates, [1, 2])).toBe(0);
   });
 
-  it("offers Sabo's payout upload on eBay and Whatnot deposits only", () => {
+  it("offers Sabo's payout upload on eBay deposits only", () => {
     expect(looksLikePayout(line({ description: "EBAY COM PAYMENTS", amount_cents: 4103 }))).toBe(true);
-    expect(looksLikePayout(line({ description: "Whatnot payout", amount_cents: 900 }))).toBe(true);
+    expect(looksLikePayout(line({ description: "Whatnot payout", amount_cents: 900 }))).toBe(false);
     expect(looksLikePayout(line({ description: "EBAY O*22-15029", amount_cents: -7055 }))).toBe(false);
     expect(looksLikePayout(line({ description: "ULINE", amount_cents: 100 }))).toBe(false);
   });
