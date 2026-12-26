@@ -3,14 +3,21 @@ request from outside through to these: they aren't under /api, and only the desk
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
+from .. import audit
 from ..db import start_transaction
 from ..deps import DbSession, is_online
+from ..ebay import EbayClient
+from ..ebay_limits import Others
+from ..ebay_notices import Notice
 from ..errors import PermissionDenied
 from ..front_desk.headers import FROM_DESK
-from ..services import business, desk_people, invitations, new_business, second_step
+from ..services import business, closed_ebay_accounts, desk_people, invitations, new_business, second_step
 from .auth import InvitationIn, InvitationPageOut, SignedInOut, read_invitation
 
 
@@ -91,3 +98,77 @@ def join(body: JoinIn, session: DbSession) -> dict[str, str]:
     user = invitations.accept_at_desk(session, body.token, body.username, body.desk_key)
     session.commit()
     return {"username": user.username}
+
+
+# eBay's rules for all businesses together (#444, front_desk/ebay_for_all.py)
+
+
+class CallsIn(BaseModel):
+    """What the others leave, and whether eBay is off here. ``taken`` and ``waiting_until`` are for each API."""
+
+    businesses: int
+    day: str
+    taken: dict[str, int]
+    waiting_until: dict[str, datetime]
+    switched_off: bool
+
+
+class CallsOut(BaseModel):
+    day: str = ""
+    used: dict[str, int] = {}
+    waiting_until: dict[str, datetime] = {}
+
+
+class SwitchIn(BaseModel):
+    off: bool
+
+
+class NoticeIn(BaseModel):
+    id: int
+    body: str
+    signature: str
+
+
+class NoticesIn(BaseModel):
+    """``problem``: why the front desk couldn't pick them up."""
+
+    notices: list[NoticeIn]
+    problem: str = ""
+
+
+@router.post("/ebay-calls")
+def ebay_calls(body: CallsIn, request: Request, session: DbSession) -> CallsOut:
+    ebay = request.app.state.ebay
+    if ebay is None:
+        return CallsOut()
+    ebay.limits.hear(Others(body.businesses, body.day, body.taken), body.waiting_until)
+    _switch(ebay, session, body.switched_off)
+    day, used, waiting_until = ebay.limits.say()
+    return CallsOut(day=day, used=used, waiting_until=waiting_until)
+
+
+@router.post("/ebay-switch")
+def ebay_switch(body: SwitchIn, request: Request, session: DbSession) -> dict[str, bool]:
+    ebay = request.app.state.ebay
+    if ebay is not None:
+        _switch(ebay, session, body.off)
+    return {"done": True}
+
+
+def _switch(ebay: EbayClient, session: Session, off: bool) -> None:
+    if ebay.limits.switched_off == off:
+        return
+    ebay.limits.switch(off)
+    audit.log(session, None, "ebay.switched_off" if off else "ebay.switched_on", "ebay")
+    session.commit()
+
+
+@router.post("/ebay-notices")
+def ebay_notices(body: NoticesIn, request: Request) -> dict[str, list[int]]:
+    """Which ones this business is done with."""
+    state = request.app.state
+    if state.ebay is None:
+        return {"done": []}
+    page = closed_ebay_accounts.HandedOver([Notice(**vars(each)) for each in body.notices], body.problem)
+    closed_ebay_accounts.look(state.session_factory, state.ebay, page, state.files_dir)
+    return {"done": page.done}

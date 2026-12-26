@@ -10,13 +10,14 @@ import {
   downloadDocument,
   renewDocument,
   restoreDocument,
+  setPaidAnotherWay,
   saveExpiry,
   uploadNewVersion,
   type CompanyDocument,
   type DocumentVersion,
   type Expiry,
 } from "./documentsApi";
-import { badgeClass, expiresLabel, expirySummary, isWebAddress } from "./expiry";
+import { badgeClass, costSummary, expiresLabel, expirySummary, isWebAddress } from "./expiry";
 import { ChangeExpiry, RenewForm } from "./ExpiryForms";
 import { PaperOnScreen } from "./PaperOnScreen";
 import { canShow, openPaper, printPaper } from "./showPaper";
@@ -28,6 +29,8 @@ interface DocumentRowProps {
   busy: boolean;
   /** Runs one step, then shows the message and reads the list again. */
   act: (step: () => Promise<unknown>, message: string) => Promise<void>;
+  /** Opens the expense form, filled in with what renewing this cost. Missing for who can't log expenses. */
+  logExpense?: (document: CompanyDocument) => void;
 }
 
 const KB = 1024;
@@ -45,7 +48,7 @@ function addedLabel(version: DocumentVersion): string {
   return `added ${dayOf(version.uploaded_at)} by ${version.uploaded_by} · ${sizeLabel(version.size)}`;
 }
 
-export function DocumentRow({ document, folders, canChange, busy, act }: DocumentRowProps) {
+export function DocumentRow({ document, folders, canChange, busy, act, logExpense }: DocumentRowProps) {
   const [changing, setChanging] = useState<"name" | "folder" | "expiry" | "renew" | null>(null);
   const [onScreen, setOnScreen] = useState<Blob | null>(null);
   const [opening, setOpening] = useState(false);
@@ -73,9 +76,9 @@ export function DocumentRow({ document, folders, canChange, busy, act }: Documen
       },
       expiry ? `${name} expires ${shortDate(expiry.expires_on)}.` : `${name} has no expiration date any more.`,
     );
-  const renew = (file: File, expiresOn: string, costCents: number) =>
+  const renew = (file: File, expiresOn: string, costCents: number, costAccountId: number | null) =>
     void act(
-      () => renewDocument(id, file, expiresOn, costCents),
+      () => renewDocument(id, file, expiresOn, costCents, costAccountId),
       `${file.name} is renewed until ${shortDate(expiresOn)}. The old one is under its “Earlier versions”.`,
     );
   /** Fetches the paper, then shows or prints it. */
@@ -122,6 +125,7 @@ export function DocumentRow({ document, folders, canChange, busy, act }: Documen
                 </>
               ) : null}
             </small>
+            {document.cost_state ? <small>{costSummary(document)}</small> : null}
             <span className={badgeClass(document.days_left)}>{expiresLabel(document.days_left)}</span>
           </>
         ) : null}
@@ -130,6 +134,31 @@ export function DocumentRow({ document, folders, canChange, busy, act }: Documen
         {canChange && !deletedAt && document.renews_every_months ? (
           <button className="btn" disabled={busy} onClick={() => toggle("renew")}>
             Renew
+          </button>
+        ) : null}
+        {canChange && !deletedAt && document.cost_state === "waiting" ? (
+          <>
+            {logExpense ? (
+              <button className="btn2" disabled={busy} onClick={() => logExpense(document)}>
+                I paid it myself
+              </button>
+            ) : null}
+            <button
+              className="btn2"
+              disabled={busy}
+              onClick={() => void act(() => setPaidAnotherWay(id, true), `Reconcile won't suggest ${name} any more.`)}
+            >
+              Paid another way
+            </button>
+          </>
+        ) : null}
+        {canChange && !deletedAt && document.cost_state === "paid_another_way" ? (
+          <button
+            className="btn2"
+            disabled={busy}
+            onClick={() => void act(() => setPaidAnotherWay(id, false), `${name} waits for its payment again.`)}
+          >
+            Not paid yet
           </button>
         ) : null}
         {canShow(document) && !deletedAt ? (

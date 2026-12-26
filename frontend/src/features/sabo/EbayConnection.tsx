@@ -38,6 +38,7 @@ export function EbayConnection() {
       {connecting ? (
         <div className="saboSeller-setup">
           <SignIn
+            comesBack={data.comes_back}
             onDone={() => {
               setConnecting(false);
               reload();

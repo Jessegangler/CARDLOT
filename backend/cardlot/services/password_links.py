@@ -58,7 +58,7 @@ def link_for_email(session: Session, email: str, address: str) -> tuple[User, st
     """The person with this email and a new link, or None. Never tell the browser which of the two it was."""
     cleaned = email.strip().lower()
     user = session.scalar(select(User).where(User.email == cleaned)) if cleaned else None
-    if user is None or user.switched_off_at:
+    if user is None or auth.why_shut(session, user):
         return None
     since = datetime.now(UTC) - timedelta(hours=1)
     asked = select(func.count()).where(PasswordLink.user_id == user.id, PasswordLink.made_at > since)
@@ -68,8 +68,8 @@ def link_for_email(session: Session, email: str, address: str) -> tuple[User, st
 
 
 def new_link(session: Session, user: User, address: str) -> str:
-    if user.switched_off_at:
-        raise BookkeepingError(auth.SWITCHED_OFF_MESSAGE)
+    if why := auth.why_shut(session, user):
+        raise BookkeepingError(why)
     token = secrets.token_hex(TOKEN_BYTES)  # letters and digits only: mail apps leave a "-" at the end out of a link
     session.add(PasswordLink(user_id=user.id, token_hash=hash_token(token), made_at=datetime.now(UTC)))
     audit.log(session, None, "user.password_link", "user", user.id, user.username)

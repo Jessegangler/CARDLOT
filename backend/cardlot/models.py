@@ -89,6 +89,8 @@ class User(Base):
     desk_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # When the login was switched off (#581), or None while it works. Never deleted: entries keep their name.
     switched_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The login stops by itself after this day (#435), such as an accountant's. None: it goes on.
+    last_day: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     business_role: Mapped[BusinessRole | None] = relationship()
 
@@ -108,6 +110,9 @@ class Invitation(Base):
     made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Who sent it last. It works only while they may still give this role.
     invited_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+    # The last day of the login it makes, or None (``User.last_day``).
+    last_day: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     business_role: Mapped[BusinessRole | None] = relationship()
     invited_by: Mapped[User] = relationship()
@@ -546,6 +551,17 @@ class EbayConnection(Base):
     return_policy_id: Mapped[str] = mapped_column(String(40), default="")
     fulfillment_policy_id: Mapped[str] = mapped_column(String(40), default="")
     location_key: Mapped[str] = mapped_column(String(60), default="")
+
+
+class EbaySignIn(Base):
+    """Someone is on eBay's page to connect the business's account (#444). The code went along and comes back once, and
+    only with the same person at the same business. One row a person at most."""
+
+    __tablename__ = "ebay_sign_ins"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class GoalMetric(enum.StrEnum):
@@ -1291,7 +1307,17 @@ class Document(Base):
     renew_at: Mapped[str] = mapped_column(String(500), default="", server_default="")
     # The latest reminder given for this date, in days before it (60, 30, 7 or 0). None: none yet.
     reminded_days_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # What renewing cost, on its way into the books: services/renewal_costs.py. The account is picked once and kept.
+    cost_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    renewed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    cost_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
+    cost_paid_another_way: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    cost_asked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # the notice was given
 
+    cost_account: Mapped[Account | None] = relationship()
+    cost_entry: Mapped[JournalEntry | None] = relationship()
     uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
     deleted_by: Mapped[User | None] = relationship(foreign_keys=[deleted_by_id])
     replaces: Mapped[Document | None] = relationship(remote_side=[id])

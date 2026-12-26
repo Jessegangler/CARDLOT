@@ -31,6 +31,7 @@ from ..routes import papers
 from ..services import auth, second_step
 from . import accounts, sign_in
 from .businesses import DESK_DIR, Business, Businesses, DeskProblem
+from .ebay_for_all import EbayForAll
 from .headers import DESK_ONLY, MORE_BUSINESSES, PASSWORD_AT, PERSON, SECOND_STEP, YES
 from .keep_backed_up import keep_backed_up
 from .server import ThisServer, open_all, socket_of
@@ -134,6 +135,7 @@ def create_desk(
     businesses = Businesses(desk_dir)
     engine = accounts.open_database(desk_dir)
     desk = FrontDesk(businesses, server)
+    ebay = EbayForAll(businesses, server, settings.notice_receiver)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -141,6 +143,7 @@ def create_desk(
         threading.Thread(target=desk.open_everything, daemon=True).start()
         stop = threading.Event()
         threading.Thread(target=keep_backed_up, args=(desk_dir, stop), daemon=True).start()
+        threading.Thread(target=ebay.keep_going, args=(stop,), daemon=True).start()
         yield
         stop.set()
         await desk.hang_up()
@@ -190,6 +193,7 @@ def create_desk(
     app = FastAPI(title="CARDLOT front desk", lifespan=lifespan, openapi_url=None, redirect_slashes=False)
     app.state.desk = desk
     app.state.businesses = businesses
+    app.state.ebay_for_all = ebay
     app.state.server = server
     app.state.address = settings.address
     app.state.mailer = settings.mailer

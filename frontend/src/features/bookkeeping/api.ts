@@ -315,6 +315,8 @@ export interface Suggestion {
   account_id: number | null;
   /** The payment was logged at this card show, which is not in the books yet. `label` is its name. */
   show_id?: number | null;
+  /** Kind "renewal": the renewed paper this pays for (#234). `label` is the description to book it with. */
+  document_id?: number | null;
 }
 
 export interface FeedLine {
@@ -389,6 +391,8 @@ export interface CodeLineInput {
   description: string;
   save_rule_pattern?: string;
   contact_id?: number | null;
+  /** The renewed paper it pays for: it goes with the entry as its receipt. */
+  document_id?: number | null;
 }
 
 export interface Reconcile {

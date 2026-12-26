@@ -46,6 +46,8 @@ interface CreateDraft {
   accountId: number | "";
   why: string;
   rulePattern: string;
+  /** It pays for the renewed paper that was suggested. */
+  paysForPaper: boolean;
 }
 
 export function StatementLineRow({
@@ -58,13 +60,15 @@ export function StatementLineRow({
   onOpenPayout,
 }: StatementLineRowProps) {
   const isTransfer = line.suggestion?.kind === "transfer";
+  const paper = line.suggestion?.document_id ?? null;
   const [tab, setTab] = useState<LineTab>(openingTab(line));
   const [picked, setPicked] = useState<number[]>(line.suggestion?.entry_ids ?? []);
   const [create, setCreate] = useState<CreateDraft>({
     who: "",
     accountId: isTransfer ? "" : (line.suggestion?.account_id ?? ""),
-    why: line.description,
+    why: paper === null ? line.description : (line.suggestion?.label ?? line.description),
     rulePattern: "",
+    paysForPaper: paper !== null,
   });
   const [splitting, setSplitting] = useState(false);
   const [transfer, setTransfer] = useState<{ accountId: number | ""; reference: string }>({
@@ -103,6 +107,7 @@ export function StatementLineRow({
           description: create.why.trim(),
           save_rule_pattern: create.rulePattern.trim(),
           contact_id: await contactIdFor(create.who),
+          ...(paper !== null && create.paysForPaper ? { document_id: paper } : {}),
         });
       }, onReconciled);
     } else if (tab === "transfer" && transfer.accountId !== "") {
@@ -188,6 +193,7 @@ export function StatementLineRow({
               accounts={accounts.filter((account) => account.id !== line.account_id)}
               contacts={contacts}
               draft={create}
+              paper={paper === null ? "" : (line.suggestion?.label ?? "")}
               onChange={(patch) => setCreate({ ...create, ...patch })}
               onSplit={() => setSplitting(true)}
             />
@@ -272,18 +278,31 @@ function CreatePanel({
   accounts,
   contacts,
   draft,
+  paper,
   onChange,
   onSplit,
 }: {
   accounts: Account[];
   contacts: Contact[];
   draft: CreateDraft;
+  /** The renewed paper it looks like, or "". */
+  paper: string;
   onChange: (patch: Partial<CreateDraft>) => void;
   onSplit: () => void;
 }) {
   const listId = useId();
   return (
     <div className="recCreate">
+      {paper ? (
+        <label className="recPanelHint">
+          <input
+            type="checkbox"
+            checked={draft.paysForPaper}
+            onChange={(e) => onChange({ paysForPaper: e.target.checked })}
+          />{" "}
+          This paid for {paper}. The paper goes with it as the receipt.
+        </label>
+      ) : null}
       <label className="recField">
         <span>Who</span>
         <input

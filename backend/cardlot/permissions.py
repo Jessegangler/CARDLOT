@@ -512,6 +512,7 @@ _ROUTES: dict[Permission, str] = {
         P /documents/{document_id}/versions
         P /documents/{document_id}/renew
         U /documents/{document_id}/expiry
+        U /documents/{document_id}/cost
         A /documents/{document_id}
         D /documents/{document_id}
         P /documents/{document_id}/restore
@@ -539,6 +540,7 @@ _ROUTES: dict[Permission, str] = {
         D /people/invitations/{invitation_id}
         P /people/{user_id}/switch-off
         P /people/{user_id}/switch-on
+        U /people/{user_id}/last-day
         P /people/{user_id}/hand-over
     """,
     Permission.BUSINESS: """
@@ -657,6 +659,7 @@ _ROUTES: dict[Permission, str] = {
     Permission.TAX_DOCUMENTS: """
         G /documents
         G /documents/expiring
+        G /documents/cost-accounts
         G /documents/{document_id}/file
     """,
 }
