@@ -506,6 +506,7 @@ _ROUTES: dict[Permission, str] = {
         P /documents/{document_id}/versions
         P /documents/{document_id}/renew
         U /documents/{document_id}/expiry
+        U /documents/{document_id}/cost
         A /documents/{document_id}
         D /documents/{document_id}
         P /documents/{document_id}/restore
@@ -642,6 +643,7 @@ _ROUTES: dict[Permission, str] = {
     Permission.TAX_DOCUMENTS: """
         G /documents
         G /documents/expiring
+        G /documents/cost-accounts
         G /documents/{document_id}/file
     """,
 }

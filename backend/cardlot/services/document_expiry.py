@@ -1,14 +1,14 @@
 """Papers that run out, such as licenses (issue 234): when each expires, how often it renews, what that costs, the
 reminders, and Renew.
 
-These facts sit on the version they belong to, so an earlier version keeps its own date. The cost is only kept and
-shown; nothing here touches the books.
+These facts sit on the version they belong to, so an earlier version keeps its own date. Nothing here touches the
+books: ``renewal_costs`` takes the cost there.
 """
 
 from __future__ import annotations
 
 from calendar import monthrange
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -20,8 +20,9 @@ from ..errors import BookkeepingError
 from ..models import Document, User
 from ..money import dollars
 from ..permissions import Permission, require
-from . import notifications
+from . import business, notifications
 from .documents import document_to_change, folders_for, newest_versions, put_in_place
+from .expense_kinds import pickable_accounts
 
 # How many days before the date everyone is reminded, once each.
 REMIND_DAYS_BEFORE = (60, 30, 7, 0)
@@ -38,6 +39,7 @@ class Expiry:
     renews_every_months: int | None = None
     renewal_cost_cents: int | None = None
     renew_at: str = ""
+    cost_account_id: int | None = None  # the account the cost goes to; None: not picked yet
 
 
 def days_left(document: Document, today: date) -> int | None:
@@ -68,8 +70,8 @@ def papers_that_expire(session: Session, user: User) -> list[Document]:
     return list(session.scalars(dated.order_by(Document.expires_on, Document.id)))
 
 
-def checked(expiry: Expiry) -> Expiry:
-    """Without a date there is nothing else to keep."""
+def checked(session: Session, expiry: Expiry, account_before: int | None = None) -> Expiry:
+    """Without a date there is nothing else to keep. An account picked before stays, also if it is hidden by now."""
     if expiry.expires_on is None:
         return Expiry()
     if not EARLIEST_YEAR <= expiry.expires_on.year <= LATEST_YEAR:
@@ -78,16 +80,16 @@ def checked(expiry: Expiry) -> Expiry:
         raise BookkeepingError("It can renew every month at the most often, and every 50 years at the least.")
     if expiry.renewal_cost_cents is not None and expiry.renewal_cost_cents < 0:
         raise BookkeepingError("What renewing costs can't be below $0.")
-    return Expiry(
-        expiry.expires_on, expiry.renews_every_months, expiry.renewal_cost_cents, _web_address(expiry.renew_at)
-    )
+    if expiry.cost_account_id not in (None, account_before, *(each.id for each in pickable_accounts(session))):
+        raise BookkeepingError("Pick one of the accounts in the list for what renewing costs.")
+    return replace(expiry, renew_at=_web_address(expiry.renew_at))
 
 
 def set_expiry(session: Session, user: User, document_id: int, expiry: Expiry) -> Document:
     """Adds, changes or (without a date) removes it."""
     require(user, "say when documents expire", Permission.DOCUMENTS)
     document = document_to_change(session, document_id)
-    wanted = checked(expiry)
+    wanted = checked(session, expiry, document.cost_account_id)
     if wanted == _expiry_of(document):
         return document
     if wanted.expires_on != document.expires_on:
@@ -106,18 +108,24 @@ def renew(
     file_name: str,
     data: bytes,
     files_dir: Path | None,
+    cost_account_id: int | None = None,
 ) -> Document:
-    """The new paper takes the old one's place, with its settings, the new date and what it cost this time."""
+    """The new paper takes the old one's place, with its settings, the new date and what it cost this time, which
+    waits for its payment. Without a ``cost_account_id`` the one picked before stays."""
     require(user, "renew documents", Permission.DOCUMENTS)
     before = document_to_change(session, document_id)
     if before.expires_on is None:
         raise BookkeepingError(f"{before.name} has no expiration date yet. Add one first.")
     if expires_on <= before.expires_on:
         raise BookkeepingError(f"The new date must be after the old one, {_day(before.expires_on)}.")
-    wanted = checked(Expiry(expires_on, before.renews_every_months, cost_cents, before.renew_at))
+    account = cost_account_id or before.cost_account_id
+    wanted = Expiry(expires_on, before.renews_every_months, cost_cents, before.renew_at, account)
+    wanted = checked(session, wanted, before.cost_account_id)
     _, new = put_in_place(session, user, document_id, file_name, data, files_dir)
     _write(new, wanted)
     new.reminded_days_before = None
+    new.renewed_on = business.today(session)
+    new.cost_entry_id, new.cost_paid_another_way, new.cost_asked = None, False, False
     detail = f"{new.name} in {new.folder}, now expires {_day(expires_on)}, cost {dollars(cost_cents)}"
     audit.log(session, user, "document.renew", "document", new.id, detail)
     return new
@@ -142,7 +150,11 @@ def announce_expiring(session: Session, today: date) -> int:
 
 def _expiry_of(document: Document) -> Expiry:
     return Expiry(
-        document.expires_on, document.renews_every_months, document.renewal_cost_cents, document.renew_at or ""
+        document.expires_on,
+        document.renews_every_months,
+        document.renewal_cost_cents,
+        document.renew_at or "",
+        document.cost_account_id,
     )
 
 
@@ -151,6 +163,7 @@ def _write(document: Document, expiry: Expiry) -> None:
     document.renews_every_months = expiry.renews_every_months
     document.renewal_cost_cents = expiry.renewal_cost_cents
     document.renew_at = expiry.renew_at
+    document.cost_account_id = expiry.cost_account_id
 
 
 def _months_later(day: date, months: int) -> date:

@@ -87,6 +87,7 @@ WORDINGS = {
     "document.version": Wording(DOCUMENTS, "Uploaded a new version:"),
     "document.expiry": Wording(DOCUMENTS, "Set when a document expires:"),
     "document.renew": Wording(DOCUMENTS, "Renewed the document"),
+    "document.cost": Wording(DOCUMENTS, "What a renewal cost:"),
     "document.rename": Wording(DOCUMENTS, "Renamed a document:"),
     "document.move": Wording(DOCUMENTS, "Moved the document"),
     "document.delete": Wording(DOCUMENTS, "Deleted the document"),

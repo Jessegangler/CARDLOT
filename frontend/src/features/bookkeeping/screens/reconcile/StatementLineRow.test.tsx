@@ -56,6 +56,29 @@ describe("statement line on Reconcile", () => {
     expect(screen.getByRole("tab", { name: "Create" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("books a renewed paper's cost with its account, name and year, unless the tick is taken off", async () => {
+    const create = vi.spyOn(booksApi, "createFromFeedLine").mockResolvedValue({} as never);
+    const suggestion = {
+      kind: "renewal",
+      label: "TEST license 2027",
+      entry_ids: [],
+      rule_id: null,
+      account_id: 5300,
+      document_id: 7,
+    };
+    const done = renderRow(vi.fn(), true, { ...LINE, suggestion });
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    const coded = { account_id: 5300, description: "TEST license 2027", document_id: 7 };
+    expect(create).toHaveBeenLastCalledWith(5, expect.objectContaining(coded));
+
+    fireEvent.click(screen.getByLabelText(/This paid for TEST license 2027/));
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create).toHaveBeenLastCalledWith(5, expect.not.objectContaining({ document_id: 7 }));
+  });
+
   it("asks to wrap up the card show a payment belongs to, instead of booking it again", () => {
     const show = { kind: "show", label: "TEST show", entry_ids: [], rule_id: null, account_id: null, show_id: 4 };
     renderRow(vi.fn(), true, { ...LINE, suggestion: show });
