@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .. import audit
@@ -27,6 +27,7 @@ from ..db import session_scope
 from ..ebay import SCOPE_ORDERS, EbayClient, EbayError
 from ..errors import BookkeepingError
 from ..models import (
+    OWN_PLACE,
     Card,
     CardStatus,
     Channel,
@@ -245,7 +246,10 @@ def free_by_hand(session: Session, user: User, card: Card) -> None:
 def sold_elsewhere_lately(session: Session) -> bool:
     """A listed card was sold another way in the last WATCH_MINUTES: eBay may have sold it too."""
     lately = select(StillLiveOnEbay.id).where(
-        StillLiveOnEbay.how.in_([channel.value for channel in SOLD_ELSEWHERE]),
+        or_(
+            StillLiveOnEbay.how.in_([channel.value for channel in SOLD_ELSEWHERE]),
+            StillLiveOnEbay.how.startswith(OWN_PLACE),
+        ),
         StillLiveOnEbay.left_at >= utcnow() - timedelta(minutes=WATCH_MINUTES),
     )
     return session.scalars(lately).first() is not None
