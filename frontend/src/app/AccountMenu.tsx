@@ -81,6 +81,11 @@ export function AccountMenu({ v }: ViewProps) {
             </button>
           ) : null}
           <div className="acctLine" />
+          {v.switchBusiness ? (
+            <button role="menuitem" className="sp" onClick={v.switchBusiness}>
+              Switch business
+            </button>
+          ) : null}
           {v.signInOn ? (
             <button role="menuitem" className="sp" onClick={v.goLogin}>
               Log out

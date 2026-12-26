@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 
 from sqlalchemy import (
@@ -81,7 +81,7 @@ def init_db(engine: Engine) -> None:
     Base.metadata.create_all(engine)
     if engine.dialect.name == "postgresql":
         _add_missing_choices(engine)
-    added = _add_missing_columns(engine)
+    added = _add_missing_columns(engine, Base.metadata.sorted_tables)
     if "sabo_findings.rang_at" in added:
         _mark_older_findings_rung(engine)
     _mark_older_grading_lines(engine)
@@ -99,7 +99,15 @@ def init_db(engine: Engine) -> None:
     elif "show_jobs.needs" in added:
         _mark_first_job_needs(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
-    _add_missing_indexes(engine)  # last: building a table again leaves its indexes behind
+    _add_missing_indexes(engine, Base.metadata.sorted_tables)  # last: building a table again leaves its indexes behind
+
+
+def init_tables(engine: Engine, tables: Sequence[Table]) -> None:
+    """The same for a database with only some tables: the front desk's (#443)."""
+    for metadata in {table.metadata for table in tables}:
+        metadata.create_all(engine, tables=[table for table in tables if table.metadata is metadata])
+    _add_missing_columns(engine, tables)
+    _add_missing_indexes(engine, tables)
 
 
 def _start_shipping_watch(engine: Engine) -> None:
@@ -122,13 +130,13 @@ def add_first_rows(session: Session) -> None:
     session.add_all([_shipping_watch_from_today(session), *_first_show_jobs()])
 
 
-def _add_missing_columns(engine: Engine) -> set[str]:
+def _add_missing_columns(engine: Engine, tables: Sequence[Table]) -> set[str]:
     """Add columns that were added to the models after a database was created (``create_all`` skips them).
     Answers which ones, as "table.column"."""
     added = set()
     inspector = inspect(engine)
     with engine.begin() as connection:
-        for table in Base.metadata.sorted_tables:
+        for table in tables:
             existing = {column["name"] for column in inspector.get_columns(table.name)}
             for column in table.columns:
                 if column.name not in existing:
@@ -157,11 +165,11 @@ def _add_missing_choices(engine: Engine) -> None:
                     connection.execute(text(f"ALTER TYPE {quote(name)} ADD VALUE IF NOT EXISTS '{choice}'"))
 
 
-def _add_missing_indexes(engine: Engine) -> None:
+def _add_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
     """``create_all`` gives an index only to a table it makes, not to one that was there before the index was."""
     inspector = inspect(engine)
     with engine.begin() as connection:
-        for table in Base.metadata.sorted_tables:
+        for table in tables:
             existing = {index["name"] for index in inspector.get_indexes(table.name)}
             for index in table.indexes:
                 if index.name not in existing:

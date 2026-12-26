@@ -51,6 +51,12 @@ def report_name(session: Session) -> str:
     return profile(session).legal_name or NO_NAME
 
 
+def known_as(session: Session) -> str:
+    """For someone who is asked to join: a new business has a name before it has a legal one."""
+    found = profile(session)
+    return found.legal_name or found.display_name or NO_NAME
+
+
 def clock(session: Session) -> int:
     """The business's time zone, as ``us_time`` takes it. Eastern until one is picked."""
     return us_time.ZONES.get(profile(session).time_zone, us_time.EASTERN)

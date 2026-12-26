@@ -3,11 +3,11 @@
 One small server runs CARDLOT and holds its database, files and backups. People open it in a browser at its own web
 address and sign in ([#81](https://github.com/Jessegangler/CARDLOT/issues/81)). `scripts/server/` has everything the
 server needs. **One server can hold several businesses.** Each is a CARDLOT of its own, with its own folder, database,
-files, backups and background jobs. A small front desk stands before them and passes each request on.
+files, backups and background jobs. A small front desk stands before them: people sign in there, and it passes each
+request on to the business they are in.
 
-**Not ready for real data yet.** Still to come: a try on a real server, a second copy of the backups away from the
-server, and signing in at the front desk (#443). Until that is there, only a server with **one** business can be used:
-with more, the front desk can't tell whose a request is, and refuses it.
+**Not ready for real data yet.** Still to come: a try on a real server, and a second copy of the backups away from the
+server.
 
 ## Set it up
 
@@ -24,48 +24,64 @@ with more, the front desk can't tell whose a request is, and refuses it.
    ```
 
 Put in your own web address and time zone. CARDLOT takes "today" from the time zone. Did it stop halfway? Solve what it
-says and run it again: it leaves data and settings that are there alone. 4. **Make the first business:** `cardlot-desk
-add "<Business name>" <owner's username> --name "<Owner's Name>"`. It takes a few seconds and prints a link for the
-owner to pick a password. If it stops halfway, nothing of it stays. 5. **Right after, open the link and sign in** with
-an authenticator app at hand. CARDLOT asks an owner to set it up at once, and until then the password alone is enough
-for anyone who has it.
+says and run it again: it leaves data and settings that are there alone.
+
+4. **Make the first business:** `cardlot-desk add "<Business name>" <owner's email> <owner's username> --name "<Owner's
+Name>"`. It takes a few seconds and prints a link for the owner to pick a password. If it stops halfway, nothing of it
+   stays.
+5. **Right after, open the link and sign in** with that email address, with an authenticator app at hand. CARDLOT asks an
+   owner to set it up at once, and until then the password alone is enough for anyone who has it.
+
+## Who signs in where
+
+Everyone has **one login for the whole server:** their email address, a password and an authenticator app. Someone who
+works at several businesses, such as an accountant, picks one after signing in, and changes with **Switch business** in
+the menu under their picture. What they may do is set in each business apart, and so is switching them off.
+
+The front desk works out the business from the sign-in and never from what the browser sends. A business hears who asks,
+but never gets the password or the sign-in itself, so it can't act as someone at another business. For the same reason
+an owner can't give out a new password for someone else: see "A forgotten password".
 
 ## The businesses on it
+
+**From the browser:** `cardlot-desk may-make-businesses <email>` lets someone add businesses with **Switch business › Add
+a business**. They need the second step for it.
 
 `cardlot-desk list` shows them with their numbers. Commands for one business start with its number, such as
 `cardlot-manage 1 backup`; below, that is 1.
 
 **To move a CARDLOT from a PC to the server:** press "Save a backup now" in **Settings › Backups** there and download
 the ZIP. Make the business on the server, sign in, and drop the ZIP on **Restore**. CARDLOT checks the file, and shows
-how many cards and journal entries it holds before and after. Then sign in with the logins from the PC, and compare the
-trial balance on both. On the server, connect eBay and the bank again.
+how many cards and journal entries it holds before and after. Sign in again as you did, and compare the trial balance on
+both. You then have the login from the PC with your username, or else its first approver's. For everyone else who had a
+login there: `cardlot-desk let-in 1 <their username> <their email>`. On the server, connect eBay and the bank again.
 
 ## Invite the others
 
 **Settings › Users and roles › Invite someone.** They get a link that works once, for 7 days, and pick their own username
-and password. Until email is set up (see below), CARDLOT shows you the link to send yourself. Make a second approver
+and password. Someone who has a login on this server already joins with that one. Until email is set up (see below), CARDLOT shows you the link to send yourself. Make a second approver
 early: without one, nobody can help when the only approver can't get in.
 
 After putting a backup back, look at that page again: someone you switched off since the backup is on again.
 
 ## A forgotten password
 
-`cardlot-manage 1 password-link <username>` prints a link to pick a new password. It works once, for an hour. Give it
+`cardlot-desk password-link <email>` prints a link to pick a new password. It works once, for an hour. Give it
 only to that person.
 
 To let people ask for the link themselves, get an account at a mail service that speaks SMTP and add its details to the
 settings below: `CARDLOT_MAIL_HOST`, `CARDLOT_MAIL_USERNAME`, `CARDLOT_MAIL_PASSWORD` and `CARDLOT_MAIL_FROM`. Check
-that `CARDLOT_ADDRESS` is your web address there too: the link starts with it. Everyone then fills in their own email
-address in **Settings › Account**. Until this is set, no email is sent.
+that `CARDLOT_ADDRESS` is your web address there too: the link starts with it. Until this is set, no email is
+sent.
 
 ## A lost phone
 
 Signing in takes a code from an authenticator app too, for owners and anyone who sees the bank. A recovery code gets
-someone in without the phone. Someone who lost both needs `cardlot-manage 1 second-step-off <username>`: make sure it is
+someone in without the phone. Someone who lost both needs `cardlot-desk second-step-off <email>`: make sure it is
 really them, because the password alone then works until they set up the app again.
 
-The key that reads the apps' secrets is `/var/lib/cardlot/1/second-step.key`, and it is in no backup on purpose. After a
-restore on another server everyone needs two recovery codes: one to sign in, and one to set up the app again under
+The key that reads the apps' secrets is `/var/lib/cardlot-desk/second-step.key`, and it is in no backup on purpose. When
+the front desk moves to another server without it, everyone needs two recovery codes: one to sign in, and one to set up the app again under
 **Settings › Account › Move to a new phone**.
 
 ## The key for the eBay and bank sign-ins
@@ -85,22 +101,22 @@ People can't use CARDLOT for those minutes, so not during a show or an import.
 ## Put a backup back
 
 **Settings › Backups › Restore**, from any browser, for the approver only. It saves today first. CARDLOT then closes and
-opens again by itself, and everyone signs in again. Doesn't CARDLOT open at all? On the server: `systemctl stop
+opens again by itself. Who gets in doesn't change with it. Doesn't CARDLOT open at all? On the server: `systemctl stop
 cardlot@1`, `cardlot-manage 1 restore <file>`, `systemctl start cardlot@1`. The backups are in
 `/var/lib/cardlot/1/backups`. Other businesses notice nothing.
 
 ## What is where
 
-| What | Where |
-| --- | --- |
-| Database, uploads and the daily backups of business 1 | `/var/lib/cardlot/1` |
-| Its own key for the eBay and bank sign-ins | `/var/lib/cardlot-key/1` |
-| The front desk's list of businesses | `/var/lib/cardlot-desk` |
-| Settings and keys, for every business. Never in the repo or a chat | `/etc/cardlot/settings.env`, then `systemctl restart cardlot` |
-| The code. CARDLOT can't change it | `/opt/cardlot` |
-| What went wrong | `journalctl -u cardlot@1 -n 50` for business 1, `journalctl -u cardlot -n 50` for the front desk, `journalctl -u caddy -n 50` for the web address |
-| Commands for business 1, such as `backup` | `cardlot-manage 1 <command>` |
-| Close or open business 1 | `systemctl stop cardlot@1`, `systemctl start cardlot@1`. Without the number: all of them |
+| What                                                                                                 | Where                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database, uploads and the daily backups of business 1                                                | `/var/lib/cardlot/1`                                                                                                                              |
+| Its own key for the eBay and bank sign-ins                                                           | `/var/lib/cardlot-key/1`                                                                                                                          |
+| The front desk's list of businesses and logins, with a copy of each of the last 14 days in `backups` | `/var/lib/cardlot-desk`                                                                                                                           |
+| Settings and keys, for every business. Never in the repo or a chat                                   | `/etc/cardlot/settings.env`, then `systemctl restart cardlot`                                                                                     |
+| The code. CARDLOT can't change it                                                                    | `/opt/cardlot`                                                                                                                                    |
+| What went wrong                                                                                      | `journalctl -u cardlot@1 -n 50` for business 1, `journalctl -u cardlot -n 50` for the front desk, `journalctl -u caddy -n 50` for the web address |
+| Commands for business 1, such as `backup`                                                            | `cardlot-manage 1 <command>`                                                                                                                      |
+| Close or open business 1                                                                             | `systemctl stop cardlot@1`, `systemctl start cardlot@1`. Without the number: all of them                                                          |
 
 ## What keeps it safe
 

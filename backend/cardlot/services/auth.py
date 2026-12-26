@@ -257,7 +257,12 @@ def typed_password_lately(session: Session, token: str) -> bool:
     """At sign-in, or since, in this browser."""
     found = session.scalars(select(AuthToken).where(AuthToken.token_hash == _hash_token(token))).one()
     typed_at = found.password_at or found.started_at
-    return typed_at is not None and as_utc(typed_at) > datetime.now(UTC) - PASSWORD_COUNTS_FOR
+    return typed_at is not None and counts_still(as_utc(typed_at).timestamp())
+
+
+def counts_still(typed_at: float) -> bool:
+    """``typed_at`` in seconds since 1970."""
+    return typed_at > (datetime.now(UTC) - PASSWORD_COUNTS_FOR).timestamp()
 
 
 def remember_device(session: Session, user: User, device: str | None) -> tuple[str, bool]:

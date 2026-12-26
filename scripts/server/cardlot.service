@@ -1,5 +1,5 @@
-# The front desk of a CARDLOT server (docs/ONLINE.md): it opens the businesses and passes each request on to the right
-# one. setup.sh copies this to /etc/systemd/system. Stopping or restarting it does the same to every business.
+# The front desk of a CARDLOT server (docs/ONLINE.md): it opens the businesses, people sign in at it, and it passes each
+# request on to the right one. setup.sh copies this to /etc/systemd/system. Stopping or restarting it does the same to every business.
 [Unit]
 Description=CARDLOT front desk
 After=network-online.target polkit.service
@@ -10,14 +10,17 @@ ConditionPathExists=!/opt/cardlot/.git/cardlot-keep-closed
 [Service]
 User=cardlot-desk
 WorkingDirectory=/opt/cardlot/backend
+# It needs the web address and the mail service. The keys for the bank and the shops are for the businesses only.
+EnvironmentFile=/etc/cardlot/settings.env
+UnsetEnvironment=PLAID_CLIENT_ID PLAID_SECRET EBAY_CLIENT_ID EBAY_CLIENT_SECRET EBAY_NOTICES_PASSWORD YOUTUBE_API_KEY WHATNOT_API_TOKEN
 # Only Caddy, on this same server, can reach it, and only Caddy is believed about where a visitor comes from.
-ExecStart=/opt/cardlot/backend/.venv/bin/python -m uvicorn cardlot.front_desk.app:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 10
+ExecStart=/opt/cardlot/backend/.venv/bin/python -m uvicorn --factory cardlot.front_desk.app:this_server --host 127.0.0.1 --port 8000 --workers 1 --no-access-log --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 10
 Restart=always
 RestartSec=5
 # When the server is busy, the front desk goes first: every business waits for it.
 CPUWeight=500
 
-# It has the list of businesses, and can't open their folders.
+# It has the list of businesses and who signs in, and can't open the businesses' folders.
 StateDirectory=cardlot-desk
 StateDirectoryMode=0700
 UMask=0077

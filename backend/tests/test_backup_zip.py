@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Integer, String
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Integer, String, update
 
 import cardlot
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
@@ -150,6 +150,7 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
         for table in Base.metadata.tables.values():
             connection.execute(table.delete())  # some start with rows in them, such as the show jobs
             connection.execute(table.insert().values({column.name: sample(column) for column in table.columns}))
+        connection.execute(update(User).values(desk_key=None))  # who gets in never comes from a backup (#443)
         connection.commit()
     engine.dispose()
     before = rows_of_every_table(old_pc.db_url)

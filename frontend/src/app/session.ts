@@ -7,6 +7,7 @@ import { loadBusiness } from "../features/settings/businessApi";
 import { ApiError, deleteJson, getJson, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
 
 const NOT_SIGNED_IN = 401;
+const NO_BUSINESS_YET = 403;
 
 export type Role = "approver" | "partner" | "accountant" | "manager" | "seller" | "lister" | "helper";
 
@@ -30,6 +31,8 @@ export interface Me extends SignedInUser {
   sign_in_on: boolean;
   /** They can do nothing until they set up the second step. */
   second_step_missing?: boolean;
+  /** They can switch to another business on this server, or add one (#443). */
+  more_businesses?: boolean;
 }
 
 export const loadMe = () => getJson<Me>("/api/auth/me");
@@ -47,13 +50,15 @@ interface SignInResponse {
   user: SignedInUser;
 }
 
-/** The password was right, but there is a step to go: their code, or setting up the second step first (#438). */
-export type StepToGo = "code" | "setUp";
+/** The password was right, but there is a step to go: their code, or setting up the second step first (#438), or
+ * picking one of several businesses (#443). */
+export type StepToGo = "code" | "setUp" | "pick";
 
 interface PasswordAnswer {
   user: SignedInUser | null;
   code_needed?: boolean;
   second_step_missing?: boolean;
+  pick_business?: boolean;
 }
 
 /** Who the person is inside the app: the username with a capital first letter, e.g. "Jesse". It never changes, so
@@ -70,12 +75,12 @@ export function displayName(user: SignedInUser): string {
 
 /** ``code`` is the second step, for who has one: from their app, or a recovery code. */
 export async function signIn(username: string, password: string, code = ""): Promise<SignedInUser | StepToGo> {
-  const { user, second_step_missing } = await postJson<PasswordAnswer>("/api/auth/sign-in", {
+  const { user, second_step_missing, pick_business } = await postJson<PasswordAnswer>("/api/auth/sign-in", {
     username: username.trim().toLowerCase(),
     password,
     code,
   });
-  if (!user) return "code";
+  if (!user) return pick_business ? "pick" : "code";
   return second_step_missing ? "setUp" : withBusinessYear(user);
 }
 
@@ -100,11 +105,12 @@ export async function signOut(): Promise<void> {
  * Who is signed in in this browser. When nobody is, the server signs the browser in by itself while sign-in is off
  * (CARDLOT_SIGN_IN on the server). Null means sign-in is on: show the sign-in screen.
  */
-export async function restoreSession(): Promise<SignedInUser | "setUp" | null> {
+export async function restoreSession(): Promise<SignedInUser | "setUp" | "pick" | null> {
   try {
     const me = await onceServerIsUp(loadMe);
     return me.second_step_missing ? "setUp" : await withBusinessYear(me);
-  } catch {
+  } catch (problem) {
+    if (problem instanceof ApiError && problem.status === NO_BUSINESS_YET) return "pick";
     return autoSignIn();
   }
 }

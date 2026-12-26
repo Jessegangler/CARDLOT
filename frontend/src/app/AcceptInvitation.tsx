@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../features/bookkeeping/useLoad";
 import { postJson } from "../lib/apiClient";
 import { MIN_PASSWORD_LENGTH } from "../lib/passwordRules";
+import { CodeInput } from "../features/settings/ProofInputs";
 
 interface Props {
   token: string;
@@ -16,6 +17,8 @@ interface InvitationPage {
   email: string;
   business: string;
   role: string;
+  /** They sign in here already, for another business (#443), so they join with the password they have. */
+  has_login?: boolean;
 }
 
 const warning = { color: "#d7263d", fontSize: "14px" };
@@ -26,13 +29,19 @@ export function AcceptInvitation({ token, done, cancel }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
-  const differs = again !== "" && password !== again;
+  const [code, setCode] = useState("");
+  const [codeNeeded, setCodeNeeded] = useState(false);
+  const hasLogin = !!invitation.data?.has_login;
+  const differs = !hasLogin && again !== "" && password !== again;
+  const isPasswordTyped = hasLogin ? password !== "" : password.length >= MIN_PASSWORD_LENGTH && password === again;
 
   const join = (event: FormEvent) => {
     event.preventDefault();
     void joining.run(async () => {
-      const made = await postJson<{ username: string }>("/api/auth/accept-invitation", { token, username, password });
-      done(made.username);
+      const typed = { token, username, password, ...(codeNeeded ? { code } : {}) };
+      const made = await postJson<{ username: string; code_needed?: boolean }>("/api/auth/accept-invitation", typed);
+      if (made.code_needed) setCodeNeeded(true);
+      else done(made.username);
     });
   };
 
@@ -59,8 +68,10 @@ export function AcceptInvitation({ token, done, cancel }: Props) {
   return (
     <form onSubmit={join} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
       <div style={{ fontSize: "14px" }}>
-        Welcome, {name}. You will work in CARDLOT for {business}. Your role: {role}. If you forget your password, the
-        link for a new one goes to {email}.
+        Welcome, {name}. You will work in CARDLOT for {business}. Your role: {role}.{" "}
+        {hasLogin
+          ? `You have a login here already, for ${email}. It gets you into this business too.`
+          : `If you forget your password, the link for a new one goes to ${email}.`}
       </div>
       <label>
         <span className="lbl">Pick a username</span>
@@ -74,26 +85,35 @@ export function AcceptInvitation({ token, done, cancel }: Props) {
         />
       </label>
       <label>
-        <span className="lbl">Pick a password ({MIN_PASSWORD_LENGTH} characters or more)</span>
+        <span className="lbl">
+          {hasLogin ? "The password you have" : `Pick a password (${MIN_PASSWORD_LENGTH} characters or more)`}
+        </span>
         <input
           className="in"
           type="password"
-          autoComplete="new-password"
+          autoComplete={hasLogin ? "current-password" : "new-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
       </label>
-      <label>
-        <span className="lbl">The same password again</span>
-        <input
-          className="in"
-          type="password"
-          autoComplete="new-password"
-          value={again}
-          onChange={(e) => setAgain(e.target.value)}
-        />
-      </label>
-      <div style={{ fontSize: "12.5px", color: "var(--muted)" }}>A few words in a row is easy to remember.</div>
+      {hasLogin ? null : (
+        <>
+          <label>
+            <span className="lbl">The same password again</span>
+            <input
+              className="in"
+              type="password"
+              autoComplete="new-password"
+              value={again}
+              onChange={(e) => setAgain(e.target.value)}
+            />
+          </label>
+          <div style={{ fontSize: "12.5px", color: "var(--muted)" }}>A few words in a row is easy to remember.</div>
+        </>
+      )}
+      {codeNeeded ? (
+        <CodeInput label="Code from your authenticator app, or a recovery code" value={code} change={setCode} />
+      ) : null}
       {differs || joining.error ? (
         <div role="alert" style={warning}>
           {differs ? "The two passwords don't match." : joining.error}
@@ -102,7 +122,7 @@ export function AcceptInvitation({ token, done, cancel }: Props) {
       <button
         className="btn"
         type="submit"
-        disabled={joining.busy || !username.trim() || password.length < MIN_PASSWORD_LENGTH || password !== again}
+        disabled={joining.busy || !username.trim() || !isPasswordTyped || (codeNeeded && !code)}
       >
         {joining.busy ? "Saving…" : "Join"}
       </button>

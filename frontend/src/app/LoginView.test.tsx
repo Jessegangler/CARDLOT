@@ -4,7 +4,8 @@ import { LoginView } from "./LoginView";
 
 const fetched = vi.fn();
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const sent = () => JSON.parse(fetched.mock.calls[0][1].body);
+const posted = () => fetched.mock.calls.filter(([, asked]) => asked?.body);
+const sent = (nth = 0) => JSON.parse(posted()[nth][1].body);
 
 beforeEach(() => {
   fetched.mockReset().mockImplementation(async () => new Response("{}"));
@@ -32,7 +33,7 @@ it("sets a new password from the link, then shows the sign-in form", async () =>
   type(/New password again/, "a-new-password-457");
   fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
   expect(screen.getByRole("alert")).toHaveTextContent("don't match");
-  expect(fetched).not.toHaveBeenCalled();
+  expect(posted()).toEqual([]);
 
   type(/New password again/, "a-new-password-456");
   fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
@@ -56,4 +57,59 @@ it("makes a login from an invitation, then shows the sign-in form", async () => 
   fireEvent.click(screen.getByRole("button", { name: "Join" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Sign in as test-sam");
   expect(window.location.hash).toBe("");
+});
+
+it("joins another business with the login someone has", async () => {
+  window.location.hash = "#/invitation/2-test-token";
+  const page = { name: "TEST Sam", email: "sam@example.com", business: "TEST", role: "partner", has_login: true };
+  fetched.mockImplementation(async (path: string, asked?: { body?: string }) => {
+    if (path === "/api/auth/invitation") return Response.json(page);
+    return Response.json(asked?.body?.includes('"code"') ? { username: page.email } : { code_needed: true });
+  });
+  render(<LoginView v={{}} />);
+  fireEvent.change(await screen.findByLabelText(/Pick a username/), { target: { value: "sam" } });
+  expect(screen.queryByLabelText(/same password again/)).toBeNull();
+  type(/password you have/, "short-old-one");
+  fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  fireEvent.change(await screen.findByLabelText(/Code from your/), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Sign in as sam@example.com");
+  expect(sent(2)).toEqual({ token: "2-test-token", username: "sam", password: "short-old-one", code: "123456" });
+});
+
+it("asks for the email address on a server with several businesses", async () => {
+  fetched.mockImplementation(async () => Response.json({ sign_in_by_email: true }));
+  render(<LoginView v={{}} />);
+  expect(await screen.findByLabelText("Email address")).toBeInTheDocument();
+});
+
+it("opens the business that is picked", async () => {
+  const opened = vi.fn();
+  const businesses = [1, 2].map((number) => ({ number, name: `TEST shop ${number}` }));
+  fetched.mockImplementation(async () => Response.json({ businesses, may_make: false }));
+  render(<LoginView v={{ loginStep: "pick", businessPicked: opened }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "TEST shop 2" }));
+  await vi.waitFor(() => expect(opened).toHaveBeenCalled());
+  expect(sent()).toEqual({ number: 2 });
+  expect(screen.queryByRole("button", { name: "Add a business" })).toBeNull();
+});
+
+it("adds a business and shows the link for its owner", async () => {
+  const made = {
+    business: { number: 3, name: "TEST Gamma" },
+    link: "https://example.com/#/new-password/x",
+    emailed: false,
+  };
+  fetched.mockImplementation(async (_path: string, asked?: { body?: string }) =>
+    Response.json(asked?.body ? made : { businesses: [], may_make: true }),
+  );
+  render(<LoginView v={{ loginStep: "pick" }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add a business" }));
+  type(/Name of the business/, "TEST Gamma");
+  type(/owner's name/, "TEST Alex");
+  type(/owner's email/, "alex@example.com");
+  type(/username for the owner/, "alex");
+  fireEvent.click(screen.getByRole("button", { name: "Make this business" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("TEST Gamma is ready");
+  expect(screen.getByRole("status")).toHaveTextContent(made.link);
 });

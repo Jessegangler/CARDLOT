@@ -7,10 +7,11 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from ..db import start_transaction
-from ..deps import DbSession
+from ..deps import DbSession, is_online
 from ..errors import PermissionDenied
-from ..front_desk.server import FROM_DESK
-from ..services import new_business
+from ..front_desk.headers import FROM_DESK
+from ..services import business, desk_people, invitations, new_business, second_step
+from .auth import InvitationIn, InvitationPageOut, SignedInOut, read_invitation
 
 
 def from_the_desk(request: Request) -> None:
@@ -25,16 +26,70 @@ class FirstOwnerIn(BaseModel):
     business_name: str
     username: str
     display_name: str = ""
+    desk_key: str
+    email: str
 
 
-class LinkOut(BaseModel):
-    link: str
+class LetInIn(BaseModel):
+    username: str
+    desk_key: str
+    email: str
+
+
+class EnterIn(BaseModel):
+    desk_key: str
+    email: str
+
+
+class EnteredOut(BaseModel):
+    """``name`` is the business's, in case it changed."""
+
+    user: SignedInOut
+    name: str
+    needs_second_step: bool
+
+
+class JoinIn(BaseModel):
+    token: str
+    username: str
+    desk_key: str
 
 
 @router.post("/first-owner")
-def first_owner(body: FirstOwnerIn, request: Request, session: DbSession) -> LinkOut:
+def first_owner(body: FirstOwnerIn, session: DbSession) -> dict[str, bool]:
     start_transaction(session)
-    address = request.app.state.address
-    link = new_business.first_owner(session, body.business_name, body.username, body.display_name, address)
+    new_business.first_owner(session, **body.model_dump())
     session.commit()
-    return LinkOut(link=link)
+    return {"made": True}
+
+
+@router.post("/let-in")
+def let_in(body: LetInIn, session: DbSession) -> dict[str, bool]:
+    start_transaction(session)
+    desk_people.let_in(session, **body.model_dump())
+    session.commit()
+    return {"let_in": True}
+
+
+@router.post("/enter")
+def enter(body: EnterIn, request: Request, session: DbSession) -> EnteredOut:
+    user = desk_people.enter(session, body.desk_key, body.email)
+    session.commit()
+    profile = business.profile(session)
+    return EnteredOut(
+        user=SignedInOut.for_browser(request, user),
+        name=profile.display_name or profile.legal_name,
+        needs_second_step=is_online(request) and second_step.is_required(user),
+    )
+
+
+@router.post("/invitation")
+def invitation(body: InvitationIn, session: DbSession) -> InvitationPageOut:
+    return read_invitation(body, session)
+
+
+@router.post("/join")
+def join(body: JoinIn, session: DbSession) -> dict[str, str]:
+    user = invitations.accept_at_desk(session, body.token, body.username, body.desk_key)
+    session.commit()
+    return {"username": user.username}

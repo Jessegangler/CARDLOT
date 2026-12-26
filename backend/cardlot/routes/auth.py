@@ -16,12 +16,14 @@ from ..deps import (
     device_of,
     forget_session,
     from_this_pc,
+    has_front_desk,
     is_online,
     keep_device,
     keep_signed_in,
     second_step_missing,
 )
 from ..errors import BookkeepingError, NotFound
+from ..front_desk.headers import MORE_BUSINESSES, YES
 from ..models import User
 from ..permissions import Permission, permissions_of
 from ..services import auth, business, invitations, password_links, second_step, sign_in_tries
@@ -86,10 +88,12 @@ class SignedInOut(UserOut):
 class MeOut(SignedInOut):
     """``sign_in_on``: the CARDLOT_SIGN_IN setting. While it is off the browser signs itself in, so the app shows no
     Log out and no password form; both appear by themselves at go-live.
-    ``second_step_missing``: they can do nothing until they set up the second step."""
+    ``second_step_missing``: they can do nothing until they set up the second step.
+    ``more_businesses``: they can switch to another one on this server, or make one, so the menu offers it (#443)."""
 
     sign_in_on: bool
     second_step_missing: bool
+    more_businesses: bool
 
 
 class SignInResponse(BaseModel):
@@ -106,7 +110,7 @@ def _address(request: Request) -> str:
     return request.client.host if request.client else ""
 
 
-def _signed_in_from(request: Request) -> auth.SignedInFrom:
+def signed_in_from(request: Request) -> auth.SignedInFrom:
     return auth.SignedInFrom(browser=name_of(request.headers.get("user-agent", "")), address=_address(request))
 
 
@@ -115,6 +119,17 @@ def sign_in(
     body: SignInRequest, request: Request, response: Response, session: DbSession, afterwards: BackgroundTasks
 ) -> SignInResponse:
     """Answers 429 when there were too many wrong passwords or codes, with how long to wait."""
+    user = check_person(body, request, session, afterwards)
+    if user is None:
+        return SignInResponse(code_needed=True)
+    open_session(user, request, response, session, afterwards)
+    return SignInResponse(
+        user=SignedInOut.for_browser(request, user), second_step_missing=second_step_missing(request, session, user)
+    )
+
+
+def check_person(body: SignInRequest, request: Request, session: Session, afterwards: BackgroundTasks) -> User | None:
+    """The password and the second step. None: only the code is missing. Nobody is signed in yet."""
     attempt = sign_in_tries.start(session, body.username, _address(request))
     session.commit()
     user = auth.check_password(session, body.username, body.password)
@@ -122,21 +137,26 @@ def sign_in(
         if not body.code.strip():
             session.delete(attempt)  # neither wrong nor in yet
             session.commit()
-            return SignInResponse(code_needed=True)
+            return None
         if second_step.check(session, request.app.state.second_step_key, user, body.code):
             _tell(request, afterwards, user.email, user, "A recovery code was used")
-    signed_in_from = _signed_in_from(request)
-    token = auth.begin(session, user, signed_in_from)
-    device, is_new = auth.remember_device(session, user, device_of(request))
     attempt.worked = True
+    return user
+
+
+def open_session(
+    user: User, request: Request, response: Response, session: Session, afterwards: BackgroundTasks
+) -> str:
+    """Signs in who passed ``check_person``, and saves. Answers the token of the session."""
+    came_from = signed_in_from(request)
+    token = auth.begin(session, user, came_from)
+    device, is_new = auth.remember_device(session, user, device_of(request))
     session.commit()
     if is_new:
-        _tell(request, afterwards, user.email, user, f"A sign-in from a new device ({signed_in_from.browser})")
+        _tell(request, afterwards, user.email, user, f"A sign-in from a new device ({came_from.browser})")
     keep_signed_in(request, response, token)
     keep_device(request, response, device)
-    return SignInResponse(
-        user=SignedInOut.for_browser(request, user), second_step_missing=second_step_missing(request, session, user)
-    )
+    return token
 
 
 @router.post("/auto-sign-in")
@@ -145,7 +165,7 @@ def auto_sign_in(request: Request, response: Response, session: DbSession) -> Si
     Answers 404 when sign-in is on or the request comes from another computer."""
     if request.app.state.sign_in_required or not from_this_pc(request):
         raise NotFound("Automatic sign-in is off.")
-    token, user = auth.auto_sign_in(session, _signed_in_from(request))
+    token, user = auth.auto_sign_in(session, signed_in_from(request))
     session.commit()
     keep_signed_in(request, response, token)
     return SignInResponse(user=SignedInOut.for_browser(request, user))
@@ -285,7 +305,7 @@ def read_invitation(body: InvitationIn, session: DbSession) -> InvitationPageOut
     return InvitationPageOut(
         name=invitation.name,
         email=invitation.email,
-        business=business.report_name(session),
+        business=business.known_as(session),
         role=invitations.role_name(invitation),
     )
 
@@ -359,6 +379,7 @@ def me(request: Request, user: CurrentUser, session: DbSession) -> MeOut:
         **SignedInOut.for_browser(request, user).model_dump(),
         sign_in_on=bool(request.app.state.sign_in_required),
         second_step_missing=second_step_missing(request, session, user),
+        more_businesses=has_front_desk(request) and request.headers.get(MORE_BUSINESSES) == YES,
     )
 
 
@@ -392,11 +413,17 @@ class RecoveryCodesOut(BaseModel):
     recovery_codes: list[str]
 
 
+def _must_have_second_step(request: Request, session: Session, user: User) -> bool:
+    """The front desk doesn't know anyone's role, so it goes by what the businesses said (#443)."""
+    is_required = getattr(request.app.state, "second_step_required", None)
+    return is_required(session, user) if is_required else is_online(request) and second_step.is_required(user)
+
+
 @router.get("/second-step")
 def my_second_step(request: Request, user: CurrentUser, session: DbSession) -> SecondStepOut:
     return SecondStepOut(
         on=second_step.is_on(session, user),
-        required=is_online(request) and second_step.is_required(user),
+        required=_must_have_second_step(request, session, user),
         codes_left=second_step.codes_left(session, user),
     )
 
@@ -442,7 +469,7 @@ def new_recovery_codes(
 def second_step_off(
     body: ProofIn, request: Request, user: CurrentUser, session: DbSession, afterwards: BackgroundTasks
 ) -> dict[str, bool]:
-    if is_online(request) and second_step.is_required(user):
+    if _must_have_second_step(request, session, user):
         raise BookkeepingError("Your login can see the bank or manage CARDLOT, so it needs the second step.")
     _ask_password(request, session, user, body.current_password, body.code)
     second_step.switch_off(session, user, by=user)

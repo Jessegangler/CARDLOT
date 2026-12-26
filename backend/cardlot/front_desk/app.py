@@ -1,28 +1,39 @@
-"""The front desk itself: what Caddy talks to, and what passes each request on to a business.
+"""The front desk itself: what Caddy talks to. People sign in here (sign_in.py), and it passes each request on to the
+business they are in.
 
-Run:  uvicorn cardlot.front_desk.app:app   (scripts/server/cardlot.service)
-
-Until people sign in at the front desk (#443, the last part), it can only pass on for a server with one business. With
-more it can't know whose the request is, so it refuses rather than guesses.
+Run:  uvicorn --factory cardlot.front_desk.app:this_server   (scripts/server/cardlot.service)
 """
 
 from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from http.cookiejar import CookieJar, DefaultCookiePolicy
+from pathlib import Path
 
 import httpx
-from starlette.applications import Starlette
+from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
-from starlette.routing import Route
 
-from .businesses import Business, Businesses, DeskProblem
-from .server import FROM_DESK, ThisServer, open_all, socket_of
+from .. import __version__
+from ..config import DeskSettings, load_desk_settings
+from ..db import make_session_factory, session_scope
+from ..deps import session_token
+from ..error_answers import add_error_answers
+from ..leaked_passwords import is_leaked
+from ..models import as_utc
+from ..routes import papers
+from ..services import auth, second_step
+from . import accounts, sign_in
+from .businesses import DESK_DIR, Business, Businesses, DeskProblem
+from .headers import DESK_ONLY, MORE_BUSINESSES, PASSWORD_AT, PERSON, SECOND_STEP, YES
+from .keep_backed_up import keep_backed_up
+from .server import ThisServer, open_all, socket_of
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -43,12 +54,22 @@ ONE_CONNECTION_ONLY = {
     "transfer-encoding",
     "upgrade",
 }
-# Who the visitor is, is for the front desk to say.
-SAID_BY_DESK = {FROM_DESK, "forwarded", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"}
+# Who the visitor is, is for the front desk to say. What signs them in here stays here: with it, one business could act
+# as them at another.
+SAID_BY_DESK = {"forwarded", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host", "cookie", "authorization"}
+KEPT_FROM_BROWSER = ONE_CONNECTION_ONLY | {"set-cookie"}
 
 
 class NoBusiness(Exception):
-    """It isn't clear which business this is for."""
+    """They are signed in, but not in a business yet."""
+
+
+@dataclass(frozen=True)
+class Visit:
+    """Who asks, at which business, and what that business hears about them."""
+
+    business: Business
+    headers: dict[str, str]
 
 
 def no_cookies() -> CookieJar:
@@ -63,12 +84,25 @@ class FrontDesk:
         self.server = server
         self._lines: dict[int, httpx.AsyncClient] = {}
 
-    def business_for(self, _request: Request) -> Business:
-        """Never from anything the browser may pick itself, such as the address or a header."""
-        open_ones = self.businesses.open_ones()
-        if len(open_ones) != 1:
-            raise NoBusiness
-        return open_ones[0]
+    def visit_of(self, request: Request) -> Visit:
+        """From the sign-in alone. Never from anything else the browser says, such as the address or a header."""
+        token = session_token(request)
+        with session_scope(request.app.state.session_factory) as session:
+            person = auth.user_for_token(session, token)
+            picked = accounts.picked(session, token)
+            mine = {each.business_number: each.desk_key for each in accounts.memberships(session, person)}
+            open_ones = [each for each in self.businesses.open_ones() if each.number in mine]
+            business = next((each for each in open_ones if picked and each.number == picked.business_number), None)
+            if business is None:
+                raise NoBusiness
+            row = accounts.session_row(session, token)
+            typed_at = row.password_at or row.started_at
+            headers = {PERSON: mine[business.number], PASSWORD_AT: str(as_utc(typed_at).timestamp())}
+            if second_step.is_on(session, person):
+                headers[SECOND_STEP] = YES
+            if len(open_ones) > 1 or accounts.is_operator(session, person):
+                headers[MORE_BUSINESSES] = YES
+            return Visit(business, headers)
 
     def line_to(self, business: Business) -> httpx.AsyncClient:
         if business.number not in self._lines:
@@ -94,14 +128,21 @@ class FrontDesk:
             logger.error(problem)
 
 
-def create_desk(businesses: Businesses, server: ThisServer) -> Starlette:
+def create_desk(
+    desk_dir: Path, server: ThisServer, settings: DeskSettings, leaked: Callable[[str], bool] = is_leaked
+) -> FastAPI:
+    businesses = Businesses(desk_dir)
+    engine = accounts.open_database(desk_dir)
     desk = FrontDesk(businesses, server)
 
     @asynccontextmanager
-    async def lifespan(_app: Starlette) -> AsyncIterator[None]:
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         # Beside the rest, so the first businesses can be used while the last ones still open.
         threading.Thread(target=desk.open_everything, daemon=True).start()
+        stop = threading.Event()
+        threading.Thread(target=keep_backed_up, args=(desk_dir, stop), daemon=True).start()
         yield
+        stop.set()
         await desk.hang_up()
 
     async def pass_on(request: Request) -> Response:
@@ -110,15 +151,16 @@ def create_desk(businesses: Businesses, server: ThisServer) -> Starlette:
         if not path.startswith(PASSED_ON) or {".", ".."} & set(path.replace("\\", "/").split("/")):
             return _refused(404, "There is nothing here.")
         try:
-            business = await run_in_threadpool(desk.business_for, request)
+            visit = await run_in_threadpool(desk.visit_of, request)
         except NoBusiness:
-            return _refused(503, "CARDLOT isn't set up for this yet.")
+            return JSONResponse({"detail": "Pick a business first.", "pick_business": True}, 403)
+        business = visit.business
         line = desk.line_to(business)
         has_body = "content-length" in request.headers or "transfer-encoding" in request.headers
         asked = line.build_request(
             request.method,
             httpx.URL("http://cardlot", raw_path=_as_it_came(request)),
-            headers=_headers_for_business(request),
+            headers=_headers_for_business(request, visit),
             content=request.stream() if has_body else None,
         )
         try:
@@ -141,10 +183,41 @@ def create_desk(businesses: Businesses, server: ThisServer) -> Starlette:
         closed = await run_in_threadpool(silent)
         return JSONResponse({"status": "closed" if closed else "ok", "closed": closed}, 503 if closed else 200)
 
-    routes = [Route("/health", health), Route("/{path:path}", pass_on, methods=METHODS)]
-    app = Starlette(routes=routes, lifespan=lifespan)
+    def desk_health() -> dict[str, str | bool]:
+        """As a business says it. The sign-in page asks here whether to sign in with an email address."""
+        return {"status": "ok", "version": __version__, "practice_copy": False, "sign_in_by_email": True}
+
+    app = FastAPI(title="CARDLOT front desk", lifespan=lifespan, openapi_url=None, redirect_slashes=False)
     app.state.desk = desk
+    app.state.businesses = businesses
+    app.state.server = server
+    app.state.address = settings.address
+    app.state.mailer = settings.mailer
+    app.state.leaked_password_check = leaked
+    app.state.session_factory = make_session_factory(engine)
+    app.state.second_step_key = second_step.load_key(desk_dir)
+    app.state.second_step_required = accounts.needs_second_step
+    # Always online, always with sign-in, and not a business itself (deps.py asks these).
+    app.state.restart = lambda: None
+    app.state.sign_in_required, app.state.practice_copy, app.state.business_id = True, False, ""
+    add_error_answers(app)
+
+    app.add_route("/health", health)
+    app.add_api_route("/api/health", desk_health)
+    app.add_route("/api/auth/me", pass_on)  # what someone may do is for the business to say
+    app.include_router(sign_in.router)
+    app.add_route("/api/auth/{path:path}", nothing_here, methods=METHODS)
+    # Everyone may read these, also without signing in.
+    app.add_api_route("/api/papers", papers.list_papers)
+    for its_own in ("to-agree", "agreements"):
+        app.add_route(f"/api/papers/{its_own}", pass_on)
+    app.add_api_route("/api/papers/{key}", papers.read_paper)
+    app.add_route("/{path:path}", pass_on, methods=METHODS)
     return app
+
+
+async def nothing_here(_request: Request) -> Response:
+    return _refused(404, "There is nothing here.")
 
 
 def _refused(status: int, reason: str) -> JSONResponse:
@@ -157,11 +230,15 @@ def _as_it_came(request: Request) -> bytes:
     return path + b"?" + query if query else path
 
 
-def _headers_for_business(request: Request) -> list[tuple[str, str]]:
+def _headers_for_business(request: Request, visit: Visit) -> list[tuple[str, str]]:
     left_out = ONE_CONNECTION_ONLY | SAID_BY_DESK
-    kept = [(name, value) for name, value in request.headers.items() if name not in left_out]
+    kept = [
+        (name, value)
+        for name, value in request.headers.items()
+        if name not in left_out and not name.startswith(DESK_ONLY)
+    ]
     visitor = request.client.host if request.client else ""
-    return [*kept, ("x-forwarded-for", visitor), ("x-forwarded-proto", request.url.scheme)]
+    return [*kept, *visit.headers.items(), ("x-forwarded-for", visitor), ("x-forwarded-proto", request.url.scheme)]
 
 
 def _passed_back(answer: httpx.Response) -> StreamingResponse:
@@ -173,11 +250,11 @@ def _passed_back(answer: httpx.Response) -> StreamingResponse:
             await answer.aclose()
 
     passed = StreamingResponse(whole(), answer.status_code)
-    # As a list: an answer can set two cookies.
     passed.raw_headers = [
-        (name.lower(), value) for name, value in answer.headers.raw if name.lower().decode() not in ONE_CONNECTION_ONLY
+        (name.lower(), value) for name, value in answer.headers.raw if name.lower().decode() not in KEPT_FROM_BROWSER
     ]
     return passed
 
 
-app = create_desk(Businesses(), ThisServer())
+def this_server() -> FastAPI:
+    return create_desk(DESK_DIR, ThisServer(), load_desk_settings())
