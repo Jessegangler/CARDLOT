@@ -1,6 +1,7 @@
 """Is a newer CARDLOT ready? (#257). GitHub is pretend here."""
 
 import urllib.error
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -30,6 +31,15 @@ def pretend(answers):
 
     fetch.asked = asked
     return fetch
+
+
+def test_on_a_server_nobody_is_told_to_update(tmp_path):
+    def never():
+        raise AssertionError("GitHub was asked")
+
+    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", update_checker=SimpleNamespace(news=never), online=True)
+    shown = TestClient(app).get("/api/version").json()
+    assert (shown["newer"], shown["newest"]) == (False, None)
 
 
 def test_a_newer_version_is_named_with_what_changed_newest_first():

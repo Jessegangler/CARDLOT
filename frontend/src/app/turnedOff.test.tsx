@@ -97,14 +97,14 @@ it("says what is still open before it turns something off", async () => {
   await waitFor(() => expect(off).toEqual(["grading"]));
 });
 
-it("shows no word on any page about what is off", async () => {
-  off = FEATURES;
+/** What each page says that matches, with a little around it. History keeps what was done, and the switches are on My
+ * business. */
+async function pagesSaying(names: RegExp): Promise<string[]> {
+  cleanup();
+  window.location.hash = "";
   render(<App />);
   await screen.findByText(/game day/i);
-  const names =
-    /ebay|whatnot|card shows?|streams?\b|youtube|sell to a buyer|unpaid|trade cards|grading|at grader|consign|low-value|mileage|to-do|sticky/i;
   const found: string[] = [];
-  // History keeps what was done, and the switches are on My business.
   const pages = everyPage().filter((page) => !/history$|business$/.test(page));
   for (const page of ["", "calendar", ...pages]) {
     await act(async () => {
@@ -115,5 +115,18 @@ it("shows no word on any page about what is off", async () => {
     if (said)
       found.push(`${page}: …${document.body.textContent!.slice(Math.max(0, said.index! - 40), said.index! + 40)}…`);
   }
-  expect(found).toEqual([]);
+  return found;
+}
+
+it("shows no word on any page about what is off", async () => {
+  off = FEATURES;
+  const names =
+    /ebay|whatnot|card shows?|streams?\b|youtube|sell to a buyer|unpaid|trade cards|grading|at grader|consign|low-value|mileage|to-do|sticky/i;
+  expect(await pagesSaying(names)).toEqual([]);
+});
+
+it("never shows Whatnot, card shows or consignment to one person who only sells on eBay", async () => {
+  off = FEATURES.filter((key) => key !== "ebay");
+  expect(await pagesSaying(/whatnot|card shows?|streams?\b|consign/i)).toEqual([]);
+  expect(await pagesSaying(/ebay/i)).not.toEqual([]);
 });

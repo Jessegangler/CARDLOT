@@ -120,7 +120,7 @@ from .services.chart import fill_missing_tax_rates
 from .services.download_everything import DownloadMaker
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
-from .services.updates import UpdateChecker
+from .services.updates import UpdateChecker, UpdateNews, running_version
 from .sign_in_keys import KeyFileProblem, SignInKeys
 
 logger = logging.getLogger(__name__)
@@ -329,7 +329,9 @@ def create_app(
     @app.get("/api/version")
     def version() -> dict:
         """The version running, by date, and whether a newer one is ready, with what changed (#257). Offline, the
-        newest is null and nothing is said."""
+        newest is null and nothing is said. Neither on a server: it gets new versions by itself (server_updater.py)."""
+        if app.state.restart is not None:
+            return asdict(UpdateNews(running_version(), None, newer=False))
         return asdict(app.state.update_checker.news())
 
     @app.get("/api/health")

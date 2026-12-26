@@ -219,6 +219,7 @@ engineer joins later to add card scanning, and little of this code is read by a 
   every backup has it by itself (#256). Tests fail for a file kept somewhere else, and for browser storage that isn't on
   the list in `frontend/src/lib/browserStorage.test.ts`.
 - Every database change that matters to the books writes an audit log entry (`cardlot/audit.py`).
+- **People will notice your change? Add a line to `frontend/src/features/whatsNew/news.ts`,** in their words.
 - A new table, column or index is added by itself. Anything else that changes the database is a numbered step
   (`cardlot/db_steps.py`).
 - On a server the front desk and a business can be one version apart. So what they ask each other

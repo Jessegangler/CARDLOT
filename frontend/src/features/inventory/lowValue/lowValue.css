@@ -96,3 +96,25 @@
   background: var(--sel);
   color: var(--selText);
 }
+/* On a phone each change is two lines: what happened, and below it the numbers with the buttons at the right. */
+@media (max-width: 619px) {
+  .low-value-history tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .low-value-history .purchase-lines td {
+    padding: 0;
+    border: none;
+  }
+  .low-value-history .low-value-move {
+    flex: 0 0 100%;
+    overflow-wrap: anywhere;
+  }
+  .low-value-history td:last-child {
+    margin-left: auto;
+  }
+}
