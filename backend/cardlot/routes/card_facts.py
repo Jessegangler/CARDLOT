@@ -7,12 +7,15 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..models import CardKind
+
 
 class CardFacts(BaseModel):
     """The names are the columns of ``models.Card``, and the lengths are theirs too."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    kind: CardKind = CardKind.SPORTS
     player: str = Field(default="", max_length=120)
     year: str = Field(default="", max_length=10)
     manufacturer: str = Field(default="", max_length=40)
@@ -21,6 +24,7 @@ class CardFacts(BaseModel):
     insert_name: str = Field(default="", max_length=80)
     variation: str = Field(default="", max_length=80)
     team: str = Field(default="", max_length=60)
+    language: str = Field(default="", max_length=30)
     print_run: str = Field(default="", max_length=20)
     is_rookie: bool = False
     is_autographed: bool = False

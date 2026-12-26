@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, SportSeason, User
+from ..models import Card, CardKind, CardStatus, SportSeason, User
 from ..permissions import Permission, require
 from .low_value_cards import BINDER_LOT
 
@@ -117,6 +117,11 @@ def _price(card: Row) -> int:
     )
 
 
+def _season_of(card: Row) -> str:
+    """The sport whose season counts. Only a sports card has one: a sealed box doesn't go out of season (#436)."""
+    return card.sport if card.kind == CardKind.SPORTS else ""
+
+
 def sat_too_long(
     session: Session, today: date, no_season_days: int = NO_SEASON_DAYS, cheap_cents: int = CHEAP_CENTS
 ) -> list[Purchase]:
@@ -135,6 +140,7 @@ def with_their_cards(
             Card.serial,
             Card.description,
             Card.status,
+            Card.kind,
             Card.sport,
             Card.lot,
             Card.purchase_date,
@@ -153,7 +159,7 @@ def with_their_cards(
     ages: dict[tuple[date, str], Age] = {}  # the same for every card of a sport bought that day
     groups: dict[tuple[date, str], list[Row]] = {}
     for card in cards:
-        alike = card.purchase_date, card.sport
+        alike = card.purchase_date, _season_of(card)
         if alike not in ages:
             ages[alike] = age(*alike, today, by_sport, no_season_days)
         if ages[alike].too_long:
@@ -167,7 +173,7 @@ def with_their_cards(
                 cards=sum(card.group_count for card in found),
                 cheap=all(_price(card) < cheap_cents for card in found),
             ),
-            [_card_row(card, ages[card.purchase_date, card.sport]) for card in found],
+            [_card_row(card, ages[card.purchase_date, _season_of(card)]) for card in found],
         )
         for (bought, lot), found in sorted(groups.items())
     ]

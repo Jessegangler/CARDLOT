@@ -27,6 +27,7 @@ from ..imports.any_sheet.values import is_blank
 from ..models import (
     Account,
     Card,
+    CardKind,
     CardStatus,
     Channel,
     Consignment,
@@ -75,6 +76,13 @@ STATUS_WORDS = {
     CardStatus.SOLD: "Sold",
     CardStatus.LOST: "Lost",
     CardStatus.GIVEN_AWAY: "Given away",
+}
+KIND_WORDS = {
+    CardKind.SPORTS: "Sports card",
+    CardKind.GAME: "Trading card game",
+    CardKind.SEALED_BOX: "Sealed box",
+    CardKind.SEALED_PACK: "Sealed pack",
+    CardKind.OTHER: "Other card",
 }
 CHANNEL_WORDS = {
     Channel.EBAY: "eBay",
@@ -171,6 +179,7 @@ def own_cards(session: Session) -> list[Sheet]:
     sold_where = CHANNEL_WORDS | selling_places.names(session)
     columns = [
         *_card_columns(),
+        *_kind_columns(session),
         Column("Price paid", lambda card: card.cost_cents, is_money=True),
         Column("Fees paid", lambda card: card.purchase_fees_cents, is_money=True),
         Column("Date sold", sold(lambda sale: sale.sold_date)),
@@ -188,6 +197,7 @@ def cards_of_others(session: Session) -> list[Sheet]:
         Column("Owner", lambda card: card.consignment.contact.name),
         Column("Taken in on", lambda card: card.consignment.start_date),
         *_card_columns(),
+        *_kind_columns(session),
         *_extra_columns(session),
     ]
     return [Sheet("Cards of others", columns, _cards(session, someone_elses=True))]
@@ -201,6 +211,16 @@ def _cards(session: Session, someone_elses: bool) -> Iterator[Card]:
         .order_by(Card.id)
     )
     return (row.Card for row in _stream(session, query))
+
+
+def _kind_columns(session: Session) -> list[Column]:
+    """Only when there is something else than sports cards (#436)."""
+    if session.scalar(select(Card.id).where(Card.kind != CardKind.SPORTS).limit(1)) is None:
+        return []
+    return [
+        Column("Kind", lambda card: KIND_WORDS[CardKind(card.kind)]),
+        Column("Language", lambda card: card.language),
+    ]
 
 
 def _card_columns() -> list[Column]:

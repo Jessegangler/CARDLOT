@@ -4,12 +4,15 @@ import { firstPick } from "../../lib/owners";
 import { todayLocal } from "../performance/dateRange";
 import {
   NOTHING_SHARED,
+  changeKind,
   changeSport,
   entryProblems,
   purchaseCard,
   type CardEntry,
   type SharedFields,
 } from "./addCards/cardEntryLogic";
+import { offeredSports } from "./cards/cardEditLogic";
+import { hasSport, usualKind, type CardKind } from "./cards/kinds";
 import { buildPurchaseRequest, type PurchaseRequest } from "./purchase/purchaseApi";
 import {
   formatCents,
@@ -62,8 +65,16 @@ export function emptyBatch(): Batch {
   };
 }
 
+function shareKind(batch: Batch, kind: CardKind): Batch {
+  const old = batch.shared.kind || usualKind();
+  const rows = batch.rows.map((row) => (row.kind === old ? changeKind(row, kind) : row));
+  const fits = hasSport(kind) && offeredSports("", kind).some(({ name }) => name === batch.shared.sport);
+  return { ...batch, shared: { ...batch.shared, kind, sport: fits ? batch.shared.sport : "" }, rows };
+}
+
 /** Changes what the batch has in common, on the cards that had nothing there or the old answer. */
 export function shareWithRows(batch: Batch, field: keyof SharedFields, value: string): Batch {
+  if (field === "kind") return shareKind(batch, value as CardKind);
   const old = batch.shared[field];
   const rows = batch.rows.map((row) => {
     if (row[field] !== "" && row[field] !== old) return row;

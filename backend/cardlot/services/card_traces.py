@@ -15,7 +15,7 @@ from collections.abc import Iterator, Mapping
 from sqlalchemy import JSON, Column, Text, cast, select
 from sqlalchemy.orm import Session
 
-from ..models import AuditLog, Base, Card
+from ..models import AuditLog, Base, Card, CardKind
 from .card_names import NAME_COLUMNS, name_key
 
 CARDS = Card.__table__
@@ -48,11 +48,12 @@ ANYTHING_ELSE = "used somewhere else in CARDLOT"
 
 def fingerprint(card: Mapping[str, object]) -> str:
     """The same for a card with the same details. Blank ones are skipped, so a column that a later version of CARDLOT
-    adds to every card doesn't make them all look changed."""
+    adds to every card doesn't make them all look changed. "Sports card" counts as blank: it is what every card was
+    before there were kinds (#436)."""
     filled = {
         name: name_key(str(value)) if name in NAMES else value
         for name, value in card.items()
-        if value and name not in NOT_COMPARED
+        if value and name not in NOT_COMPARED and (name, value) != ("kind", CardKind.SPORTS)
     }
     return hashlib.sha256(json.dumps(filled, sort_keys=True, default=str).encode()).hexdigest()
 

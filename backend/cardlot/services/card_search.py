@@ -47,6 +47,8 @@ class CardSort(enum.StrEnum):
     VARIATION = "variation"
     GRADER = "grader"
     GRADE = "grade"
+    KIND = "kind"
+    LANGUAGE = "language"
     IS_ROOKIE = "is_rookie"
     IS_AUTOGRAPHED = "is_autographed"
     IS_RELIC = "is_relic"
@@ -89,6 +91,7 @@ class CardFilters:
 class FilterChoices:
     """The values cards have now, for the filter panel. "" is there when some cards have none filled in."""
 
+    kinds: list[str]
     sports: list[str]
     lots: list[str]
     assigned_to: list[str]
@@ -103,6 +106,7 @@ class FilterChoices:
     variations: list[str]
     graders: list[str]
     grades: list[str]
+    languages: list[str]
     imports: list[str]  # names of spreadsheet imports; none when no card came in with one
     extra_fields: list[str]  # their names; none when no card has any
 
@@ -190,6 +194,7 @@ def filter_choices(session: Session) -> FilterChoices:
 
     players = {name for together in values(Card.player) for name in together.split(PLAYER_SEPARATOR)}
     return FilterChoices(
+        kinds=values(Card.kind),
         sports=values(Card.sport),
         lots=values(Card.lot),
         assigned_to=values(Card.assigned_to),
@@ -204,6 +209,7 @@ def filter_choices(session: Session) -> FilterChoices:
         variations=values(Card.variation),
         graders=values(Card.grader),
         grades=values(Card.grade),
+        languages=values(Card.language),
         imports=names_with_cards(session),
         extra_fields=_extra_field_names(session),
     )

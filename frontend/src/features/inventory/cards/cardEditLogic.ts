@@ -6,6 +6,7 @@
 
 import { placesToSell } from "../../../lib/places";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
+import { GAME_ICON, GAMES, hasFact, hasSport, isSealed, playerLabel, sportLabel, type CardKind } from "./kinds";
 import {
   FLAG_FIELDS,
   TEXT_FACT_FIELDS,
@@ -35,6 +36,8 @@ export interface CardRecord extends CardFacts {
   show_to_wrap_up?: string;
   /** The buyer whose payment it waits for (#272). Empty when it isn't in a waiting sale. */
   waiting_for?: string;
+  /** Left out: a sports card. */
+  kind?: CardKind;
   sold_on_ebay?: boolean;
   /** New prices that didn't reach eBay, each saying eBay still has the old one (#228). */
   ebay_price_problems?: string[];
@@ -70,6 +73,7 @@ export interface CardRecord extends CardFacts {
 
 export type EditableField =
   | "description"
+  | "kind"
   | "sport"
   | "lot"
   | "purchase_date"
@@ -88,6 +92,7 @@ export type CardDraft = Record<EditableField, string>;
 
 export const FIELD_LABELS: Record<EditableField, string> = {
   description: "Card title",
+  kind: "What it is",
   sport: "Sport",
   lot: "Lot / where it came from",
   purchase_date: "Purchase date",
@@ -135,14 +140,18 @@ export function setSportChoices(saved: SportChoices | undefined): void {
 }
 
 /** The sports a pick list offers. `current`, the card's own sport, stays in the list though it is hidden. */
-export function offeredSports(current = ""): { name: string; icon: string }[] {
+export function offeredSports(current = "", kind: CardKind = "sports"): { name: string; icon: string }[] {
+  const games = GAMES.map((name) => ({ name, icon: GAME_ICON }));
+  const own = choices.added.map((name) => ({ name, icon: OWN_SPORT_ICON }));
+  if (kind === "game") return [...games, ...own, ...SPORTS.filter(({ name }) => !name)];
   const noSport = SPORTS.filter(({ name }) => !name);
   const builtIn = SPORTS.filter(({ name }) => name && (name === current || !choices.hidden.includes(name)));
-  return [...builtIn, ...choices.added.map((name) => ({ name, icon: OWN_SPORT_ICON })), ...noSport];
+  return [...builtIn, ...(isSealed(kind) ? games : []), ...own, ...noSport];
 }
 
 export function sportIcon(sport: string): string {
   if (choices.added.includes(sport)) return OWN_SPORT_ICON;
+  if (GAMES.includes(sport)) return GAME_ICON;
   return SPORTS.find((each) => each.name === sport)?.icon ?? "❔";
 }
 /** Where a card is meant to sell, the business's own places (#493) last. "" is not assigned yet. */
@@ -166,6 +175,7 @@ function money(cents: number | null): string {
 export function draftOf(card: CardRecord): CardDraft {
   return {
     description: card.description,
+    kind: card.kind ?? "sports",
     sport: card.sport,
     lot: card.lot,
     purchase_date: card.purchase_date ?? "",
@@ -189,6 +199,23 @@ export function changedFields(card: CardRecord, draft: CardDraft): EditableField
     }
     return draft[field].trim() !== before[field].trim();
   });
+}
+
+/** The label of a box, in the words of what the card is. */
+export function fieldLabel(name: EditableField, kind: CardKind): string {
+  if (name === "sport") return sportLabel(kind);
+  return name === "player" ? playerLabel(kind) : FIELD_LABELS[name];
+}
+
+/** Another kind of card: what it has no box for is emptied, so nothing stays on the card that nobody sees. */
+export function withKind(draft: CardDraft, kind: CardKind): CardDraft {
+  const gone = [...TEXT_FACT_FIELDS, ...FLAG_FIELDS].filter(({ name }) => !hasFact(kind, name));
+  return {
+    ...draft,
+    ...Object.fromEntries(gone.map(({ name }) => [name, ""])),
+    kind,
+    sport: offeredSports("", kind).some(({ name }) => name === draft.sport) && hasSport(kind) ? draft.sport : "",
+  };
 }
 
 export function draftProblems(draft: CardDraft): string[] {

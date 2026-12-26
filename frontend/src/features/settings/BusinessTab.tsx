@@ -14,6 +14,7 @@ import { NoteSubjects } from "./NoteSubjects";
 import { Owners } from "./Owners";
 import { PriceGroups } from "./PriceGroups";
 import { SalesTaxCard } from "./SalesTaxCard";
+import { Kinds } from "./Kinds";
 import { SellingPlaces } from "./SellingPlaces";
 import { ShowJobs } from "./ShowJobs";
 import { Sports } from "./Sports";
@@ -106,6 +107,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}
       {can("set_up_books") ? <ExpenseKinds /> : null}
       {isApprover ? <WhatWeUse say={say} /> : null}
+      {isApprover ? <Kinds saved={business.data.kinds ?? ["sports"]} say={say} reload={business.reload} /> : null}
       {isApprover ? (
         <Sports saved={business.data.sports ?? { hidden: [], added: [] }} say={say} reload={business.reload} />
       ) : null}
