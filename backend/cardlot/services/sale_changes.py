@@ -33,7 +33,7 @@ from ..models import (
 )
 from . import accounts as acct
 from . import business
-from .problems import OWN_SALE_CHANNELS, pile_cost
+from .problems import OWN_SALE_CHANNELS, pile_cost, pile_price
 
 NAMES_A_SALE = re.compile(r"^(?:Refund |Cancel |.*, )sale (\d+)$")
 # Where the price of a refunded card comes out of: our sales, or for someone else's card its owner and our fee.
@@ -208,6 +208,10 @@ def _pile_changes(
     refunded = _pile_money_back(sale, entry, price_left)
     cards, cost = _pile_cards_back(session, sale, entry, cards_left, refunded)
     for item in sale.pile_items:
+        if sale.channel not in OWN_SALE_CHANNELS and cards[item]:  # the money itself went back in a payout
+            back_before = item.returned - cards_left[item] - cards[item]
+            refunded[item] = pile_price(item, back_before, back_before + cards[item])
+            price_left[item] -= refunded[item]
         if refunded[item] or cards[item]:
             yield SaleChange(entry.entry_date, entry.reference, sale, item, refunded[item], 0, cards[item], cost[item])
 

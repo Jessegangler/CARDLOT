@@ -1355,6 +1355,7 @@ class SalePileItem(Base):
     cost_cents: Mapped[int] = mapped_column(Integer)
     refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
     returned: Mapped[int] = mapped_column(Integer, default=0)  # how many are back in the pile
+    net_after_fees_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)  # on eBay, as on ``SaleItem``
     # The pile with a name that they came from, and go back to.
     pile_id: Mapped[int | None] = mapped_column(ForeignKey("low_value_piles.id"), nullable=True)
     # Someone else's cards, as on ``SaleItem``: the deal, the owner's part as agreed, and what of it we owe now.
@@ -1431,6 +1432,8 @@ class PayoutLine(Base):
     sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), nullable=True, index=True)
     match_method: Mapped[MatchMethod | None] = mapped_column(Enum(MatchMethod), nullable=True)
     review_reason: Mapped[str] = mapped_column(String(255), default="")
+    # Low-value cards sold by count, when that is what the line sold (#476). Then ``card_id`` stays empty.
+    pile_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_pile_items.id"), nullable=True)
     # How many the buyer took, as the file says. None: it doesn't say, or the line came in before this was kept.
     quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
