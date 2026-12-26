@@ -107,8 +107,27 @@ it("sells by count from the low-value pile, also more than it holds", () => {
   const named = pileCard({ cards: 0, cost_cents: 0 }, 1, " TEST card ");
   expect(lineName(named)).toBe("TEST card");
   expect(toSend({ ...emptyDraft(), total: "10", cards: [some, named] }, MICHIGAN).cards).toEqual([
-    { card_id: null, count: 500, description: "", paid_cents: null },
-    { card_id: null, count: 1, description: "TEST card", paid_cents: null },
+    { card_id: null, pile_id: null, count: 500, description: "", paid_cents: null },
+    { card_id: null, pile_id: null, count: 1, description: "TEST card", paid_cents: null },
   ]);
   expect(usedUp([{ ...emptyDraft(), cards: [some, named] }])).toEqual([]);
+});
+
+it("sells from a pile with a name, and asks for a price when its cards are someone else's", () => {
+  const box = { id: 3, name: "TEST dollar box", cards: 100, cost_cents: 2000 };
+  const some = pileCard(box, 5, "", null, box);
+  expect(lineName(some)).toBe("5 x TEST dollar box");
+  expect(some.cost_cents).toBe(100);
+  const theirs = pileCard({ cards: 9, cost_cents: 0 }, 2, "", null, {
+    ...box,
+    id: 4,
+    name: "TEST their box",
+    consignment: { id: 1 } as never,
+  });
+  const draft = { ...emptyDraft(), total: "10", cards: [some, theirs] };
+  expect(checkSale(draft, MICHIGAN).problem).toMatch(/^Type what the buyer pays for the cards from TEST their box/);
+  const priced = { ...draft, cards: [some, { ...theirs, paid: "4" }] };
+  expect(checkSale(priced, MICHIGAN).problem).toBe("");
+  expect(toSend(priced, MICHIGAN).cards.map((card) => card.pile_id)).toEqual([3, 4]);
+  expect(checkSale({ ...draft, cards: [theirs] }, MICHIGAN).problem).toBe("");
 });

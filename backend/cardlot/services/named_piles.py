@@ -2,7 +2,7 @@
 
 They are the same low-value cards (services/low_value_cards.py), kept apart: each pile has its own count and cost, so
 its cards leave at its own average. A move without a pile belongs to the one that has no name, as before there were
-others. That one is what card shows and Whatnot sell from, and the only one that goes by lot.
+others. That one is what Whatnot sells from, and the only one that goes by lot.
 
 A pile can also belong to someone else. It came in with a consignment (services/consignments.py), has no cost and never
 counts as our stock. We only sell from it, by count, and owe its owner their part (services/consigned_sales.py).

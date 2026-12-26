@@ -7,13 +7,16 @@ import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
 import type { CardRow } from "../cards/cardsApi";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import type { tradedCards } from "../trade/tradeApi";
+import type { PileId } from "../lowValue/lowValueApi";
 import type { OpenShow, ShowPayment } from "./showModeLogic";
 
 const SHOWS = "/api/card-shows";
 
-/** Without a `card_id` it is `count` cards from the low-value pile, or one that isn't in CARDLOT. */
+/** Without a `card_id` it is `count` cards from a low-value pile, or one that isn't in CARDLOT. */
 export interface SaleLineIn {
   card_id: number | null;
+  /** The pile's, when it has a name. */
+  pile_id: PileId;
   count: number;
   description: string;
   /** What the buyer pays for it, when the seller set it. */

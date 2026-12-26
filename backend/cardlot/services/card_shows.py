@@ -29,6 +29,7 @@ from ..models import (
     JournalEntry,
     JournalLine,
     LowValueMove,
+    LowValuePile,
     User,
     utcnow,
 )
@@ -38,6 +39,7 @@ from . import (
     ebay_ending,
     entry_undo,
     low_value_cards,
+    named_piles,
     notifications,
     sales,
     sales_tax,
@@ -59,12 +61,13 @@ PERSON_LENGTH = CardShowBuy.vendor.type.length
 
 @dataclass(frozen=True)
 class CardToSell:
-    """Without a ``card_id`` it is ``count`` cards from the low-value pile, or one that isn't in CARDLOT."""
+    """Without a ``card_id`` it is ``count`` cards from a low-value pile, or one that isn't in CARDLOT."""
 
     card_id: int | None
     paid_cents: int | None = None  # what the buyer pays for this one, tax included, when the seller set it
     count: int = 1
     description: str = ""
+    pile_id: int | None = None  # the pile's, when it has a name
 
 
 @dataclass(frozen=True)
@@ -276,10 +279,11 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
     _check_not_waiting(show, [cards[each.card_id] for each in sale.cards if each.card_id is not None])
     if any(each.count < 1 or (each.card_id is not None and each.count != 1) for each in sale.cards):
         raise BookkeepingError("Say how many cards there are.")
-    pile = low_value_cards.pool(session)
+    piles = _piles_of(session, sale)
+    pools = {pile_id: low_value_cards.pool(session, pile_id=pile_id) for pile_id in piles}
     parts = [
         show_prices.Part(
-            show_prices.pile_weight(pile, each.count)
+            show_prices.pile_weight(pools[each.pile_id], each.count)
             if each.card_id is None
             else show_prices.card_weight(cards[each.card_id]),
             each.paid_cents,
@@ -292,7 +296,8 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
     lines = [
         CardShowSaleLine(
             card=cards.get(each.card_id),
-            description=cards[each.card_id].description if each.card_id else each.description.strip() or PILE,
+            pile_id=each.pile_id if each.card_id is None else None,
+            description=cards[each.card_id].description if each.card_id else _pile_line_name(each, piles),
             count=each.count,
             price_cents=price,
             was_listed=each.card_id in listed,
@@ -301,7 +306,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
         for each, price in zip(sale.cards, prices, strict=True)
     ]
     from_pile = [line for line in lines if line.card is None]
-    taken = _take_from_pile(pile, [line.count for line in from_pile])
+    taken = _take_from_piles(pools, from_pile)
     entry = sales.record_show_sale(
         session,
         user,
@@ -309,7 +314,13 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
         reference=_sale_reference(show, lines, sale.buyer.strip()),
         cards=[sales.SoldCard(line.card.id, line.price_cents) for line in lines if line.card is not None],
         from_pile=[
-            sales.SoldFromPile(line.count, line.description, line.price_cents, cost)
+            sales.SoldFromPile(
+                line.count,
+                line.description,
+                line.price_cents,
+                cost,
+                piles[line.pile_id].consignment if line.pile_id else None,
+            )
             for line, (_, cost) in zip(from_pile, taken, strict=True)
         ],
         tax_state=tax.state,
@@ -317,12 +328,16 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
         payment_method=sale.payment_method,
         fee_cents=sale.fee_cents,
     )
-    for count, cost in taken:
+    for line, (count, cost) in zip(from_pile, taken, strict=True):
         if count:
-            low_value_cards.sold_by_count(session, user, entry=entry, cards=count, cost_cents=cost, note=show.name)
-    sold = sum(line.count for line in from_pile)
-    if sold > pile.cards:
-        notifications.low_value_pile_short(session, sold, pile.cards)
+            low_value_cards.sold_by_count(
+                session, user, entry=entry, cards=count, cost_cents=cost, note=show.name, pile_id=line.pile_id
+            )
+    for pile_id, pool in pools.items():
+        sold = sum(line.count for line in from_pile if line.pile_id == pile_id)
+        if sold > pool.cards:
+            pile = piles[pile_id]
+            notifications.low_value_pile_short(session, sold, pool.cards, pile.name if pile else "")
     show.sales.append(
         CardShowSale(
             client_id=sale.client_id,
@@ -704,15 +719,36 @@ def _check_not_waiting(show: CardShow, cards: list[Card]) -> None:
             raise BookkeepingError(f"{card.serial} is already sold at this show.")
 
 
-def _take_from_pile(pile: low_value_cards.Pool, counts: list[int]) -> list[tuple[int, int]]:
-    """How many of each count the pile still has, and their cost. The buyer is standing there, so more than it holds
+def _piles_of(session: Session, sale: NewSale) -> dict[int | None, LowValuePile | None]:
+    """The piles this sale takes cards from. None is the one without a name."""
+    from_pile = [each for each in sale.cards if each.card_id is None]
+    piles = {each.pile_id: named_piles.check_pile(session, each.pile_id) for each in from_pile}
+    for each in from_pile:
+        pile = piles[each.pile_id]
+        # Someone else's cards cost us nothing, so nothing says how much of one price is theirs.
+        if pile and pile.consignment and each.paid_cents is None and len(sale.cards) > 1:
+            raise BookkeepingError(f"Type what the buyer pays for the cards from {pile.name}: they are someone else's.")
+    return piles
+
+
+def _pile_line_name(each: CardToSell, piles: dict[int | None, LowValuePile | None]) -> str:
+    pile = piles[each.pile_id]
+    return each.description.strip() or (pile.name if pile else PILE)
+
+
+def _take_from_piles(
+    pools: dict[int | None, low_value_cards.Pool], lines: list[CardShowSaleLine]
+) -> list[tuple[int, int]]:
+    """How many of each line its pile still has, and their cost. The buyer is standing there, so more than it holds
     still sells: the rest has no cost, because we don't know one."""
+    left = dict(pools)
     taken = []
-    for count in counts:
-        cards = min(count, pile.cards)
-        cost = pile.cost_of(cards) if cards else 0
+    for line in lines:
+        pool = left[line.pile_id]
+        cards = min(line.count, pool.cards)
+        cost = pool.cost_of(cards) if cards else 0
         taken.append((cards, cost))
-        pile = low_value_cards.Pool(pile.cards - cards, pile.cost_cents - cost)
+        left[line.pile_id] = low_value_cards.Pool(pool.cards - cards, pool.cost_cents - cost)
     return taken
 
 

@@ -42,10 +42,8 @@ pile is left out of the sheet and taken in under Inventory, Consignment.
 up, brings in its file, lives its month, matches its statement and ends its year, over HTTP like the screens. It takes
 under a minute and isn't part of the full run: `pytest -m six_businesses`. GitHub runs it for a pull request that says
 "Closes" or "Part of" an issue of the "Beta 2" milestone, and by hand under Actions, "Six businesses", before a customer
-gets a new version. What can't be done yet is an expected failure there, with its issue number:
-
-- which pile the cards came from at a card show (Texas), so their cost is missing (#442);
-- payroll, and the list of what each contractor was paid (Oregon): the pay run is booked from the statement (#434).
+gets a new version. What can't be done yet is an expected failure there, with its issue number. Left
+is payroll, and the list of what each contractor was paid (Oregon): the pay run is booked from the statement (#434).
 
 What their owners have to do by hand: the Ohio seller types $8.00 for each card of the lot of five, because their sheet
 has the $40.00 beside the first one.

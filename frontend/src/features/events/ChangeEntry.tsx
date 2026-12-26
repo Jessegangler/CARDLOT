@@ -111,12 +111,13 @@ function ChangeSale(props: ChangeProps<ShowSale>) {
   const { entry, close } = props;
   const cards = useLoad(async () => {
     const pile = entry.lines.some((line) => !line.serial) ? await loadLowValueCards() : { cards: 0, cost_cents: 0 };
+    const named = "piles" in pile ? (pile.piles ?? []) : [];
     return Promise.all(
-      entry.lines.map(async (line) =>
-        line.serial
-          ? { ...saleCard(await findCard(line.serial), line.paid_cents), listed: line.was_listed }
-          : pileCard(pile, line.count, line.description, line.paid_cents),
-      ),
+      entry.lines.map(async (line) => {
+        if (line.serial) return { ...saleCard(await findCard(line.serial), line.paid_cents), listed: line.was_listed };
+        const from = named.find((each) => each.id === line.pile_id) ?? null;
+        return pileCard(from ?? pile, line.count, line.description, line.paid_cents, from);
+      }),
     );
   });
   return (

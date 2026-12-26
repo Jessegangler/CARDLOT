@@ -8,8 +8,9 @@ from conftest import account_id, get_user, sign_in
 from sqlalchemy import func, select
 
 from cardlot.errors import BookkeepingError
-from cardlot.models import EntryStatus, JournalEntry, JournalLine
+from cardlot.models import EntryStatus, JournalEntry, JournalLine, SalePileItem
 from cardlot.services import (
+    card_shows,
     consignments,
     entry_undo,
     features,
@@ -227,3 +228,30 @@ def test_the_pages_show_whose_pile_it_is_and_what_became_of_it(client):
     assert (deal["piles"][0]["left"], deal["piles"][0]["given_back"]) == (150, 50)
     [named] = client.get("/api/inventory/low-value", headers=headers).json()["piles"]
     assert (named["consignment"]["name"], named["cards"]) == ("TEST Owner", 150)
+
+
+def test_their_cards_sell_at_a_card_show(session, approver, pile):
+    """$10.00 for 20 of theirs: 30% of the price without tax is ours, and the rest is owed to their owner."""
+    show = card_shows.open_show(
+        session, approver, client_id="test-show-1", name="TEST show", show_date=DAY, start_cash_cents=0
+    )
+    theirs = card_shows.CardToSell(None, count=20, pile_id=pile.id)
+    ours = card_shows.CardToSell(None, count=1)
+
+    def sell_at_show(cards, total_cents):
+        new = card_shows.NewSale("test-sale-1", PaymentMethod.SHOW_CASH, total_cents, cards)
+        card_shows.sell(session, approver, show, new)
+
+    with pytest.raises(BookkeepingError, match="the cards from TEST their box"):
+        sell_at_show([theirs, ours], 1000)
+    sell_at_show([theirs], 1000)
+    [sold] = show.sales
+    [item] = session.scalars(select(SalePileItem))
+    price = sold.lines[0].price_cents
+    assert low_value_cards.pool(session, pile_id=pile.id).cards == 180
+    owed = -sum(
+        line.debit_cents - line.credit_cents
+        for line in sold.entry.lines
+        if line.account_id == account_id(session, "2240")
+    )
+    assert owed == price - round(price * 0.3) and item.cost_cents == 0
