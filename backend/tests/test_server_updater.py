@@ -29,6 +29,8 @@ class PretendServer:
 
     def open(self, number):
         version = self.versions.of(number)
+        if self.versions.is_kept_closed(number):
+            return False
         if (number, version) in self.does_not_open:
             self.books[number].append("half changed")
             return False
@@ -182,6 +184,42 @@ def test_going_back_that_was_cut_off_or_failed_can_be_done_again(six):
     six.server.fails = set()
     six.updater.go_back(1)
     assert six.server.books[1] == ["entered before"] and 1 in six.server.running
+
+
+def test_what_was_entered_after_going_back_was_cut_off_is_never_lost(six):
+    """The server starts again halfway, so the front desk opens everything it may."""
+    six.step()
+    six.server.cut_at = "restore"
+    with pytest.raises(PowerCut):
+        six.updater.go_back(1)
+    six.server.restart_desk()
+    assert six.server.running == {2, 3, 4, 5, 6}  # nobody can work in books that are about to be replaced
+    six.updater.settle()
+    assert six.server.running == set(range(1, 7)) and six.server.books[1] == ["entered before"]
+    six.server.books[1].append("entered since")
+    six.step()
+    assert "entered since" in six.server.books[1]
+
+
+def test_nothing_newer_starts_while_a_business_waits_for_its_books(six):
+    six.server.does_not_open, six.server.fails = {(1, six.new)}, {"restore"}
+    with pytest.raises(UpdateFailed, match="--go-back 1"):
+        six.step()
+    six.newer("TEST that mistake is gone")
+    with pytest.raises(UpdateStopped, match="waits for its books"):
+        six.step()
+    six.server.fails = set()
+    six.updater.go_back(1)
+    assert six.server.books[1] == ["entered before"] and six.server.running == set(range(1, 7))
+    six.step()
+
+
+def test_without_the_backup_going_back_closes_nothing(six):
+    six.step()
+    (six.code.parent / "backup-1.json").unlink()
+    with pytest.raises(UpdateStopped, match="is gone. Nothing was changed"):
+        six.updater.go_back(1)
+    assert six.on(six.new) == [1] and 1 in six.server.running
 
 
 def test_leaving_a_version_with_a_mistake_for_the_newest(six):

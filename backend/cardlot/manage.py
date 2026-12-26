@@ -36,7 +36,7 @@ from .errors import BookkeepingError
 from .models import Role, User
 from .services import bank_connections, ebay_account, password_links, second_step
 from .services.auth import create_user
-from .services.backups import BackupPlan, back_up, copy_to_second_folder
+from .services.backups import BackupPlan, back_up, copy_to_second_folder, keep_until_next_update
 from .services.restore_pending import restore_from_command_line
 from .sign_in_keys import SignInKeys
 
@@ -52,7 +52,8 @@ def main() -> None:
     password_link.add_argument("username")
     step_off = commands.add_parser("second-step-off", help="let someone sign in with only their password")
     step_off.add_argument("username")
-    commands.add_parser("backup", help="back up the database and files now")
+    backup_command = commands.add_parser("backup", help="back up the database and files now")
+    backup_command.add_argument("--before-update", action="store_true", help="keep it until the next one of these")
     restore_command = commands.add_parser("restore", help="put a backup in place of the books, with CARDLOT closed")
     restore_command.add_argument("file", type=Path)
     commands.add_parser("ebay-notices", help="show what to paste at eBay for its account deletion notices")
@@ -62,7 +63,7 @@ def main() -> None:
 
     settings = load_settings()
     if args.command == "backup":
-        print(f"Saved {backup_database(settings)}.")
+        print(f"Saved {backup_database(settings, args.before_update)}.")
         return
     if args.command == "restore":
         print(restore_backup(settings, args.file))
@@ -100,10 +101,12 @@ def main() -> None:
     print(f"Created {args.username}.")
 
 
-def backup_database(settings: Settings) -> Path:
+def backup_database(settings: Settings, before_update: bool = False) -> Path:
     plan = _backup_plan(settings)
     try:
         path = back_up(plan).path
+        if before_update:
+            path = keep_until_next_update(path)
     except BookkeepingError as refused:
         raise SystemExit(str(refused)) from refused
     try:

@@ -3,6 +3,7 @@ two next to each other. Each is whole: its own code, packages and screens (scrip
 
     /opt/cardlot-versions/<commit>        a version
     /opt/cardlot-versions/business/<n>    a link to the version of business <n>, which cardlot@<n>.service starts
+    /opt/cardlot-versions/closed/<n>      while this is there, business <n> doesn't open: its books are being put back
     /opt/cardlot-versions/desk            a link to the front desk's, and to what a new business starts with
 
 Only root can change these: cardlot-update (server_updater.py).
@@ -15,7 +16,7 @@ import re
 from pathlib import Path
 
 VERSIONS = Path("/opt/cardlot-versions")
-DESK, BUSINESSES = "desk", "business"
+DESK, BUSINESSES, CLOSED = "desk", "business", "closed"
 HEADER, COOKIE = "x-cardlot-version", "cardlot_version"
 COMMIT = re.compile("[0-9a-f]{40}")
 PAGE = "frontend/dist/index.html"
@@ -40,6 +41,17 @@ class Versions:
 
     def use_at_desk(self, version: str) -> None:
         self._point(self.root / DESK, version)
+
+    def is_kept_closed(self, number: int) -> bool:
+        return (self.root / CLOSED / str(number)).exists()
+
+    def keep_closed(self, number: int) -> None:
+        """Also when the server starts again (cardlot@.service)."""
+        (self.root / CLOSED).mkdir(exist_ok=True)
+        (self.root / CLOSED / str(number)).touch()
+
+    def may_open(self, number: int) -> None:
+        (self.root / CLOSED / str(number)).unlink(missing_ok=True)
 
     def page(self, version: str) -> str:
         """The page that starts the screens of this version, or of the front desk's if it isn't here (any more). It

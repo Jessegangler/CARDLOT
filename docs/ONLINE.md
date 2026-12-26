@@ -131,7 +131,7 @@ A business is closed for less than a minute, but not during a show or an import,
 - **A mistake that shows later:** `cardlot-update --go-back 1` gives business 1 its version and books from before.
   Anything entered since is then gone. Usually it is better to fix it, and `cardlot-update --newest` gives that version
   to the first business instead of going on with this one.
-- **Cut off halfway?** Run it again.
+- **Cut off halfway?** Run it again. A business whose books were just going back stays closed until then.
 
 Next to `/opt/cardlot`, which only holds the code to make versions from, `/opt/cardlot-versions` has the versions that
 run. An older one is deleted once nobody needs it.

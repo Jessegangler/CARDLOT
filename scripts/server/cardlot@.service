@@ -4,6 +4,8 @@
 Description=CARDLOT business %i
 After=cardlot.service
 PartOf=cardlot.service
+# cardlot-update puts this there while the books of before an update go back.
+ConditionPathExists=!/opt/cardlot-versions/closed/%i
 
 [Service]
 User=cardlot

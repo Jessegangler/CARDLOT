@@ -98,7 +98,7 @@ class OnlineServer:
         self._desk.close(number)
 
     def back_up(self, number: int) -> Path:
-        done = subprocess.run([MANAGE, str(number), "backup"], capture_output=True, text=True)
+        done = subprocess.run([MANAGE, str(number), "backup", "--before-update"], capture_output=True, text=True)
         # As on a PC: a second folder that is missing fails the command, but the checked backup here was made.
         backup = backup_named_in(done.stdout + "\n" + done.stderr)
         if backup is None or not backup.exists():
@@ -185,6 +185,11 @@ class ServerUpdater:
     # Updating
 
     def start(self, version: str) -> None:
+        waiting = [str(each) for each in self.server.businesses() if self.versions.is_kept_closed(each)]
+        if waiting:  # a new version would write over their way back
+            raise UpdateStopped(
+                f"Business {waiting[0]} still waits for its books. `cardlot-update --go-back {waiting[0]}` first."
+            )
         self.report("Building the new version. Everyone can go on working…")
         self.server.build(version)
         self.rollout = Rollout(target=version)
@@ -230,6 +235,7 @@ class ServerUpdater:
         """The version and the books from before. Answers what went wrong, or nothing."""
         before = self.rollout.before[number]
         self._now(number, GOING_BACK)
+        self.versions.keep_closed(number)  # so nobody works in books that are about to be replaced
         self.server.close(number)
         self.versions.use(number, before.version)  # first: its own version puts the books back
         try:
@@ -240,6 +246,7 @@ class ServerUpdater:
                 f" Its books could not be put back, so it is closed: {failed} The backup is {before.backup}. "
                 f"`cardlot-update --go-back {number}` tries it again."
             )
+        self.versions.may_open(number)
         self._keep_old(number)
         return self._open_again(number)
 
@@ -291,13 +298,13 @@ class ServerUpdater:
         if not number:
             return
         self.report(f"The last update was cut off at business {number}.")
-        if self.rollout.step == GOING_BACK:
+        if self.versions.is_kept_closed(number):
             problem = self._put_back(number)
             if problem:
                 raise UpdateFailed(f"Business {number}:{problem}")
             return
         if self.server.open(number):  # with whichever version it had by then
-            if not self._has_it(number):
+            if self.versions.of(number) == self.rollout.before[number].version:
                 del self.rollout.before[number]
             self._now(0)
             return
@@ -315,6 +322,8 @@ class ServerUpdater:
         before = self.rollout.before.get(number)
         if before is None or not before.backup:
             raise UpdateStopped(f"There is no version from before to go back to for business {number}.")
+        if not Path(before.backup).exists():
+            raise UpdateStopped(f"The backup from before, {before.backup}, is gone. Nothing was changed.")
         problem = self._put_back(number)
         if problem:
             raise UpdateFailed(problem.strip())
