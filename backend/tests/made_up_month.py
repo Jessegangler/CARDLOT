@@ -60,6 +60,7 @@ KINDS = {
 NUMBER_AND_NAME = {"florida_consignment": (1, 2), "oregon_shop": (2, 1)}
 # $40.00 for five cards, typed beside the first of them.
 LOTS_WITH_ONE_PRICE = {"ohio_one_person": {"sheet": "Sheet1", "column": 1, "rows": range(12, 17), "each": "8.00"}}
+WORKERS, CONTRACTOR = "/api/workers", "Contractor, "
 FEW = 10  # up to this many of a purchase become cards of their own; more are a pile kept by count
 
 
@@ -69,6 +70,7 @@ class Business:
     folder: Path
     about: dict = field(init=False)
     month: dict = field(init=False)
+    workers: dict[str, int] = field(default_factory=dict)  # by name
     where: dict[str, dict] = field(default_factory=dict)  # the cards of a purchase: {"pile": id} or {"cards": [ids]}
     shows: dict[str, dict] = field(default_factory=dict)  # the card shows by day
 
@@ -154,6 +156,7 @@ class Business:
         self.say_who_owns_it()
         self.say_the_sales_tax()
         self.add_the_places()
+        self.list_the_workers()
 
     def say_who_owns_it(self) -> None:
         changes: dict[str | None, list[dict]] = {}
@@ -241,6 +244,17 @@ class Business:
             },
         )
 
+    def list_the_workers(self) -> None:
+        """Who isn't an owner, with what a contractor was paid earlier in the year."""
+        people = [each for each in self.about.get("people", []) if each.get("kind") in ("employee", "contractor")]
+        if people:
+            self.ask("PUT", "/api/business/features/workers", {"on": True})
+        for person in people:
+            worker = {"name": person["name"], "kind": person["kind"]}
+            if earlier := person.get("paid_earlier_this_year_cents"):
+                worker |= {"earlier_year": self.first_day.year, "earlier_cents": earlier}
+            self.workers[person["name"]] = self.ask("POST", WORKERS, worker)["id"]
+
     def theirs(self, path: Path) -> dict[int, list[str]]:
         """The rows of their file that belong to somebody else, by the row's number in the file."""
         if "consignment" not in self.about:
@@ -309,6 +323,12 @@ class Business:
         self.where[bought["id"]] = {"cards": [card["id"] for card in made["cards"]]}
 
     def spend(self, spent: dict) -> None:
+        if spent["what"].startswith(CONTRACTOR):
+            pay = {"paid_on": spent["date"], "amount_cents": spent["cents"], "post_now": True}
+            pay["payment"] = self.payment(spent["paid"])
+            worker = self.workers[spent["what"].removeprefix(CONTRACTOR)]
+            self.ask("POST", f"{WORKERS}/{worker}/payments", pay)
+            return
         kind = next((key for what, key in KINDS.items() if spent["what"].startswith(what)), "paid_help")
         expense = {"entry_date": spent["date"], "reference": spent["what"], "category": kind, "post_now": True}
         expense |= {"amount_cents": spent["cents"], "payment": self.payment(spent["paid"])}

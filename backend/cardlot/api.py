@@ -96,6 +96,7 @@ from .routes import (
     waiting_sales,
     what_we_track,
     whatnot,
+    workers,
     xero_comparison,
 )
 from .sabo_checking import keep_reminding, keep_watching
@@ -280,6 +281,7 @@ def create_app(
     app.include_router(receipts.router)
     app.include_router(documents.router)
     app.include_router(whatnot.router)
+    app.include_router(workers.router)
     app.include_router(card_shows.router)
     app.include_router(show_events.router)
     app.include_router(events.router)

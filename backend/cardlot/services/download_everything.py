@@ -66,6 +66,10 @@ SPREADSHEETS = {
         "number under Sale. Trades and sales from before CARDLOT are only in cards.xlsx.",
     ),
     "contacts.xlsx": (export_sheets.contacts, "Buyers, vendors and everyone else you deal with."),
+    "workers.xlsx": (
+        export_sheets.workers,
+        "Who works for you, and what contractors were paid for. The amounts are in booked-lines.xlsx, under Entry.",
+    ),
     "mileage.xlsx": (export_sheets.mileage, "Every drive in the mileage log."),
     "owner-hours.xlsx": (export_sheets.owner_hours, "The hours each owner logged."),
     "booked-lines.xlsx": (

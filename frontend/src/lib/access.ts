@@ -11,7 +11,15 @@ const NEEDS: Record<string, { all?: Permission; pages?: Record<string, Permissio
   inventory: { all: "see_cards", pages: { sales: "see_cost", an: "see_cost", lots: "see_cost" } },
   events: { all: "see_cards" },
   bookkeeping: { all: "see_books" },
-  ops: { pages: { miles: "see_mileage", docs: "tax_documents", history: "see_books", track: "see_team" } },
+  ops: {
+    pages: {
+      miles: "see_mileage",
+      docs: "tax_documents",
+      workers: "see_books",
+      history: "see_books",
+      track: "see_team",
+    },
+  },
   sabo: { all: "see_cards" },
   notifs: { pages: { history: "see_books" } },
   settings: { pages: { connections: "see_books" } },
@@ -21,7 +29,7 @@ const NEEDS: Record<string, { all?: Permission; pages?: Record<string, Permissio
 const ABOUT: Record<string, Record<string, Feature[]>> = {
   inventory: { grading: ["grading"], consignment: ["consignment"], low: ["low_value"] },
   events: { all: ["in_person", "whatnot"], shows: ["in_person"], whatnot: ["whatnot"] },
-  ops: { miles: ["mileage"] },
+  ops: { miles: ["mileage"], workers: ["workers"] },
   sabo: { deals: ["ebay"], wn: ["whatnot"] },
 };
 

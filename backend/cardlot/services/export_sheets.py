@@ -43,6 +43,8 @@ from ..models import (
     SalePileItem,
     WhatnotShow,
     WhatnotShowCard,
+    Worker,
+    WorkerPayment,
     as_utc,
 )
 from ..us_time import local
@@ -389,6 +391,30 @@ def contacts(session: Session) -> list[Sheet]:
     ]
     query = select(*_of(Contact, "name kind state reach accepts_resale_certificate id"))
     return [Sheet("Contacts", columns, _stream(session, query.order_by(Contact.name, Contact.id)))]
+
+
+def workers(session: Session) -> list[Sheet]:
+    columns = [
+        Column("Name", lambda worker: worker.name),
+        Column("Kind", lambda worker: worker.kind.value.capitalize()),
+        Column("First day", lambda worker: worker.started_on),
+        Column("Last day", lambda worker: worker.ended_on),
+        Column("W-9 on file since", lambda worker: worker.w9_on),
+        Column("Year paid before CARDLOT", lambda worker: worker.earlier_year),
+        Column("Paid before CARDLOT", lambda worker: worker.earlier_cents, is_money=True),
+    ]
+    query = select(*_of(Worker, "name kind started_on ended_on w9_on earlier_year earlier_cents id"))
+    payment_columns = [
+        Column("Name", lambda payment: payment.name),
+        Column("What for", lambda payment: payment.what_for),
+        Column("Reported by a card company, PayPal or Venmo", lambda payment: payment.reported_by_others),
+        Column("Entry", lambda payment: payment.entry_id),
+    ]
+    payments = select(Worker.name, *_of(WorkerPayment, "what_for reported_by_others entry_id id")).join(Worker)
+    return [
+        Sheet("Workers", columns, _stream(session, query.order_by(Worker.name))),
+        Sheet("Payments", payment_columns, _stream(session, payments.order_by(WorkerPayment.id))),
+    ]
 
 
 def mileage(session: Session) -> list[Sheet]:

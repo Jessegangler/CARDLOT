@@ -402,6 +402,7 @@ _ROUTES: dict[Permission, str] = {
         G /connections
         G /performance/expenses
         G /performance/beside-profit
+        G /workers
         G /bookkeeping/accounts/pdf
         G /bookkeeping/accounts/export
         G /bookkeeping/year-end/{year}/package
@@ -445,6 +446,11 @@ _ROUTES: dict[Permission, str] = {
         G /audit-log
     """,
     Permission.KEEP_BOOKS: """
+        P /workers
+        U /workers/{worker_id}
+        D /workers/{worker_id}
+        P /workers/{worker_id}/payments
+        D /workers/payments/{payment_id}
         P /performance/expense-notes
         D /performance/expense-notes/{note_id}
         P /bookkeeping/events/mileage

@@ -12,7 +12,7 @@ only the places that are surely the person are ticked. It can't be undone.
 
 | Goes | Stays |
 | --- | --- |
-| The name, which becomes "deleted customer": in contacts, booked entries (also posted and locked ones), bank lines, sales, card shows, notes, notifications and History | Every amount, date, account and entry, and which entries belong together |
+| The name, which becomes "deleted customer": in contacts, booked entries (also posted and locked ones), bank lines, sales, card shows, the list of workers, notes, notifications and History | Every amount, date, account and entry, and which entries belong together |
 | The phone number, email or handle saved with the contact | The state, which sales tax needs |
 | A bank rule that looks for the name | |
 | The name in the kept copies of uploaded statements and spreadsheets | The rest of those files |

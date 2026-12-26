@@ -31,7 +31,7 @@ const PAGES: Record<string, string[]> = {
   inventory: ["dash", "db", "an", "lots", "grading", "consignment", "low", "sales", "returns"],
   events: ["all", "shows", "whatnot"],
   bookkeeping: Object.keys(SCREEN_TITLES),
-  ops: ["miles", "docs", "history", "track"],
+  ops: ["miles", "docs", "workers", "history", "track"],
   sabo: ["home", "sell", "deals", "buy", "ops", "wn", "watches"],
   notifs: ["inbox", "history"],
   // "beta-testing" goes with the DEVELOPMENT TOOLS (#475).
