@@ -20,19 +20,18 @@ from ..models import (
     FeedLine,
     FeedLineStatus,
     JournalEntry,
+    Owner,
     Payout,
     PayoutStatus,
     PeriodLock,
     User,
 )
-from ..money import dollars, split_even
+from ..money import dollars, split_proportional
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, features, feeds, ledger, reports, stock_on_date
+from . import business, features, feeds, ledger, owner_accounts, owners, reports, stock_on_date
 from .booking import book
 from .ledger import LineInput
-
-PARTNERS_IN_SPLIT = (acct.Partner.JESSE, acct.Partner.LUCAS, acct.Partner.JAREN)
 
 
 @dataclass(frozen=True)
@@ -187,9 +186,20 @@ def _split_reference(year: int) -> str:
     return f"{business.PROFIT_SPLIT_REFERENCE}{year}"
 
 
+def owners_shares(session: Session, year: int, profit_cents: int) -> list[tuple[Owner, int]]:
+    """The year's profit or loss over its owners, to the cent. The odd cent goes to the largest share, and of equal
+    ones to the owner who was added first."""
+    parts = owners.parts(session, *business.year_bounds(session, year))
+    if len(parts) > 1:
+        raise BookkeepingError(f"The owners' shares changed during {year}. Ask your accountant for the split.")
+    in_split = [owner for owner in owner_accounts.all_owners(session) if owner.id in parts[0].shares]
+    shares = split_proportional(profit_cents, [parts[0].shares[owner.id] for owner in in_split])
+    return list(zip(in_split, shares, strict=True))
+
+
 def split_year_profit(session: Session, user: User | None, year: int) -> JournalEntry:
-    """B6 C / B8 C: the year's profit or loss in equal thirds to 3100, 3110 and 3120 (via 3000 Retained Earnings),
-    and each partner's draws closed into their capital. Dated the business year's last day, so it comes before
+    """B6 C / B8 C: the year's profit or loss to the owners' capital accounts by their shares (via 3000 Retained
+    Earnings), and each owner's draws closed into their capital. Dated the business year's last day, so it comes before
     locking that month."""
     require(user, "split the year's profit", Permission.POST)
     first, year_end = business.year_bounds(session, year)
@@ -207,22 +217,25 @@ def split_year_profit(session: Session, user: User | None, year: int) -> Journal
         LineInput(retained_id, debit_cents=max(profit, 0), credit_cents=max(-profit, 0), description=f"{year} profit")
     ]
     year_totals = reports.net_by_account(session, None, year_end)
-    for partner, share in zip(PARTNERS_IN_SPLIT, split_even(profit, len(PARTNERS_IN_SPLIT)), strict=True):
-        capital_id = acct.account_id(session, acct.CAPITAL_ACCOUNT_BY_PARTNER[partner])
+    shares = owners_shares(session, year, profit)
+    if not shares:
+        raise BookkeepingError("Say who owns the business in Settings › My business first.")
+    for owner, share in shares:
+        capital_id = owner_accounts.capital_account_id(session, owner)
         lines.append(
             LineInput(
                 capital_id,
                 credit_cents=max(share, 0),
                 debit_cents=max(-share, 0),
-                description=f"{year} profit share {partner.value}",
+                description=f"{year} profit share {owner.key}",
             )
         )
-        draws_id = acct.account_id(session, acct.DRAWS_ACCOUNT_BY_PARTNER[partner])
+        draws_id = owner_accounts.draws_account_id(session, owner)
         draws = year_totals.get(draws_id, 0)
         if draws > 0:
             lines += [
-                LineInput(capital_id, debit_cents=draws, description=f"{year} draws closed {partner.value}"),
-                LineInput(draws_id, credit_cents=draws, description=f"{year} draws closed {partner.value}"),
+                LineInput(capital_id, debit_cents=draws, description=f"{year} draws closed {owner.key}"),
+                LineInput(draws_id, credit_cents=draws, description=f"{year} draws closed {owner.key}"),
             ]
     return book(
         session,

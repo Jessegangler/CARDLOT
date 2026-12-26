@@ -4,7 +4,7 @@ Add an account or a bank account, edit one, archive and restore, delete, change 
 the year-to-date amount per account. Only the approver changes the chart.
 
 Two guards keep the books whole:
-- Accounts the posting rules use (1290 Card Inventory, the partners' capital accounts and so on) can't be archived
+- Accounts the posting rules use (1290 Card Inventory, the owners' capital accounts and so on) can't be archived
   or deleted, and their code and name can't change, because the rules find them by code or name.
 - An account with anything booked to it can't be deleted (archive it instead), and its kind can't change, so old
   entries never move between the P&L and the balance sheet.
@@ -23,7 +23,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import Account, CardShowBuy, CardShowSale, FeedLine, JournalLine, MatchRule, Sale, User, WaitingSale
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, expense_kinds, expenses, partners, reports
+from . import business, expense_kinds, expenses, owner_accounts, partners, reports
 from .chart import (
     KIND_BY_XERO_TYPE,
     MONEY_ACCOUNT_TYPES,
@@ -92,8 +92,7 @@ def posting_rule_accounts(session: Session) -> frozenset[str]:
             acct.COMMISSIONS_PAID,
             *ADDED_WHEN_NEEDED,
             reports.RETAINED_EARNINGS,
-            *acct.CAPITAL_ACCOUNT_BY_PARTNER.values(),
-            *acct.DRAWS_ACCOUNT_BY_PARTNER.values(),
+            *owner_accounts.codes(session),
             *expense_kinds.accounts_in_use(session),
             *expenses.ACCOUNT_BY_OTHER_INCOME.values(),
             *partners.DEBIT_ACCOUNT_BY_CONTRIBUTION.values(),
@@ -127,6 +126,8 @@ def add_recommended(session: Session, user: User, posting_rule_accounts_only: bo
     if posting_rule_accounts_only:
         # What the business's own chart has the code or the name of, on another account.
         added += [add_for_posting(session, row.code) for row in _missing(session, needed) if row.code]
+    for owner in owner_accounts.all_owners(session):
+        added += owner_accounts.make_missing(session, owner)
     for account in added:
         audit.log(session, user, "account.create", "account", account.id, f"{account_label(account)} (recommended)")
     return added

@@ -1,4 +1,7 @@
-"""Partner money and moves between our own money accounts (flowchart B6 C, B1 C, B7 C)."""
+"""Partner money and moves between our own money accounts (flowchart B6 C, B1 C, B7 C).
+
+``partner`` is an owner's key (models.Owner) everywhere here.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +17,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import Account, EntrySource, JournalEntry, User
 from ..permissions import Permission, require
 from . import accounts as acct
+from . import owner_accounts
 from .booking import book
 from .card_names import use_one_spelling
 from .ledger import LineInput
@@ -44,7 +48,7 @@ def record_contribution(
     user: User | None,
     *,
     entry_date: date,
-    partner: acct.Partner,
+    partner: str,
     contribution_type: ContributionType,
     value_cents: int,
     how_valued: str,
@@ -62,7 +66,7 @@ def record_contributions(
     *,
     entry_date: date,
     contribution_type: ContributionType,
-    amounts: Mapping[acct.Partner, int],
+    amounts: Mapping[str, int],
     how_valued: str,
     post_now: bool = False,
 ) -> list[JournalEntry]:
@@ -70,7 +74,7 @@ def record_contributions(
     changed by itself. A partner with 0 put nothing in."""
     put_in = {partner: cents for partner, cents in amounts.items() if cents}
     if not put_in:
-        raise BookkeepingError("Type what at least one partner put in.")
+        raise BookkeepingError("Type what at least one owner put in.")
     return [
         record_contribution(
             session,
@@ -89,7 +93,7 @@ def record_contributions(
 @dataclass(frozen=True)
 class Contribution:
     entry: JournalEntry
-    partner: acct.Partner
+    partner: str
     contribution_type: ContributionType
     value_cents: int
     how_valued: str
@@ -105,7 +109,9 @@ def contributions(session: Session) -> list[Contribution]:
         .order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
     )
     type_of = {acct.find_account_id(session, code): kind for kind, code in DEBIT_ACCOUNT_BY_CONTRIBUTION.items()}
-    partner_of = {acct.find_account_id(session, code): who for who, code in acct.CAPITAL_ACCOUNT_BY_PARTNER.items()}
+    partner_of = {
+        acct.find_account_id(session, owner.capital_code): owner.key for owner in owner_accounts.all_owners(session)
+    }
     found = []
     for entry in entries:
         came_in = [line for line in entry.lines if line.debit_cents and line.account_id in type_of]
@@ -122,7 +128,7 @@ def change_contribution(
     entry_id: int,
     *,
     entry_date: date,
-    partner: acct.Partner,
+    partner: str,
     contribution_type: ContributionType,
     value_cents: int,
     how_valued: str,
@@ -146,12 +152,12 @@ def _load_contribution(session: Session, entry_id: int) -> JournalEntry:
     return entry
 
 
-def _contribution_words(contribution_type: ContributionType, partner: acct.Partner) -> str:
-    return f"Contribution {contribution_type.value} {partner.value}"
+def _contribution_words(contribution_type: ContributionType, partner: str) -> str:
+    return f"Contribution {contribution_type.value} {partner}"
 
 
 def _contribution_lines(
-    session: Session, partner: acct.Partner, contribution_type: ContributionType, value_cents: int, how_valued: str
+    session: Session, partner: str, contribution_type: ContributionType, value_cents: int, how_valued: str
 ) -> list[LineInput]:
     _check_value_and_reason(value_cents, how_valued)
     came_in = acct.account_id(session, DEBIT_ACCOUNT_BY_CONTRIBUTION[contribution_type])
@@ -166,7 +172,7 @@ def contribute_cards(
     user: User | None,
     *,
     entry_date: date,
-    partner: acct.Partner,
+    partner: str,
     cards: list[NewCard],
     how_valued: str,
     post_now: bool = False,
@@ -183,7 +189,7 @@ def contribute_cards(
         LineInput(inventory_id, debit_cents=c.cost_cents, description=c.description, card_id=c.id) for c in created
     ]
     lines.append(_capital_line(session, partner, total, how_valued))
-    return _book_partner(session, user, entry_date, f"Contribution cards {partner.value}", lines, post_now)
+    return _book_partner(session, user, entry_date, f"Contribution cards {partner}", lines, post_now)
 
 
 def record_draw(
@@ -191,22 +197,22 @@ def record_draw(
     user: User | None,
     *,
     entry_date: date,
-    partner: acct.Partner,
+    partner: str,
     amount_cents: int,
     agreement_note: str,
 ) -> JournalEntry:
-    """B6 C: Jesse posts a draw and notes that all three agreed. Debit 3200/3210/3220, credit the bank."""
+    """B6 C: the approver posts a draw and notes that every owner agreed. Debit their draws account, credit the bank."""
     require(user, "record draws", Permission.POST)
     _check_value_and_reason(amount_cents, agreement_note)
     lines = [
         LineInput(
-            acct.account_id(session, acct.DRAWS_ACCOUNT_BY_PARTNER[partner]),
+            owner_accounts.draws_account_id(session, owner_accounts.owner_by_key(session, partner)),
             debit_cents=amount_cents,
             description=agreement_note,
         ),
         LineInput(acct.account_id(session, acct.BUSINESS_BANK), credit_cents=amount_cents, description=agreement_note),
     ]
-    return _book_partner(session, user, entry_date, f"Draw {partner.value}", lines, post_now=True)
+    return _book_partner(session, user, entry_date, f"Draw {partner}", lines, post_now=True)
 
 
 def pay_back_partner(
@@ -214,7 +220,7 @@ def pay_back_partner(
     user: User | None,
     *,
     entry_date: date,
-    partner: acct.Partner,
+    partner: str,
     amount_cents: int,
     post_now: bool = False,
 ) -> JournalEntry:
@@ -222,7 +228,8 @@ def pay_back_partner(
     require(user, "record pay-backs", Permission.KEEP_BOOKS)
     if amount_cents <= 0:
         raise BookkeepingError("A pay-back must be above zero.")
-    description = f"Paid back to {partner.value}"
+    owner_accounts.owner_by_key(session, partner)
+    description = f"Paid back to {partner}"
     lines = [
         LineInput(acct.account_id(session, acct.DUE_TO_MEMBER), debit_cents=amount_cents, description=description),
         LineInput(acct.account_id(session, acct.BUSINESS_BANK), credit_cents=amount_cents, description=description),
@@ -264,8 +271,8 @@ def record_transfer(
     )
 
 
-def _capital_line(session: Session, partner: acct.Partner, amount_cents: int, description: str) -> LineInput:
-    capital_id = acct.account_id(session, acct.CAPITAL_ACCOUNT_BY_PARTNER[partner])
+def _capital_line(session: Session, partner: str, amount_cents: int, description: str) -> LineInput:
+    capital_id = owner_accounts.capital_account_id(session, owner_accounts.owner_by_key(session, partner))
     return LineInput(capital_id, credit_cents=amount_cents, description=description)
 
 
@@ -273,7 +280,7 @@ def _check_value_and_reason(amount_cents: int, reason: str) -> None:
     if amount_cents <= 0:
         raise BookkeepingError("The amount must be above zero.")
     if not reason.strip():
-        raise BookkeepingError("Say how the value was set (or, for a draw, that all three partners agreed).")
+        raise BookkeepingError("Say how the value was set (or, for a draw, that every owner agreed).")
 
 
 def _book_partner(

@@ -7,7 +7,6 @@ from pathlib import Path
 
 from conftest import get_user
 
-from cardlot.services import accounts as acct
 from cardlot.services import mileage_file, mileage_legs
 
 PAGE_RULES = Path(__file__).parents[2] / "frontend/src/features/operations/mileage/mileageLogic.ts"
@@ -22,16 +21,16 @@ def test_the_file_uses_the_pages_rates():
 def test_each_drive_is_rounded_by_itself_and_totalled_per_driver(session):
     approver = get_user(session, "test-approver")
 
-    def drive(day: date, driver: acct.Partner, miles_tenths: int, parking_cents: int = 0) -> None:
+    def drive(day: date, driver: str, miles_tenths: int, parking_cents: int = 0) -> None:
         leg = mileage_legs.NewLeg(
             day, driver, "Other", "", "TEST start", "TEST end", miles_tenths, "", parking_cents, 0, "TEST"
         )
         mileage_legs.add_leg(session, approver, leg)
 
-    drive(date(2026, 6, 30), acct.Partner.JAREN, 1)  # 0.1 mi at 72.5 cents: 7.25, so 7
-    drive(date(2026, 6, 30), acct.Partner.JAREN, 1)  # rounded together the two would be 15, not 14
-    drive(date(2026, 7, 1), acct.Partner.LUCAS, 324, parking_cents=500)  # 32.4 mi at 76 cents
-    drive(date(2027, 1, 1), acct.Partner.LUCAS, 100)  # the next year's
+    drive(date(2026, 6, 30), "jaren", 1)  # 0.1 mi at 72.5 cents: 7.25, so 7
+    drive(date(2026, 6, 30), "jaren", 1)  # rounded together the two would be 15, not 14
+    drive(date(2026, 7, 1), "lucas", 324, parking_cents=500)  # 32.4 mi at 76 cents
+    drive(date(2027, 1, 1), "lucas", 100)  # the next year's
 
     table = mileage_file.log_table(session, 2026)
 

@@ -1606,6 +1606,38 @@ class BusinessProfile(Base):
     state: Mapped[str] = mapped_column(String(2), default="", server_default="")
     # The account the business banks in (accounts.id). 0: the one our own books have always used.
     bank_account_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # What the business is and how it files its federal income taxes: two answers, because two one-owner LLCs can file
+    # differently (#429, #514). Keys of business.LEGAL_STRUCTURES and business.TAX_TREATMENTS; "" until answered.
+    legal_structure: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    tax_treatment: Mapped[str] = mapped_column(String(20), default="", server_default="")
+
+
+class Owner(Base):
+    """Someone who owns part of the business, now or once (#429). Not a login: an owner may never sign in, and a worker
+    who signs in is no owner. ``key`` is what entries, drives and drafts are saved with, so it never changes."""
+
+    __tablename__ = "owners"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(20), unique=True)
+    name: Mapped[str] = mapped_column(String(60))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # Their own accounts, by code. "" until the chart has them (services/owner_accounts.py).
+    capital_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    draws_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
+
+
+class OwnerShare(Base):
+    """What an owner has from ``from_day`` on. The rows of one day are the whole business: whoever has no row there
+    is no owner from that day. Nothing is overwritten, so a change in June leaves May alone."""
+
+    __tablename__ = "owner_shares"
+    __table_args__ = (UniqueConstraint("from_day", "owner_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"))
+    from_day: Mapped[date] = mapped_column(Date)
+    share: Mapped[int] = mapped_column(Integer)  # of owners.WHOLE
 
 
 class BusinessChoice(Base):

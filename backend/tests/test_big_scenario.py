@@ -105,7 +105,7 @@ def figures(client, ask):
         ask("GET", "/api/bookkeeping/dashboard"),
         ask("GET", "/api/bookkeeping/sales", **dates),
         ask("GET", "/api/bookkeeping/year-end/2026/summary"),
-        ask("GET", "/api/bookkeeping/tax-quarters/2026-Q4"),
+        ask("GET", "/api/bookkeeping/sales-tax/MI/2026-Q4"),
         ask("GET", "/api/performance/lots"),
         ask("GET", "/api/performance/sales", **dates),
         [c for c in ask("GET", "/api/bookkeeping/periods/2026-12/close-checks") if c["blocking"]],

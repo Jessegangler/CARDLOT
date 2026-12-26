@@ -12,7 +12,6 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import MileageLeg
 from ..permissions import Permission, require
-from ..services import accounts as acct
 from ..services import business, card_shows, mileage_file, mileage_legs, show_drives
 from ..services.report_files import csv_text
 
@@ -21,7 +20,7 @@ router = APIRouter(prefix="/api/mileage", tags=["mileage"])
 
 class LegIn(BaseModel):
     trip_date: date
-    driver: acct.Partner
+    driver: str = Field(max_length=20)
     category: str = Field(default="", max_length=60)
     event: str = Field(default="", max_length=120)
     from_place: str = Field(max_length=160)

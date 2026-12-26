@@ -31,6 +31,9 @@ class BusinessIn(BaseModel):
     time_zone: str = Field(default="", max_length=20)
     serial_prefix: str = Field(default="", max_length=5)
     first_month: int = Field(default=0, ge=0, le=12)  # of the business year; 0 keeps the one saved
+    # What the business is, and how it files its taxes (business.TYPE_CHOICES); "" keeps the one saved
+    legal_structure: str = Field(default="", max_length=20)
+    tax_treatment: str = Field(default="", max_length=20)
     bank_account_id: int = Field(default=0, ge=0)  # where the business banks; 0 keeps the one saved
 
 
@@ -60,6 +63,7 @@ class BusinessOut(BusinessIn):
 
     logo_name: str = ""  # changes with every new logo; "" for none
     first_month_fixed_because: str = ""  # why it can't change any more; "" while it can
+    type_fixed_because: str = ""
     bank_choices: list[BankChoice] = []
     bank_fixed_because: str = ""
     price_group_tops: list[int] = []  # where each price group ends, in cents (#494)
@@ -139,6 +143,7 @@ class SalesTaxOnDayOut(BaseModel):
 def _out(session: DbSession, user: User, row: BusinessProfile) -> BusinessOut:
     out = BusinessOut.model_validate(row)
     out.first_month_fixed_because = business.first_month_fixed_because(session)
+    out.type_fixed_because = business.type_fixed_because(session)
     out.bank_account_id = business.bank_account_id(session)
     out.bank_choices = [BankChoice.model_validate(row) for row in business.bank_choices(session)]
     out.bank_fixed_because = business.bank_fixed_because(session)
