@@ -13,10 +13,10 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Account, AccountKind, EntrySource, JournalEntry, JournalLine
+from ..models import Account, AccountKind, EntrySource, JournalEntry, JournalLine, PayRun
 from ..money import fmt
 from . import accounts as acct
-from . import business, owner_accounts, owners, reports
+from . import business, owner_accounts, owners, pay_runs, reports
 from .report_files import Table
 from .statements import OTHER_INCOME_TYPE
 
@@ -163,10 +163,32 @@ def owner_pay(session: Session, first: date, last: date) -> Table:
         table.append([owner.name, share, fmt(out), fmt(put_in)])
         totals = [totals[0] + out, totals[1] + put_in]
     table.append(["Total", "", *map(fmt, totals)])
-    wages = _booked(session, "6450", first, last)
+    wages = _booked(session, acct.WAGES, first, last)
     table.append(["Wages and salaries in the books, everyone together", "", fmt(wages), ""])
     table.append(["The books don't say which of the money taken out was pay, a dividend or a loan.", "", "", ""])
     return table
+
+
+def payroll(session: Session, first: date, last: date) -> Table | None:
+    """The pay runs of the business year (#434), next to what the books say. None without any."""
+    runs = [run for run in reversed(pay_runs.runs_between(session, first, last)) if not pay_runs.waits(run)]
+    if not runs:
+        return None
+
+    def amounts(totals: pay_runs.Totals | PayRun) -> list[str]:
+        return list(map(fmt, (totals.gross_cents, totals.held_back_cents, totals.net_cents, totals.employer_tax_cents)))
+
+    wages, taxes = (fmt(_booked(session, code, first, last)) for code in (acct.WAGES, acct.PAYROLL_TAXES))
+    return [
+        ["Paid on", "Gross pay", "Held back (taxes and more)", "Net pay", "Employer's taxes"],
+        *([run.entry.entry_date.isoformat(), *amounts(run)] for run in runs),
+        ["Total", *amounts(pay_runs.totals_of(runs))],
+        ["In the books, everything", wages, "", "", taxes],
+        [
+            "Typed, or read from the payroll company's file. Its own year-end reports go before this.",
+            *[""] * 4,
+        ],
+    ]
 
 
 def _booked(session: Session, code: str, first: date, last: date) -> int:

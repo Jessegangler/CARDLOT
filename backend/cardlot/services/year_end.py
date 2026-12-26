@@ -75,6 +75,7 @@ SALES_TAX_FILE = "sales-tax.csv"
 COVER_SHEET = "READ-ME-FIRST.txt"
 PARTNER_SHARES = "partner-shares.csv"
 CONTRACTORS = "contractors.csv"
+PAYROLL = "payroll.csv"
 # What each file in the package is for, in the order the cover sheet lists them.
 FILE_GUIDE = {
     tax_files.SCHEDULE_C: "The Profit and Loss by the lines of Schedule C.",
@@ -87,6 +88,7 @@ FILE_GUIDE = {
     "refunds-and-returns.csv": "Refunds, returns and cancelled sales by date, older sales included.",
     "unsold-inventory.csv": "Cards in stock on {last}, at cost.",
     CONTRACTORS: "What each contractor was paid from Jan 1 to Dec 31, and who may need a 1099-NEC.",
+    PAYROLL: "Each pay run of the year as the payroll company worked it out, next to the wages in the books.",
     SALES_TAX_FILE: "Sales tax figures for each state and filing period.",
     PARTNER_SHARES: "Net profit and each partner's share (1065 and K-1s).",
     "platform-sales.csv": "{platforms} income, to check against their 1099-Ks.",
@@ -176,6 +178,9 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
     contractors = workers.contractor_list(session, _calendar_year_in(first, last))
     if contractors is not None:
         tables[CONTRACTORS] = contractors
+    payroll = tax_files.payroll(session, first, last)
+    if payroll is not None:
+        tables[PAYROLL] = payroll
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as package:
         cover = _cover_sheet(

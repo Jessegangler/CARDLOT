@@ -84,7 +84,9 @@ def change(session: Session, user: User | None, worker_id: int, details: Details
     require(user, "keep the list of workers", Permission.KEEP_BOOKS)
     worker = load(session, worker_id)
     if details.kind != worker.kind and _payments(session, worker_id=worker_id):
-        raise BookkeepingError(f"{worker.name} has payments as a {worker.kind.value}. Add them a second time instead.")
+        raise BookkeepingError(
+            f"{worker.name} has payments as a {worker.kind.value}. Add them again, with a slightly different name."
+        )
     _save(session, worker, details)
     session.flush()
     audit.log(session, user, "worker.change", "worker", worker.id, f"{worker.name}, {worker.kind.value}")

@@ -7,6 +7,7 @@ import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import "../../inventory/inventory.css";
 import { formatCents } from "../../inventory/purchase/purchaseLogic";
 import { PayForm } from "./PayForm";
+import { PayRuns } from "./PayRuns";
 import { WorkerForm } from "./WorkerForm";
 import {
   loadWorkers,
@@ -87,6 +88,9 @@ export function WorkersTab({ say }: { say: (text: string) => void }) {
           }
         />
       ))}
+      {data ? (
+        <PayRuns year={year} hasEmployees={data.workers.some((worker) => worker.kind === "employee")} say={say} />
+      ) : null}
       {data?.contractors.length ? (
         <div className="lbl">
           A contractor paid {formatCents(data.limit_cents)} or more from January to December gets a 1099-NEC by January
