@@ -104,10 +104,10 @@ def backup_failed(session: Session, title: str, body: str, last_worked: datetime
         session.add(Notification(title=title, body=body, screen="backups", kind=BACKUP_FAILED))
 
 
-def low_value_pile_short(session: Session, sold: int, had: int) -> None:
+def low_value_pile_short(session: Session, sold: int, had: int, pile_name: str = "") -> None:
     session.add(
         Notification(
-            title=f"{sold:,} low-value cards sold, but the pile had {had:,}",
+            title=f"{sold:,} low-value cards sold, but {pile_name or 'the pile'} had {had:,}",
             body="The pile is at zero now, and the extra cards have no cost. Correct its count under Low-value cards.",
             screen="inventory",
             kind=LOW_VALUE_COUNT,

@@ -44,13 +44,15 @@ class SoldLineIn(BaseModel):
 
 
 class CardIn(BaseModel):
-    """Without a ``card_id`` it is ``count`` cards from the low-value pile, or one that isn't in CARDLOT.
+    """Without a ``card_id`` it is ``count`` cards from a low-value pile, or one that isn't in CARDLOT. ``pile_id`` is
+    for a pile with a name.
     ``paid_cents`` is what the buyer pays for this card, tax included. Left out, it shares the rest of the total."""
 
     card_id: int | None = None
     paid_cents: int | None = None
     count: int = Field(default=1, ge=1, le=1_000_000)
     description: str = Field(default="", max_length=200)
+    pile_id: int | None = None
 
 
 class SaleIn(BaseModel):
@@ -196,6 +198,7 @@ def changes_of(row: CardShowSale | CardShowBuy) -> list[ChangeOut]:
 
 class LineOut(BaseModel):
     card_id: int | None
+    pile_id: int | None
     serial: str
     description: str
     count: int
@@ -223,6 +226,7 @@ class SaleOut(BaseModel):
         lines = [
             LineOut(
                 card_id=line.card_id,
+                pile_id=line.pile_id,
                 serial=line.card.serial if line.card else "",
                 description=line.description,
                 count=line.count,

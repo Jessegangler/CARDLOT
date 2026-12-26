@@ -132,13 +132,17 @@ function booking() {
   return { entries: [...entries, count], totals, booked, version: `v${sales.map((each) => each.client_id)}` };
 }
 
+let piles: object[] = [];
+afterEach(() => (piles = []));
+
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.includes("/by-serial/")) return new Response(JSON.stringify(path.endsWith("CL-000009") ? judge : trout));
   if (path.startsWith("/api/names/")) return new Response("[]");
   if (path === "/api/inventory/cards/filter-choices")
     return new Response(JSON.stringify({ lots: ["TEST Dealer Purchase 1"] }));
   if (path.startsWith("/api/business/sales-tax/on/")) return new Response(JSON.stringify(MICHIGAN_ON_DAY));
-  if (path === "/api/inventory/low-value") return new Response(JSON.stringify({ cards: 1000, cost_cents: 5000 }));
+  if (path === "/api/inventory/low-value")
+    return new Response(JSON.stringify({ cards: 1000, cost_cents: 5000, piles }));
   if (path.startsWith("/api/inventory/cards")) {
     const found = [judge, trout].filter((card) => card.description.toLowerCase().includes(searched(path)));
     return new Response(JSON.stringify(found));
@@ -348,6 +352,20 @@ it("sells low-value cards by count", async () => {
   press("Sold for $10.00");
   await screen.findByRole("button", { name: "Change Sold: 500 low-value cards" });
   expect(sent()).toMatchObject([{ total_cents: 1000, cards: [{ card_id: null, count: 500, paid_cents: null }] }]);
+});
+
+it("asks which pile the cards come from, once a pile has a name", async () => {
+  piles = [{ id: 3, name: "TEST dollar box", cards: 40, cost_cents: 800 }];
+  render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByRole("option", { name: "TEST dollar box (40 left)" });
+  fireEvent.change(screen.getByLabelText("Which pile"), { target: { value: "3" } });
+  type("How many low-value cards", "5");
+  press("Add");
+  await screen.findByText("5 x TEST dollar box");
+  type(TOTAL, "5");
+  press("Sold for $5.00");
+  await screen.findByRole("button", { name: /^Change Sold: 5 / });
+  expect(sent()).toMatchObject([{ total_cents: 500, cards: [{ card_id: null, pile_id: 3, count: 5 }] }]);
 });
 
 it("keeps a sale that isn't saved, also after a refresh, and sends it again with the same id", async () => {

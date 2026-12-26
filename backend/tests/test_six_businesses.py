@@ -21,11 +21,7 @@ from cardlot.models import Card, CardStatus, SalePileItem
 pytestmark = pytest.mark.six_businesses
 
 BOOKS = "/api/bookkeeping"
-SHOWS_AND_PILES = "#442: at a card show nobody can say which pile the cards came from, so they cost nothing"
-NOT_YET = {
-    ("texas_couple", figure): SHOWS_AND_PILES
-    for figure in ("cost_of_sold_cents", "profit_cents", "cards_left", "cost_left_cents", "owner_shares_cents")
-}
+NOT_YET: dict[tuple[str, str], str] = {}  # (business, figure): the issue and why
 OURS = ("jesse", "jaren", "lucas", "jlj", "michigan", "one third", "1/3")
 FEES = ("6040", "6041", "6042")
 SALES, COMMISSION, SHIPPING_PAID_BY_BUYERS, COST_OF_SOLD = "4000", "4010", "4110", "5000"

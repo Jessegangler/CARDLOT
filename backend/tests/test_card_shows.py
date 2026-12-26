@@ -318,6 +318,33 @@ def test_500_cards_from_the_pile_for_10_dollars_and_undo(client, headers):
     assert pile(client, headers) == before and balances(client) == books
 
 
+def test_a_sale_says_which_pile_its_cards_came_from(client, headers):
+    pile_of(client, headers, 100, 500)
+    box = client.post(f"{LOW_VALUE}/piles", json={"name": "TEST dollar box"}, headers=headers).json()["id"]
+    added = {"move_date": "2026-11-01", "cards": 10, "cost_cents": 200, "payment": {"method": "bank"}, "pile_id": box}
+    assert client.post(f"{LOW_VALUE}/add", json=added | {"post_now": True}, headers=headers).status_code == 201
+
+    def left():
+        named = client.get(LOW_VALUE, params={"pile_id": box}, headers=headers).json()
+        return pile(client, headers)[:2], (named["cards"], named["cost_cents"])
+
+    path = f"{URL}/{opened(client, headers)['id']}"
+    body = sale(total=1000) | {"cards": [{"count": 4, "pile_id": box}, {"count": 20}, {"count": 8, "pile_id": box}]}
+    [sold] = client.post(f"{path}/sales", json=body, headers=headers).json()["sales"]
+    assert [(line["description"], line["pile_id"]) for line in sold["lines"]] == [
+        ("TEST dollar box", box),
+        ("Low-value cards", None),
+        ("TEST dollar box", box),
+    ]
+    assert left() == ((80, 400), (0, 0))
+    titles = [one["title"] for one in client.get("/api/notifications", headers=headers).json()]
+    assert "12 low-value cards sold, but TEST dollar box had 10" in titles
+    client.delete(f"{path}/sales/test-sale-1", headers=headers)
+    assert left() == ((100, 500), (10, 200))
+    missing = client.post(f"{path}/sales", json=body | {"cards": [{"count": 1, "pile_id": 999}]}, headers=headers)
+    assert missing.status_code == 404
+
+
 def test_cards_and_the_pile_in_one_sale_split_as_in_jesses_example(client, headers):
     pile_of(client, headers, 1000, 10000)
     cards = bought(client, headers, "TEST A", "TEST B", "TEST C")

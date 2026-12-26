@@ -990,6 +990,8 @@ class CardShowSaleLine(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     sale_id: Mapped[int] = mapped_column(ForeignKey("card_show_sales.id", ondelete="CASCADE"))
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    # The pile with a name that low-value cards came from. Empty: the one without a name.
+    pile_id: Mapped[int | None] = mapped_column(ForeignKey("low_value_piles.id", ondelete="SET NULL"), nullable=True)
     description: Mapped[str] = mapped_column(String(255), default="")
     count: Mapped[int] = mapped_column(Integer, default=1)
     price_cents: Mapped[int] = mapped_column(Integer)  # without the sales tax

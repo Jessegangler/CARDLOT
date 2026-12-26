@@ -9,6 +9,7 @@ import { showTax, type TaxRule } from "../../../lib/salesTax";
 import { hasUsualFee } from "../../../lib/usualFees";
 import { feeText, readSaleFee } from "../sale/saleLogic";
 import type { CardRow } from "../cards/cardsApi";
+import type { NamedPile } from "../lowValue/lowValueApi";
 import { costOf } from "../lowValue/lowValueLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { SaleIn } from "./showModeApi";
@@ -20,9 +21,11 @@ export interface Pile {
   cost_cents: number;
 }
 
-/** One line of the sale: a card, or `count` cards from the low-value pile (then without an `id`). */
+/** One line of the sale: a card, or `count` cards from a low-value pile (then without an `id`). */
 export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_cents"> {
   id: number | null;
+  /** The pile with a name they come from. */
+  pile?: Pick<NamedPile, "id" | "name" | "consignment"> | null;
   count: number;
   serial: string;
   description: string;
@@ -83,13 +86,20 @@ export function saleCard(card: CardRow, paidCents: number | null = null): SaleCa
 
 export const typedPrice = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2));
 
-/** Cards from the low-value pile. `name` is for one that isn't in CARDLOT, if someone types it. */
-export function pileCard(pile: Pile, count: number, name: string, paidCents: number | null = null): SaleCard {
+/** Cards from a low-value pile. `name` is for one that isn't in CARDLOT, if someone types it. */
+export function pileCard(
+  pile: Pile,
+  count: number,
+  name: string,
+  paidCents: number | null = null,
+  named: SaleCard["pile"] = null,
+): SaleCard {
   return {
     id: null,
+    pile: named,
     count,
     serial: "",
-    description: name.trim() || PILE_NAME,
+    description: name.trim() || named?.name || PILE_NAME,
     listed: false,
     cost_cents: costOf(pile, Math.min(count, pile.cards)),
     weight: pile.cards ? Math.floor((pile.cost_cents * count) / pile.cards) : 0,
@@ -186,9 +196,15 @@ export function checkSale(draft: Draft, tax: TaxRule): CheckedSale {
   const { paysCents, problem } = showTax(tax, prices.totalCents);
   return {
     ...prices,
-    problem: prices.problem || problem || feeAtShow(draft, paysCents).problem,
+    problem: prices.problem || needsPrice(draft) || problem || feeAtShow(draft, paysCents).problem,
     buyerPaysCents: paysCents,
   };
+}
+
+/** Someone else's cards cost us nothing, so nothing says how much of one price is theirs. */
+function needsPrice({ cards }: Draft): string {
+  const open = cards.length > 1 && cards.find((card) => card.pile?.consignment && !card.paid.trim());
+  return open ? `Type what the buyer pays for the cards from ${open.pile?.name}: they are someone else's.` : "";
 }
 
 /** Sold for less than it cost, once the tax is out? */
@@ -199,6 +215,7 @@ export function isBelowCost(card: SaleCard, shareCents: number, tax: TaxRule): b
 export function toSend(draft: Draft, tax: TaxRule): SaleIn {
   const cards = draft.cards.map((card) => ({
     card_id: card.id,
+    pile_id: card.pile?.id ?? null,
     count: card.count,
     description: card.id === null && card.description !== PILE_NAME ? card.description : "",
     paid_cents: card.paid.trim() ? parseDollarsToCents(card.paid) : null,

@@ -22,6 +22,8 @@ export const SHOW_PAYMENT_LABELS: Record<NamedShowPayment, string> = {
 export interface ShowSaleLine {
   /** Null for cards from the low-value pile, which also stands for any card that isn't in CARDLOT. */
   card_id: number | null;
+  /** The pile's, when it has a name. */
+  pile_id?: number | null;
   serial: string;
   description: string;
   count: number;
