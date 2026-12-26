@@ -32,7 +32,10 @@ def socket_of(number: int) -> str:
 class ThisServer:
     def open(self, number: int) -> None:
         if Versions().is_kept_closed(number):  # the service wouldn't start, and the others would wait for it
-            raise DeskProblem(f"Business {number} waits for its books: `cardlot-update --go-back {number}`.")
+            raise DeskProblem(
+                f"Business {number} waits for its books: `cardlot-update --go-back {number}`, or on a new server "
+                "`cardlot-offsite bring-back`."
+            )
         self._systemctl("start", BUSINESS.format(number))
         deadline = time.monotonic() + OPEN_WAIT_SECONDS
         while not self.answers(number):
