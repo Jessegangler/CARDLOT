@@ -4,9 +4,9 @@ only where the saved detail is blank. Nothing is guessed: a detail neither of th
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from ..models import Card
+from ..models import Card, CardKind
 from .card_match import CARD_NUMBER, PRINT_RUN, YEAR, CardFacts, Grade, read_title
 
 # "2025 Topps Chrome - Ben Rice #139": two words between the dash and the number are the player.
@@ -42,7 +42,8 @@ def listing_facts(card: Card, *, unclear_grade_ok: bool = False) -> ListingFacts
     """Raises ``GradeNotClear`` for a grade that eBay could not be told, unless ``unclear_grade_ok``: then the
     title's grade is used, as for a preview that lists the problem instead."""
     title = read_title(card.description)
-    player = TITLE_PLAYER.search(card.description)
+    is_sports = card.kind == CardKind.SPORTS  # only their titles are read for a player, a rookie or an autograph
+    player = TITLE_PLAYER.search(card.description) if is_sports else None
     number = CARD_NUMBER.search(card.description)
     try:
         grade = saved_grade(card)
@@ -50,6 +51,8 @@ def listing_facts(card: Card, *, unclear_grade_ok: bool = False) -> ListingFacts
         if not unclear_grade_ok:
             raise
         grade = None
+    if card.kind in (CardKind.SEALED_BOX, CardKind.SEALED_PACK):
+        grade, title = None, replace(title, grade=None)  # a box is new and closed: it has no grade
     return ListingFacts(
         player=card.player.strip() or (player.group(1) if player else ""),
         year=card.year.strip() or title.year,
@@ -59,8 +62,8 @@ def listing_facts(card: Card, *, unclear_grade_ok: bool = False) -> ListingFacts
         set_name=card.set_name.strip(),
         insert_name=card.insert_name.strip(),
         variation=card.variation.strip(),
-        is_rookie=card.is_rookie or bool(TITLE_ROOKIE.search(card.description)),
-        is_autographed=card.is_autographed or "auto" in title.words,
+        is_rookie=is_sports and (card.is_rookie or bool(TITLE_ROOKIE.search(card.description))),
+        is_autographed=card.is_autographed or (is_sports and "auto" in title.words),
         grade=grade or title.grade,
         cert_number=card.cert_number.strip() if grade else "",
     )

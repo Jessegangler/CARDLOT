@@ -18,7 +18,7 @@ from .. import audit
 from ..db import start_transaction
 from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayError
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
+from ..models import Card, CardKind, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, fmt, to_cents
 from ..permissions import Permission, require
 from . import business, card_photos, ebay_account, restore_pending, still_live
@@ -26,6 +26,7 @@ from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
 from .cards import card_leaving
 from .ebay_ending import is_live_offer, on_open_whatnot_show
+from .ebay_kinds import category_of, details_for, is_sealed
 from .price_check import LOWEST_PRICE_CENTS
 
 MAX_TITLE_LENGTH = 80
@@ -69,37 +70,10 @@ GRADE_IDS = {
     "1": "2750218",
 }
 
-# Our sport names that eBay calls something else. "" is left out: eBay has no single name for it.
-EBAY_SPORTS = {"Racing": "Auto Racing", "Boxing / MMA": "", "Multi-sport": ""}
-
 # eBay's required item specifics are asked for again after this long; between times, and when eBay can't be
 # reached, the last answer is used. Before eBay has ever answered, nothing is known to be required.
 REQUIRED_DETAILS_KEEP = timedelta(days=1)
-# Where each item specific is filled in on Card details. A tick box left empty means "no", so those never count
-# as missing.
-DETAIL_BOXES = {
-    "Sport": "Sport",
-    "Player/Athlete": "Player",
-    "Team": "Team",
-    "Year Manufactured": "Year",
-    "Manufacturer": "Manufacturer",
-    "Set": "Set",
-    "Card Number": "Card number",
-    "Insert Set": "Insert name",
-    "Parallel/Variety": "Variation / parallel",
-}
-# The same details, as the card keeps them, so the listing form can offer the box itself (#228).
-DETAIL_FIELDS = {
-    "Sport": "sport",
-    "Player/Athlete": "player",
-    "Team": "team",
-    "Year Manufactured": "year",
-    "Manufacturer": "manufacturer",
-    "Set": "set_name",
-    "Card Number": "card_number",
-    "Insert Set": "insert_name",
-    "Parallel/Variety": "variation",
-}
+# A tick box left empty means "no", so these never count as missing.
 TICK_BOXES = frozenset({"Graded", "Autographed", "Features"})
 
 # Two clicks at the same moment must not make two listings.
@@ -130,6 +104,13 @@ CONDITION_IDS = {
     Condition.EXCELLENT: "400011",
     Condition.VERY_GOOD: "400012",
     Condition.POOR: "400013",
+}
+# The cards of trading card games have ids of their own, on the same page of eBay's.
+GAME_CONDITION_IDS = {
+    Condition.NEAR_MINT: "400010",
+    Condition.EXCELLENT: "400015",
+    Condition.VERY_GOOD: "400016",
+    Condition.POOR: "400017",
 }
 
 
@@ -227,6 +208,8 @@ class Preview:
     title: str
     title_was_cut: bool  # longer than eBay's 80 characters, so cut at a word
     category_id: str
+    category: str  # its name, for a person to read
+    kind: CardKind
     graded: bool
     grader: str  # as eBay is told it, such as "BGS" for Beckett; "" when ungraded
     grade: str
@@ -242,13 +225,16 @@ class Preview:
 
 def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Preview:
     facts = listing_facts(card, unclear_grade_ok=True)
-    required = required_details(session, ebay)
+    category = category_of(card)
+    required = required_details(session, ebay, category.id)
     title = listing_title(card.description)
     photos = card_photos.photos_of(session, card.id)
     return Preview(
         title=title,
         title_was_cut=title != " ".join(REFERENCE_NUMBER.sub(" ", card.description).split()),
-        category_id=SPORTS_CARD_SINGLES_CATEGORY,
+        category_id=category.id,
+        category=category.name,
+        kind=CardKind(card.kind),
         graded=facts.grade is not None,
         grader=facts.grade.company if facts.grade else "",
         grade=facts.grade.grade if facts.grade else "",
@@ -260,16 +246,16 @@ def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Pr
         required_known=required is not None,
         missing=_missing(session, ebay, card, required),
         to_fill=[
-            MissingDetail(DETAIL_FIELDS[name], DETAIL_BOXES[name], _needs(name))
+            MissingDetail(category.boxes[name].field, category.boxes[name].label, _needs(card, name))
             for name in _missing_details(card, required)
-            if name in DETAIL_FIELDS
+            if name in category.boxes
         ],
     )
 
 
 def what_is_missing(session: Session, ebay: EbayClient | None, card: Card) -> list[str]:
     """Everything that stops the card being listed now, in plain words. Empty when it can be listed."""
-    return _missing(session, ebay, card, required_details(session, ebay))
+    return _missing(session, ebay, card, required_details(session, ebay, category_of(card).id))
 
 
 def _missing(session: Session, ebay: EbayClient | None, card: Card, required: list[str] | None) -> list[str]:
@@ -292,37 +278,42 @@ def _missing(session: Session, ebay: EbayClient | None, card: Card, required: li
         missing.append("Finish connecting eBay first.")
     if PhotoSide.FRONT not in card_photos.photos_of(session, card.id):
         missing.append("Add a photo of the front first: eBay needs at least one.")
-    return missing + [_needs(name) for name in _missing_details(card, required)]
+    return missing + [_needs(card, name) for name in _missing_details(card, required)]
 
 
 def _missing_details(card: Card, required: list[str] | None) -> list[str]:
     details = _specifics(card, listing_facts(card, unclear_grade_ok=True))
-    return [name for name in required or [] if name not in details and name not in TICK_BOXES]
+    names = list(required or [])
+    if is_sealed(card) and not card.sport.strip():
+        names.insert(0, "Sport")  # it decides the category, so without it eBay would get a guess
+    return [name for name in dict.fromkeys(names) if name not in details and name not in TICK_BOXES]
 
 
-def _needs(name: str) -> str:
-    box = DETAIL_BOXES.get(name)
+def _needs(card: Card, name: str) -> str:
+    box = category_of(card).boxes.get(name)
     if box:
-        return f'eBay needs "{name}": fill in {box} on Card details.'
+        return f'eBay needs "{name}": fill in {box.label} on Card details.'
     return f'eBay needs "{name}", and Card details has no box for it yet.'
 
 
-def required_details(session: Session, ebay: EbayClient | None) -> list[str] | None:
-    """The item specifics eBay requires, asked again once a day. When eBay can't be reached, the last answer;
-    None when eBay has never answered."""
+def required_details(
+    session: Session, ebay: EbayClient | None, category_id: str = SPORTS_CARD_SINGLES_CATEGORY
+) -> list[str] | None:
+    """The item specifics eBay requires in a category, asked again once a day. When eBay can't be reached, the last
+    answer; None when eBay has never answered."""
     if ebay is None:
         return None
-    saved = session.scalars(
-        select(EbayRequiredDetails).where(EbayRequiredDetails.environment == ebay.environment)
-    ).first()
+    # One row for each category; the one for sports cards has kept the site's name alone, from before there were more.
+    kept_as = ebay.environment if category_id == SPORTS_CARD_SINGLES_CATEGORY else f"{ebay.environment}:{category_id}"
+    saved = session.scalars(select(EbayRequiredDetails).where(EbayRequiredDetails.environment == kept_as)).first()
     fetched = saved.fetched_at.replace(tzinfo=saved.fetched_at.tzinfo or UTC) if saved else None
     if fetched is None or utcnow() - fetched >= REQUIRED_DETAILS_KEEP:
         try:
-            names = ebay.required_details()
+            names = ebay.required_details(category_id)
         except EbayError:
             return list(saved.names) if saved else None
         if saved is None:
-            saved = EbayRequiredDetails(environment=ebay.environment)
+            saved = EbayRequiredDetails(environment=kept_as)
             session.add(saved)
         saved.names, saved.fetched_at = names, utcnow()
         session.flush()
@@ -473,7 +464,7 @@ def offer_details(
         "marketplaceId": MARKETPLACE,
         "format": "FIXED_PRICE",
         "availableQuantity": 1,
-        "categoryId": SPORTS_CARD_SINGLES_CATEGORY,
+        "categoryId": category_of(card).id,
         "listingDuration": "GTC",
         "listingPolicies": {
             "paymentPolicyId": connected.payment_policy_id,
@@ -487,18 +478,27 @@ def offer_details(
 
 def item_details(card: Card, condition: Condition, image_urls: list[str]) -> dict[str, Any]:
     title = listing_title(card.description)
-    facts = listing_facts(card)
+    what = "item" if is_sealed(card) else "card"
     return {
         "availability": {"shipToLocationAvailability": {"quantity": 1}},
-        # In the card category eBay reads these two as Graded and Ungraded.
-        "condition": "LIKE_NEW" if facts.grade else "USED_VERY_GOOD",
-        "conditionDescriptors": _condition_descriptors(facts.grade, facts.cert_number, condition),
+        **_condition(card, condition),
         "product": {
             "title": title,
-            "description": f"<p>{html.escape(title)}</p><p>The photos show the exact card you will receive.</p>",
+            "description": f"<p>{html.escape(title)}</p><p>The photos show the exact {what} you will receive.</p>",
             "aspects": item_specifics(card),
             "imageUrls": image_urls,
         },
+    }
+
+
+def _condition(card: Card, condition: Condition) -> dict[str, Any]:
+    if is_sealed(card):
+        return {"condition": "NEW"}
+    facts = listing_facts(card)
+    return {
+        # In the card categories eBay reads these two as Graded and Ungraded.
+        "condition": "LIKE_NEW" if facts.grade else "USED_VERY_GOOD",
+        "conditionDescriptors": _condition_descriptors(card, facts.grade, facts.cert_number, condition),
     }
 
 
@@ -517,26 +517,23 @@ def item_specifics(card: Card) -> dict[str, list[str]]:
 
 
 def _specifics(card: Card, facts: ListingFacts) -> dict[str, list[str]]:
-    found = {
-        "Sport": EBAY_SPORTS.get(card.sport, card.sport),
-        "Player/Athlete": facts.player,
-        "Team": facts.team,
-        "Year Manufactured": facts.year,
-        "Manufacturer": facts.manufacturer,
-        "Set": facts.set_name,
-        "Insert Set": facts.insert_name,
-        "Parallel/Variety": facts.variation,
-        "Card Number": facts.card_number,
-        "Features": "Rookie" if facts.is_rookie else "",
-        "Autographed": "Yes" if facts.is_autographed else "",
-        "Graded": "Yes" if facts.grade else "No",
-    }
+    said = vars(facts) | {"sport": card.sport.strip(), "language": card.language.strip()}
+    found = details_for(card, lambda field: said[field])
+    if not is_sealed(card):
+        found |= {
+            "Features": "Rookie" if facts.is_rookie else "",
+            "Autographed": "Yes" if facts.is_autographed else "",
+            "Graded": "Yes" if facts.grade else "No",
+        }
     return {name: [value] for name, value in found.items() if value}
 
 
-def _condition_descriptors(grade: Grade | None, cert_number: str, condition: Condition) -> list[dict[str, Any]]:
+def _condition_descriptors(
+    card: Card, grade: Grade | None, cert_number: str, condition: Condition
+) -> list[dict[str, Any]]:
     if grade is None:
-        return [{"name": CARD_CONDITION_DESCRIPTOR, "values": [CONDITION_IDS[condition]]}]
+        ids = GAME_CONDITION_IDS if card.kind == CardKind.GAME else CONDITION_IDS
+        return [{"name": CARD_CONDITION_DESCRIPTOR, "values": [ids[condition]]}]
     descriptors: list[dict[str, Any]] = [
         {"name": GRADER_DESCRIPTOR, "values": [GRADER_IDS[grade.company]]},
         {"name": GRADE_DESCRIPTOR, "values": [GRADE_IDS[grade.grade]]},

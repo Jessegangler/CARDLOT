@@ -265,10 +265,10 @@ class EbayClient:
 
     # Listing a card
 
-    def required_details(self) -> list[str]:
-        """The names of the item specifics eBay requires for sports card singles (Taxonomy API,
-        getItemAspectsForCategory, on the US category tree)."""
-        query = urllib.parse.urlencode({"category_id": SPORTS_CARD_SINGLES_CATEGORY})
+    def required_details(self, category_id: str = SPORTS_CARD_SINGLES_CATEGORY) -> list[str]:
+        """The names of the item specifics eBay requires in a category (Taxonomy API, getItemAspectsForCategory, on
+        the US category tree)."""
+        query = urllib.parse.urlencode({"category_id": category_id})
         path = f"/commerce/taxonomy/v1/category_tree/{US_CATEGORY_TREE}/get_item_aspects_for_category?{query}"
         headers = {"Authorization": f"Bearer {self._app_token(SCOPE_PUBLIC)}"}
         aspects = self._send("GET", self._addresses.api + path, headers).get("aspects", [])

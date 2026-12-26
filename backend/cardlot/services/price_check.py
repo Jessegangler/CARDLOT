@@ -16,7 +16,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from ..ebay import SPORTS_CARD_SINGLES_CATEGORY, EbayClient
+from ..ebay import EbayClient
 from ..models import Card, Channel
 from ..money import Cents
 from . import business
@@ -24,6 +24,7 @@ from .card_details import price_facts
 from .card_match import CardFacts, read_title, same_card, search_words
 from .cards import cost_per_card_cents
 from .completed_sales import CompletedSale, completed_sales
+from .ebay_kinds import category_of
 
 # Jesse's rule: sell when we paid at least this much less than what the card goes for.
 SELL_WHEN_PAID_PERCENT_LESS = 35
@@ -143,7 +144,7 @@ def suggested_price(market_cents: Cents) -> Cents:
 def search_url(card: Card, facts: CardFacts, *, sold: bool) -> str:
     """eBay's own search for this card, for a person to look at. Uses no eBay data, so it works without eBay."""
     words = search_words(facts) if facts.clear_enough else card.description
-    query = {"_nkw": words, "_sacat": SPORTS_CARD_SINGLES_CATEGORY}
+    query = {"_nkw": words, "_sacat": category_of(card).id}
     if sold:
         query |= {"LH_Sold": "1", "LH_Complete": "1", "_sop": "13"}
     return f"https://www.ebay.com/sch/i.html?{urllib.parse.urlencode(query)}"

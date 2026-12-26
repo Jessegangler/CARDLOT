@@ -8,8 +8,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
 
+from ...card_games import game_named
 from ...errors import ImportRefused
-from ...models import Card, CardStatus
+from ...models import Card, CardKind, CardStatus
 from ...money import Cents, MoneyError, dollars, split_proportional
 from ..card_title import (
     GRADE,
@@ -21,7 +22,7 @@ from ..card_title import (
     sport_named,
     sport_of_team,
 )
-from .fields import COST_FIELDS, FIELD_BY_KEY, NAME_FIELDS, Holds
+from .fields import COST_FIELDS, FIELD_BY_KEY, NAME_FIELDS, Holds, plain_heading
 from .matching import CERT, EBAY_NUMBER, LEAVE_OUT, SheetMatch
 from .statuses import is_a_place, read_channel, read_status, says_no, says_yes
 from .tables import Row, Table
@@ -66,6 +67,18 @@ STILL_WRONG = {
     "numbered_answer": "is not a yes or no.",
 }
 GRADE_FIELDS = ("grader", "grade", "cert_number")
+# The headings that name a game, as ``plain_heading`` writes them, and what a column with the kind says (#436).
+# The first word of each is what "Download everything" writes.
+GAME_HEADINGS = {"game", "tcg", "tcg game", "card game", "trading card game"}
+KINDS_BY_WORD = {
+    CardKind.SPORTS: ("sports card", "sports", "sport", "sports cards"),
+    CardKind.GAME: ("trading card game", "tcg", "ccg", "game", "game card"),
+    CardKind.SEALED_BOX: ("sealed box", "box", "hobby box", "booster box", "sealed boxes"),
+    CardKind.SEALED_PACK: ("sealed pack", "pack", "booster pack", "sealed packs"),
+    CardKind.OTHER: ("other card", "non sport", "non-sport"),
+}
+# What a title is only read for on a sports card.
+ONLY_IN_SPORTS_TITLES = ("player", "sport", "team", "insert_name", "is_rookie")
 # What a person typed over the cells of one sheet: row -> column -> their words.
 TypedCells = Mapping[int, Mapping[int, str]]
 
@@ -136,6 +149,9 @@ def fill_in_from_title(draft: CardDraft) -> None:
     details = draft.details
     facts = vars(read_card_title(str(details["description"])))
     said = {key: value for key, value in facts.items() if value}
+    if details.get("kind", CardKind.SPORTS) != CardKind.SPORTS:
+        for key in ONLY_IN_SPORTS_TITLES:
+            said.pop(key, None)
     if any(details.get(key) and details[key] != said.get(key) for key in ("grader", "grade")):
         said.pop("grader", None)  # their grade is another one than the title's: don't mix the two
         said.pop("grade", None)
@@ -231,6 +247,7 @@ class _SheetReader:
         if not details["description"]:
             raise WrongCell("This row has no card title or player.", *NAME_FIELDS)
         self._check_title(draft, row, not_graded, not_numbered)
+        self._read_kind(draft, row)
         self._read_sport(draft, row)
         for key in ("listed_price_cents", "sheet_sold_price_cents", "sheet_sold_net_cents"):
             if key in self.places:
@@ -389,10 +406,27 @@ class _SheetReader:
                 self._slip(row, what)
                 self.blank_cells[row.number][key] = what[0].upper() + what[1:]
 
+    def _read_kind(self, draft: CardDraft, row: Row) -> None:
+        """A known game, in a column for games or in the one for sports, makes it a card of that game (#436). Their
+        own cell stays on the card. Without either, a card is a sports card."""
+        details = draft.details
+        words = str(details.pop("kind", "") or "").casefold()
+        kind = next((kind for kind, names in KINDS_BY_WORD.items() if words in names), None)
+        if words and kind is None:
+            self._keep(draft, row, "kind")
+        in_extras = [words for heading, words in draft.extras.items() if plain_heading(heading) in GAME_HEADINGS]
+        game = next(filter(None, map(game_named, [str(details.get("sport") or ""), *in_extras])), "")
+        if game:
+            details["sport"] = game
+        if kind or game:
+            details["kind"] = (kind or CardKind.GAME).value
+
     def _read_sport(self, draft: CardDraft, row: Row) -> None:
         """A league becomes its sport, and a known team fills in a missing one (#484). What doesn't fit together comes
         in as the sheet has it, and a person hears about it. Typed here, it is their answer."""
         details = draft.details
+        if details.get("kind") == CardKind.GAME:
+            return
         words, team = str(details.get("sport") or ""), str(details.get("team") or "")
         sport = sport_named(words)
         if sport:

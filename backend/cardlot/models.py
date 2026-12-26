@@ -2130,8 +2130,9 @@ class SaboCheck(Base):
 
 
 class EbayRequiredDetails(Base):
-    """The item specifics eBay requires for sports card singles, as eBay last said (Taxonomy API, #227). Kept so the
-    listing preview still names them when eBay can't be reached. One row per eBay site."""
+    """The item specifics eBay requires, as eBay last said (Taxonomy API, #227). Kept so the listing preview still names
+    them when eBay can't be reached. One row for each eBay site and category: ``environment`` is "production" for sports
+    card singles, and "production:183454" for another category (#436)."""
 
     __tablename__ = "ebay_required_details"
 

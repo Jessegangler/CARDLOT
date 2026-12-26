@@ -80,8 +80,10 @@ class FakeEbay:
     def listed_now(self, _words):
         return self._answer(self.listed)
 
-    def required_details(self):
+    def required_details(self, category_id="261328"):
         self.required_asked += 1
+        if isinstance(self.required, dict):  # by category
+            return self.required.get(category_id, [])
         return self._answer(self.required)
 
     @staticmethod
