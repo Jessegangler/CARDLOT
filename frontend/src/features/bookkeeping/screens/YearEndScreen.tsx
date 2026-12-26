@@ -5,6 +5,7 @@
  */
 
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { collectsSalesTax } from "../../../lib/salesTax";
 import { businessYear, getFirstMonth, yearEnd, yearStart } from "../../../lib/businessYear";
 import { usesChannel } from "../../../lib/features";
@@ -80,6 +81,13 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
             Download the {year} package
           </button>
           <ErrorNote text={download.error} />
+          {can("people") ? (
+            <p className="bkMuted">
+              Your accountant can also look for themselves: in Settings › Users and roles, invite them as Accountant
+              with a last day. They can look at everything and download this package, change nothing, and are out after
+              that day.
+            </p>
+          ) : null}
         </Card>
         <Card title={s?.filing.title ?? "How the business files"} flow="B8 C">
           <LoadState {...summary}>

@@ -50,10 +50,14 @@ it("invites someone, and shows the link when it couldn't be emailed", async () =
   click("Invite someone");
   fireEvent.change(screen.getByLabelText("Their name"), { target: { value: "TEST Sam" } });
   fireEvent.change(screen.getByLabelText("Their email address"), { target: { value: "sam@example.com" } });
+  fireEvent.change(screen.getByLabelText(/Last day of their login/), { target: { value: "2027-04-30" } });
   click("Send invitation");
   expect(await screen.findByDisplayValue(/#\/invitation\/test/)).toBeInTheDocument();
   expect(screen.getByText(/only opens on the computer that runs CARDLOT/)).toBeInTheDocument();
-  expect(sentTo("/api/people/invitations")).toEqual({ name: "TEST Sam", email: "sam@example.com", role: "partner" });
+  expect(sentTo("/api/people/invitations")).toEqual({
+    ...{ name: "TEST Sam", email: "sam@example.com", role: "partner" },
+    last_day: "2027-04-30",
+  });
 });
 
 it("asks before switching off, and hands on the open to-dos", async () => {
@@ -77,4 +81,15 @@ it("asks for a second approver, and hands over only after a yes", async () => {
   expect(sentTo("/api/people/2/hand-over")).toBeUndefined();
   click("Yes, hand over");
   await waitFor(() => expect(sentTo("/api/people/2/hand-over")).toEqual({}));
+});
+
+it("changes the last day of someone's login, never an approver's", async () => {
+  people[2] = person(3, "jaren", "accountant", { last_day: "2027-04-30" });
+  render(<UsersTab me={1} say={say} />);
+  expect(await screen.findByText(/Login works through/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Last day of test-boss's login" })).toBeNull();
+  click("Last day of jaren's login");
+  fireEvent.change(screen.getByLabelText(/Last day of the login/), { target: { value: "" } });
+  click("Save");
+  await waitFor(() => expect(sentTo("/api/people/3/last-day")).toEqual({ last_day: null }));
 });

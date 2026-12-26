@@ -7,7 +7,7 @@ always at least one who can sign in (roles.check_approver_stays).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -16,7 +16,7 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import AuditLog, Role, User
 from ..permissions import permissions_of
-from . import auth, roles, todos
+from . import auth, business, roles, todos
 
 SIGN_INS = ("user.sign_in", "user.auto_sign_in")
 # What the owner who hands over becomes. The new owner can change it.
@@ -90,6 +90,30 @@ def switch_on(session: Session, actor: User, person: User) -> None:
     person.switched_off_at = None
     session.flush()
     audit.log(session, actor, "user.switch_on", "user", person.id, person.username)
+
+
+def set_last_day(session: Session, actor: User, person: User, last_day: date | None) -> None:
+    """The login stops by itself after ``last_day``, or goes on with None."""
+    roles.one_at_a_time(session, actor, person)
+    if person.id == actor.id:
+        raise PermissionDenied("Nobody can change how long their own login works.")
+    roles.check_may_give(actor, permissions_of(person))
+    check_last_day(session, last_day, person.role)
+    if last_day == person.last_day:
+        return
+    person.last_day = last_day
+    session.flush()
+    said = f"{person.username}: {last_day or 'no last day'}"
+    audit.log(session, actor, "user.last_day", "user", person.id, said)
+
+
+def check_last_day(session: Session, last_day: date | None, role: Role) -> None:
+    if last_day is None:
+        return
+    if role == Role.APPROVER:
+        raise BookkeepingError("The login of an approver can't end by itself, or nobody could post or lock the books.")
+    if last_day < business.today(session):
+        raise BookkeepingError("Pick a last day that isn't over yet. Switch the login off to stop it now.")
 
 
 def hand_over(session: Session, actor: User, person: User) -> None:

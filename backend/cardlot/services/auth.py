@@ -18,6 +18,7 @@ from ..errors import BookkeepingError, NotSignedIn
 from ..leaked_passwords import is_leaked
 from ..models import AuthToken, KnownDevice, PasswordLink, Role, User, as_utc
 from ..permissions import READY_MADE
+from . import business
 from .roles import check_figures
 
 SESSION_LENGTH = timedelta(hours=12)
@@ -32,6 +33,7 @@ MIN_PASSWORD_LENGTH = 15
 DEFAULT_USERNAME = "cardlot"
 DEFAULT_DISPLAY_NAME = "CARDLOT"
 WRONG_LOGIN_MESSAGE = "Wrong username or password."
+ENDED_MESSAGE = "This login worked through {day}. Ask whoever runs CARDLOT in your business for more time."
 SWITCHED_OFF_MESSAGE = "This login is switched off. Ask whoever runs CARDLOT in your business."
 
 # Says whether a new password is known from a break-in. Tests give their own, so they never go online.
@@ -104,8 +106,8 @@ def check_password(session: Session, username: str, password: str) -> User:
     right = verify_password(password, user.password_hash if user and user.password_hash else _NOBODYS_HASH)
     if user is None or not right:
         raise NotSignedIn(WRONG_LOGIN_MESSAGE)
-    if user.switched_off_at:  # said only to who knows the password, so it doesn't tell which logins exist
-        raise NotSignedIn(SWITCHED_OFF_MESSAGE)
+    if why := why_shut(session, user):  # said only to who knows the password, so it doesn't tell which logins exist
+        raise NotSignedIn(why)
     return user
 
 
@@ -199,6 +201,15 @@ def set_password(session: Session, user: User, new: str) -> None:
     audit.log(session, user, "user.password_new", "user", user.id, f"signed out {ended} session(s)")
 
 
+def why_shut(session: Session, user: User) -> str:
+    """Why this login doesn't work now, or ""."""
+    if user.switched_off_at:
+        return SWITCHED_OFF_MESSAGE
+    if user.last_day and business.today(session) > user.last_day:
+        return ENDED_MESSAGE.format(day=user.last_day)
+    return ""
+
+
 def shut_out(session: Session, user: User) -> None:
     """For a login that is switched off: every session ends, and a link for a new password stops working."""
     session.execute(delete(AuthToken).where(AuthToken.user_id == user.id))
@@ -242,8 +253,8 @@ def user_for_token(session: Session, token: str) -> User:
     if found is None or as_utc(found.expires_at) < datetime.now(UTC):
         raise NotSignedIn("Please sign in again.")
     user = session.get(User, found.user_id)
-    if user.switched_off_at:
-        raise NotSignedIn(SWITCHED_OFF_MESSAGE)
+    if why := why_shut(session, user):
+        raise NotSignedIn(why)
     return user
 
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -19,7 +19,7 @@ from ..db import start_transaction
 from ..errors import BookkeepingError, NotFound
 from ..models import Invitation, Role, User, as_utc
 from ..permissions import Permission, may, permissions_of
-from . import auth, business, roles
+from . import auth, business, people, roles
 from .password_links import TOKEN_BYTES, clean_email, hash_token
 
 WORKS_FOR = timedelta(days=7)
@@ -30,7 +30,7 @@ MAIL = """{sender} invites you to work in CARDLOT for {business}. Your role: {ro
 
 Pick your username and password here, within {days} days:
 {link}
-
+{until}
 The link works once and is only for you. Don't know {sender}? Then do nothing.
 """
 GONE = "This invitation was used already, was cancelled or is too old. Ask for a new one."
@@ -53,6 +53,7 @@ def invite(
     email: str,
     role: Role | None = None,
     business_role_id: int | None = None,
+    last_day: date | None = None,
     address: str,
 ) -> tuple[Invitation, str]:
     """Answers the link too. It is shown or emailed once, and can't be looked up later."""
@@ -61,6 +62,8 @@ def invite(
     invitation = Invitation(
         name=auth.clean_name(name), email=clean_email(email), role=role, business_role=business_role
     )
+    people.check_last_day(session, last_day, role)
+    invitation.last_day = last_day
     _check_email_is_free(session, invitation.email)
     if session.scalar(select(Invitation.id).where(Invitation.email == invitation.email)):
         raise BookkeepingError("This address has an invitation already. Send that one again, or cancel it.")
@@ -74,6 +77,7 @@ def send_again(session: Session, actor: User, invitation_id: int, address: str) 
     """A new link for another week. The one from before stops working."""
     roles.one_at_a_time(session, actor)
     invitation = _load(session, invitation_id)
+    people.check_last_day(session, invitation.last_day, invitation.role)
     _check_email_is_free(session, invitation.email)
     link = _new_link(session, actor, invitation, address)
     session.flush()
@@ -96,6 +100,7 @@ def mail_text(session: Session, invitation: Invitation, link: str) -> str:
         role=role_name(invitation),
         days=WORKS_FOR.days,
         link=link,
+        until=f"\nYour login works through {invitation.last_day}.\n" if invitation.last_day else "",
     )
 
 
@@ -103,20 +108,21 @@ def role_name(invitation: Invitation) -> str:
     return invitation.business_role.name if invitation.business_role else invitation.role.value
 
 
-def still_works(invitation: Invitation) -> bool:
+def still_works(session: Session, invitation: Invitation) -> bool:
     sender = invitation.invited_by
     return (
         as_utc(invitation.made_at) > datetime.now(UTC) - WORKS_FOR
         and sender.switched_off_at is None
         and may(sender, Permission.PEOPLE)
         and _permissions(invitation) <= permissions_of(sender)
+        and (invitation.last_day is None or business.today(session) <= invitation.last_day)
     )
 
 
 def find(session: Session, token: str) -> Invitation:
     """For the page behind the link."""
     invitation = session.scalar(select(Invitation).where(Invitation.token_hash == hash_token(token)))
-    if invitation is None or not still_works(invitation):
+    if invitation is None or not still_works(session, invitation):
         raise BookkeepingError(GONE)
     return invitation
 
@@ -147,6 +153,7 @@ def accept(session: Session, token: str, username: str, password: str, leaked: a
         role=business_role.started_from if business_role else invitation.role,
         business_role=business_role,
         password_hash=password_hash,
+        last_day=invitation.last_day,
     )
     said = f"{username} ({role_name(invitation)})"
     # Deleting is what uses it up: of two at the same moment, only one finds it still there.

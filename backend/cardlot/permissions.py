@@ -533,6 +533,7 @@ _ROUTES: dict[Permission, str] = {
         D /people/invitations/{invitation_id}
         P /people/{user_id}/switch-off
         P /people/{user_id}/switch-on
+        U /people/{user_id}/last-day
         P /people/{user_id}/hand-over
     """,
     Permission.BUSINESS: """

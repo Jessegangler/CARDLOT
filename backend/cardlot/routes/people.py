@@ -3,7 +3,7 @@ who may add people. The invited person's side is in routes/auth.py."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel
@@ -21,6 +21,7 @@ class PersonOut(UserOut):
     switched_off: bool
     last_sign_in_at: datetime | None
     open_todos: int
+    last_day: date | None  # the login stops by itself after it
 
     @classmethod
     def of(cls, person: people.Person) -> PersonOut:
@@ -29,6 +30,7 @@ class PersonOut(UserOut):
             switched_off=person.user.switched_off_at is not None,
             last_sign_in_at=person.last_sign_in_at and as_utc(person.last_sign_in_at),
             open_todos=person.open_todos,
+            last_day=person.user.last_day,
         )
 
 
@@ -42,17 +44,19 @@ class InvitationOut(BaseModel):
     business_role: str | None
     works: bool
     works_until: datetime
+    last_day: date | None  # of the login it makes
 
     @classmethod
-    def of(cls, invitation: Invitation) -> InvitationOut:
+    def of(cls, session: Session, invitation: Invitation) -> InvitationOut:
         return cls(
             id=invitation.id,
             name=invitation.name,
             email=invitation.email,
             role=invitation.role,
             business_role=invitation.business_role.name if invitation.business_role else None,
-            works=invitations.still_works(invitation),
+            works=invitations.still_works(session, invitation),
             works_until=as_utc(invitation.made_at) + invitations.WORKS_FOR,
+            last_day=invitation.last_day,
         )
 
 
@@ -68,6 +72,11 @@ class InviteIn(BaseModel):
     email: str
     role: Role | None = None
     business_role_id: int | None = None
+    last_day: date | None = None
+
+
+class LastDayIn(BaseModel):
+    last_day: date | None
 
 
 class SentOut(BaseModel):
@@ -122,6 +131,13 @@ def switch_on(user_id: int, session: DbSession, user: CurrentUser) -> PeopleOut:
     return _people(session)
 
 
+@router.put("/{user_id}/last-day")
+def set_last_day(user_id: int, body: LastDayIn, session: DbSession, user: CurrentUser) -> PeopleOut:
+    people.set_last_day(session, user, people.load(session, user_id), body.last_day)
+    session.commit()
+    return _people(session)
+
+
 @router.post("/{user_id}/hand-over")
 def hand_over(
     user_id: int, request: Request, session: DbSession, user: CurrentUser, afterwards: BackgroundTasks
@@ -141,7 +157,7 @@ def hand_over(
 def _people(session: Session) -> PeopleOut:
     return PeopleOut(
         people=[PersonOut.of(person) for person in people.everyone(session)],
-        invitations=[InvitationOut.of(invitation) for invitation in invitations.waiting(session)],
+        invitations=[InvitationOut.of(session, invitation) for invitation in invitations.waiting(session)],
     )
 
 
@@ -151,4 +167,4 @@ def _send(request: Request, session: Session, invitation: Invitation, link: str)
     session.commit()
     mailer = request.app.state.mailer
     emailed = mailer is not None and mailer.send_or_log(invitation.email, invitations.SUBJECT, text)
-    return SentOut(invitation=InvitationOut.of(invitation), link=None if emailed else link)
+    return SentOut(invitation=InvitationOut.of(session, invitation), link=None if emailed else link)

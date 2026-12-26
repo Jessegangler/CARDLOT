@@ -1,6 +1,7 @@
 // Settings › Users and roles: invite someone, and the invitations that wait for an answer (#581).
 
 import { useState, type FormEvent } from "react";
+import { shortDate } from "../bookkeeping/format";
 import { useAction } from "../bookkeeping/useLoad";
 import { when } from "./backupTimes";
 import { RoleOptions } from "./RoleOptions";
@@ -31,6 +32,7 @@ export function Invitations({ invitations, choices, reload, say }: Props) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState(FIRST_CHOICE);
+  const [lastDay, setLastDay] = useState("");
   const [toPassOn, setToPassOn] = useState<{ name: string; link: string } | null>(null);
   const action = useAction();
 
@@ -41,11 +43,12 @@ export function Invitations({ invitations, choices, reload, say }: Props) {
   const send = (event: FormEvent) => {
     event.preventDefault();
     void action.run(async () => {
-      sent(await invite(name, email, givenRole(role)));
+      sent(await invite(name, email, givenRole(role), lastDay));
       setOpen(false);
       setName("");
       setEmail("");
       setRole(FIRST_CHOICE);
+      setLastDay("");
     }, reload);
   };
   const sendAgain = (id: number) => action.run(async () => sent(await sendInvitationAgain(id)), reload);
@@ -64,6 +67,7 @@ export function Invitations({ invitations, choices, reload, say }: Props) {
             <b>{each.name}</b> · {each.works ? "Invited" : "Invitation ended"}
             <div className="set-about">
               {each.email} · {each.business_role ?? ROLE_NAMES[each.role]}
+              {each.last_day ? ` · login through ${shortDate(each.last_day)}` : ""}
               {each.works ? ` · the link works until ${when(each.works_until)}` : " · send it again for a new link"}
             </div>
           </div>
@@ -119,6 +123,10 @@ export function Invitations({ invitations, choices, reload, say }: Props) {
               <select className="in" value={role} onChange={(e) => setRole(e.target.value)}>
                 <RoleOptions choices={choices} />
               </select>
+            </label>
+            <label>
+              <span className="lbl">Last day of their login (empty: it goes on)</span>
+              <input className="in" type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
             </label>
           </div>
           <div className="set-row-buttons">

@@ -1,6 +1,6 @@
 """Inviting people, switching them off and handing over (#581), and every way to misuse a link. Everyone is made up."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from conftest import TEST_PASSWORD, sign_in
@@ -299,3 +299,46 @@ def test_the_browser_that_signs_in_by_itself_is_never_one_switched_off(session):
     assert auth.auto_sign_in(session)[1] is second
     with pytest.raises(BookkeepingError, match="switched off"):
         new_link(session, first, "http://test")
+
+
+# A login with a last day (#435)
+
+
+def move_last_day(client, username, day):
+    """As if time went by: a day that is over can't be picked."""
+    with session_scope(client.app.state.session_factory) as session:
+        session.scalars(select(User).where(User.username == username)).one().last_day = day
+
+
+def test_an_accountants_login_looks_only_and_ends_after_its_last_day(client, approver):
+    token = invite(client, approver, role="accountant", last_day="2099-04-30")
+    assert accept(client, token).status_code == 200
+    accountant = sign_in(client, "test-sam")
+    assert client.get("/api/bookkeeping/year-end/2026/package", headers=accountant).status_code == 200
+    assert client.post("/api/bookkeeping/year-end/2026/profit-split", headers=accountant).status_code == 403
+    sam = people(client, approver)[0]["test-sam"]
+    assert sam["last_day"] == "2099-04-30"
+
+    move_last_day(client, "test-sam", date(2020, 4, 30))
+
+    assert me(client, accountant).status_code == 401
+    body = {"username": "test-sam", "password": TEST_PASSWORD}
+    refused = client.post("/api/auth/sign-in", json=body)
+    assert refused.status_code == 401 and "2020-04-30" in refused.json()["detail"]
+    longer = client.put(f"{PEOPLE}/{sam['id']}/last-day", json={"last_day": None}, headers=approver)
+    assert longer.status_code == 200
+    assert me(client, sign_in(client, "test-sam")).status_code == 200
+
+
+def test_a_last_day_is_not_over_yet_and_never_an_approvers(client, approver, partner_id):
+    def refused(url, **body):
+        answer = client.request("PUT" if "last-day" in url else "POST", url, json=body, headers=approver)
+        assert answer.status_code == 400
+        return answer.json()["detail"]
+
+    url = f"{PEOPLE}/{partner_id}/last-day"
+    assert "over yet" in refused(url, last_day="2020-01-01")
+    assert "over yet" in refused(INVITATIONS, **SAM | {"last_day": "2020-01-01"})
+    assert "approver" in refused(INVITATIONS, **SAM | {"role": "approver", "last_day": "2099-01-01"})
+    client.put(url, json={"last_day": "2099-01-01"}, headers=approver)
+    assert "Take that date away" in client.post(f"{PEOPLE}/{partner_id}/hand-over", headers=approver).json()["detail"]

@@ -234,6 +234,7 @@ WORDINGS = {
     "invitation.cancel": Wording(SYSTEM, "Cancelled the invitation of"),
     "user.join": Wording(SYSTEM, "Joined with an invitation:"),
     "user.switch_off": Wording(SYSTEM, "Switched off the login of"),
+    "user.last_day": Wording(SYSTEM, "Set the last day of the login of"),
     "user.switch_on": Wording(SYSTEM, "Switched on the login of"),
     "user.hand_over": Wording(SYSTEM, "Handed CARDLOT over to"),
     "user.role": Wording(SYSTEM, "Changed a role:"),
