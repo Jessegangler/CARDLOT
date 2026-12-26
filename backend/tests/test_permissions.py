@@ -148,6 +148,8 @@ APPROVER_ONLY = """
     PUT /sabo/ebay-auto-end
     POST /bookkeeping/xero-comparison
     GET /connections/ebay-notices
+    PUT /business/tax-changes/{from_day}
+    DELETE /business/tax-changes/{from_day}
     GET /business/owners/shares
     PUT /business/owners/shares
     DELETE /business/owners/shares

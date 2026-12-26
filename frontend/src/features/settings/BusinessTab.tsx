@@ -17,6 +17,8 @@ import { SalesTaxCard } from "./SalesTaxCard";
 import { ShowJobs } from "./ShowJobs";
 import { Sports } from "./Sports";
 import { STATES } from "./states";
+import { TaxChanges } from "./TaxChanges";
+import { TAX_CHOICES } from "./taxChoices";
 import { WhatWeUse } from "./WhatWeUse";
 
 const ZONES = [
@@ -67,15 +69,8 @@ const TYPE_QUESTIONS: {
   {
     field: "tax_treatment",
     label: "How it files its federal income taxes",
-    why: "Decides whether Tax time splits the profit between the owners. Two LLCs can file differently, so CARDLOT asks. Not sure? Everything works, only the split waits.",
-    choices: [
-      ["owners_return", "On the owner's own tax return"],
-      ["partnership", "As a partnership (Form 1065)"],
-      ["s_corporation", "As an S corporation (Form 1120-S)"],
-      ["c_corporation", "As a C corporation (Form 1120)"],
-      ["other", "Something else"],
-      ["not_sure", "I'm not sure"],
-    ],
+    why: "Decides which forms Tax time names, and whether it splits the profit between the owners. Two LLCs can file differently, so CARDLOT asks how yours already does. Not sure? Everything works, only the forms and the split wait.",
+    choices: TAX_CHOICES,
   },
 ];
 const OPEN_ANSWERS = ["", "other", "not_sure"];
@@ -98,6 +93,9 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
     <>
       <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />
       {isApprover ? <Owners say={say} /> : null}
+      {isApprover && business.data.tax_treatment ? (
+        <TaxChanges changes={business.data.tax_changes ?? []} say={say} reload={business.reload} />
+      ) : null}
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
       <SalesTaxCard isApprover={isApprover} say={say} />
       {uses("todos") ? <NoteSubjects isApprover={isApprover} /> : null}

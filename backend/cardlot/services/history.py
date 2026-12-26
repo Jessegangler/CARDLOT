@@ -204,6 +204,8 @@ WORDINGS = {
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
     "ebay.auto_end": Wording(SYSTEM, 'Switched "End a listing by itself when its card is sold somewhere else":'),
     "business.save": Wording(SYSTEM, "Changed the business details:"),
+    "business.tax_change": Wording(SYSTEM, "The business files its taxes another way from"),
+    "business.remove_tax_change": Wording(SYSTEM, "Took back the change of how the business files its taxes, from"),
     "owners.change": Wording(SYSTEM, "Changed who owns the business, from"),
     "owners.remove_change": Wording(SYSTEM, "Took back the change of owners from"),
     "owners.edit": Wording(SYSTEM, "Changed the owner"),

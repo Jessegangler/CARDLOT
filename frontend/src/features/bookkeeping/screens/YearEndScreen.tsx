@@ -73,6 +73,26 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
           </button>
           <ErrorNote text={download.error} />
         </Card>
+        <Card title={s?.filing.title ?? "How the business files"} flow="B8 C">
+          <LoadState {...summary}>
+            {s?.filing.review ? (
+              <p>
+                {s.filing.review} Everything else goes on, and the package has the books as they are: no form is picked
+                and nothing is split.
+              </p>
+            ) : s ? (
+              <>
+                <p>{s.filing.forms}</p>
+                <p className="bkMuted">To go over with your accountant:</p>
+                <ul>
+                  {s.filing.checklist.map((point) => (
+                    <li key={point}>{point}</li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </LoadState>
+        </Card>
         <Card title={s?.no_split_because ? "Net profit" : "Each partner's share"} flow="B8 C">
           <LoadState {...summary}>
             {s ? (

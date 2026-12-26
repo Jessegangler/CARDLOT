@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit, us_time
-from ..errors import BookkeepingError
+from ..errors import BookkeepingError, NotFound
 from ..models import (
     Account,
     BusinessProfile,
@@ -19,6 +19,7 @@ from ..models import (
     JournalEntry,
     JournalLine,
     PeriodLock,
+    TaxChange,
     User,
     utcnow,
 )
@@ -152,6 +153,61 @@ def _clean_type(session: Session, row: BusinessProfile, details: dict[str, str |
     return answers
 
 
+def tax_changes(session: Session) -> list[TaxChange]:
+    """The days the business files another way from, oldest first."""
+    return list(session.scalars(select(TaxChange).order_by(TaxChange.from_day)))
+
+
+def treatments_between(session: Session, first: date, last: date) -> list[str]:
+    """How the business files in these days, in order: more than one when it changed. "" is a question not answered."""
+    ways = [profile(session).tax_treatment]
+    for change in tax_changes(session):
+        if change.from_day <= first:
+            ways = [change.treatment]
+        elif change.from_day <= last and change.treatment != ways[-1]:
+            ways.append(change.treatment)
+    return ways
+
+
+def save_tax_change(session: Session, user: User | None, from_day: date, treatment: str) -> None:
+    """The business files another way from ``from_day`` on. The same day again replaces what it said."""
+    require(user, "change how the business files its taxes", Permission.BUSINESS)
+    if treatment not in TAX_TREATMENTS:
+        raise BookkeepingError("Pick how the business files its taxes from the list.")
+    if not profile(session).tax_treatment:
+        raise BookkeepingError("Answer and save first how the business files its taxes now.")
+    _refuse_closed_day(session, from_day)
+    [was] = treatments_between(session, from_day, from_day)
+    session.merge(TaxChange(from_day=from_day, treatment=treatment))
+    session.flush()
+    said = f"{from_day}: {_plain(treatment)} (was {_plain(was)})"
+    audit.log(session, user, "business.tax_change", "business", ROW_ID, said)
+
+
+def remove_tax_change(session: Session, user: User | None, from_day: date) -> None:
+    """Take back a change that was a mistake: the way from before it goes on."""
+    require(user, "change how the business files its taxes", Permission.BUSINESS)
+    change = session.get(TaxChange, from_day)
+    if change is None:
+        raise NotFound("There is no change on that day.")
+    _refuse_closed_day(session, from_day)
+    session.delete(change)
+    session.flush()
+    said = f"{from_day}: {_plain(change.treatment)}"
+    audit.log(session, user, "business.remove_tax_change", "business", ROW_ID, said)
+
+
+def _refuse_closed_day(session: Session, day: date) -> None:
+    closed = closed_through(session)
+    if closed is not None and day <= closed:
+        raise BookkeepingError(f"The books are closed through {closed}. Pick a later day.")
+
+
+def _plain(answer: str) -> str:
+    """An answer of TYPE_CHOICES as History says it: "s corporation"."""
+    return answer.replace("_", " ")
+
+
 def bank_account_id(session: Session) -> int:
     """The account the business banks in, or 0 while the books have none."""
     return acct.find_account_id(session, acct.BUSINESS_BANK) or 0
@@ -210,7 +266,11 @@ def save(session: Session, user: User | None, details: dict[str, str | int]) -> 
             raise BookkeepingError("Pick a bank account from the list.")
         cleaned["bank_account_id"] = bank
     cleaned |= _clean_type(session, row, details)
-    changed = [key.replace("_", " ") for key, value in cleaned.items() if getattr(row, key) != value]
+    changed = [
+        _plain(key) + (f" (was {_plain(was)})" if key in TYPE_CHOICES and (was := getattr(row, key)) else "")
+        for key, value in cleaned.items()
+        if getattr(row, key) != value
+    ]
     for key, value in cleaned.items():
         setattr(row, key, value)
     session.add(row)
