@@ -16,6 +16,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI
+from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -29,7 +30,7 @@ from ..leaked_passwords import is_leaked
 from ..models import as_utc
 from ..routes import papers
 from ..services import auth, second_step
-from . import accounts, sign_in
+from . import accounts, closing, sign_in
 from .businesses import DESK_DIR, Business, Businesses, DeskProblem
 from .ebay_for_all import EbayForAll
 from .headers import DESK_ONLY, MORE_BUSINESSES, PASSWORD_AT, PERSON, SECOND_STEP, YES
@@ -80,9 +81,10 @@ def no_cookies() -> CookieJar:
 
 
 class FrontDesk:
-    def __init__(self, businesses: Businesses, server: ThisServer) -> None:
+    def __init__(self, businesses: Businesses, server: ThisServer, session_factory: sessionmaker[Session]) -> None:
         self.businesses = businesses
         self.server = server
+        self.session_factory = session_factory
         self._lines: dict[int, httpx.AsyncClient] = {}
 
     def visit_of(self, request: Request) -> Visit:
@@ -125,6 +127,7 @@ class FrontDesk:
             self.businesses.clean_up(self.server)
         except DeskProblem as problem:
             logger.error("A half-made business could not be deleted: %s", problem)
+        closing.delete_what_is_closed(self.businesses, self.server, self.session_factory)
         for problem in open_all(self.server, self.businesses.open_ones()):
             logger.error(problem)
 
@@ -133,8 +136,8 @@ def create_desk(
     desk_dir: Path, server: ThisServer, settings: DeskSettings, leaked: Callable[[str], bool] = is_leaked
 ) -> FastAPI:
     businesses = Businesses(desk_dir)
-    engine = accounts.open_database(desk_dir)
-    desk = FrontDesk(businesses, server)
+    session_factory = make_session_factory(accounts.open_database(desk_dir))
+    desk = FrontDesk(businesses, server, session_factory)
     ebay = EbayForAll(businesses, server, settings.notice_receiver)
 
     @asynccontextmanager
@@ -143,6 +146,8 @@ def create_desk(
         threading.Thread(target=desk.open_everything, daemon=True).start()
         stop = threading.Event()
         threading.Thread(target=keep_backed_up, args=(desk_dir, stop), daemon=True).start()
+        closed = (businesses, server, session_factory, stop)
+        threading.Thread(target=closing.keep_deleting, args=closed, daemon=True).start()
         threading.Thread(target=ebay.keep_going, args=(stop,), daemon=True).start()
         yield
         stop.set()
@@ -158,6 +163,8 @@ def create_desk(
         except NoBusiness:
             return JSONResponse({"detail": "Pick a business first.", "pick_business": True}, 403)
         business = visit.business
+        if why := closing.why_not(business, request.method, path):
+            return _refused(403, why)
         line = desk.line_to(business)
         has_body = "content-length" in request.headers or "transfer-encoding" in request.headers
         asked = line.build_request(
@@ -198,7 +205,7 @@ def create_desk(
     app.state.address = settings.address
     app.state.mailer = settings.mailer
     app.state.leaked_password_check = leaked
-    app.state.session_factory = make_session_factory(engine)
+    app.state.session_factory = session_factory
     app.state.second_step_key = second_step.load_key(desk_dir)
     app.state.second_step_required = accounts.needs_second_step
     # Always online, always with sign-in, and not a business itself (deps.py asks these).
@@ -210,6 +217,7 @@ def create_desk(
     app.add_api_route("/api/health", desk_health)
     app.add_route("/api/auth/me", pass_on)  # what someone may do is for the business to say
     app.include_router(sign_in.router)
+    app.include_router(closing.router)
     app.add_route("/api/auth/{path:path}", nothing_here, methods=METHODS)
     # Everyone may read these, also without signing in.
     app.add_api_route("/api/papers", papers.list_papers)

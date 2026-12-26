@@ -1,7 +1,8 @@
-# Deletes business %i after making it stopped halfway (docs/ONLINE.md). The front desk starts this. It refuses once
-# somebody has a password at that business. setup.sh copies this to /etc/systemd/system.
+# Deletes business %i after making it stopped halfway, or after its owner closed the account (docs/ONLINE.md). The front
+# desk starts this. Once somebody has a password at that business, it refuses until the day on which the business itself
+# says that it may go. setup.sh copies this to /etc/systemd/system.
 [Unit]
-Description=Delete the half-made CARDLOT business %i
+Description=Delete the half-made or closed CARDLOT business %i
 
 [Service]
 Type=oneshot
