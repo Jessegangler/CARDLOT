@@ -17,7 +17,7 @@ import { ROLE_NAMES } from "../features/settings/usersApi";
 import { invitationToken, passwordLinkToken } from "./passwordLink";
 import { appInitialState } from "./initialState.js";
 import { addressOf, hasOpenPage, insteadOf, opening, pageAt, turnedOffPage } from "./pageAddress";
-import { PARTNER_COLORS } from "../lib/partnerColors";
+import { ownerColor } from "../lib/owners";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
 import { calendarInitialState } from "../features/calendar/initialState.js";
 import { operationsInitialState } from "../features/operations/initialState.js";
@@ -378,7 +378,7 @@ export class AppLogic {
       canPost: can("post"),
       // Who the account circle shows. A partner picked on Home has no picture there: the picture is the login's.
       accountName: s.tryingAs || s.meName || s.me,
-      accountColor: PARTNER_COLORS[s.me],
+      accountColor: ownerColor(s.me),
       accountPicture: s.tryingAs ? null : s.mePicture,
       canChangePicture: !s.tryingAs,
       meRole: s.roleName,

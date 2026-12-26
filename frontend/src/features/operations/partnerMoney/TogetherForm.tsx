@@ -1,10 +1,11 @@
 // Cash from the partners, each their own amount, in one save. An empty box means that partner put nothing in.
 
 import { useState } from "react";
+import { currentOwners, ownerName, ownerWord } from "../../../lib/owners";
 import { useAction } from "../../bookkeeping/useLoad";
-import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
+import { formatCents } from "../../inventory/purchase/purchaseLogic";
 import { postTogether } from "./partnerMoneyApi";
-import { LONGEST_NOTE, PARTNER_ORDER, readAmounts, type ContributionType } from "./partnerMoneyLogic";
+import { LONGEST_NOTE, readAmounts, type ContributionType } from "./partnerMoneyLogic";
 
 interface TogetherFormProps {
   contributionType: ContributionType;
@@ -16,11 +17,11 @@ interface TogetherFormProps {
 }
 
 export function TogetherForm({ contributionType, date, postNow, onSaved, onClose }: TogetherFormProps) {
-  const [typed, setTyped] = useState<Record<PartnerName, string>>({ jesse: "", lucas: "", jaren: "" });
+  const [typed, setTyped] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   const { busy, error, run } = useAction();
   const { amounts, totalCents, ok } = readAmounts(typed);
-  const who = PARTNER_ORDER.filter((partner) => amounts[partner]).map((partner) => PARTNER_LABELS[partner]);
+  const who = Object.keys(amounts).map(ownerName);
 
   const save = () =>
     run(
@@ -31,12 +32,12 @@ export function TogetherForm({ contributionType, date, postNow, onSaved, onClose
   return (
     <>
       <div className="purchase-grid">
-        {PARTNER_ORDER.map((partner) => (
+        {currentOwners().map(({ key: partner, name }) => (
           <label key={partner}>
-            <span className="lbl">{PARTNER_LABELS[partner]} put in</span>
+            <span className="lbl">{name} put in</span>
             <input
               className="in"
-              value={typed[partner]}
+              value={typed[partner] ?? ""}
               onChange={(e) => setTyped({ ...typed, [partner]: e.target.value })}
               placeholder="$0.00"
               inputMode="decimal"
@@ -55,7 +56,8 @@ export function TogetherForm({ contributionType, date, postNow, onSaved, onClose
         </label>
       </div>
       <div className="lbl">
-        Together {formatCents(totalCents)}. Each amount goes to that partner's capital, and can be changed below later.
+        Together {formatCents(totalCents)}. Each amount goes to that {ownerWord()}'s capital, and can be changed below
+        later.
       </div>
       {error ? (
         <div role="alert" className="purchase-error">

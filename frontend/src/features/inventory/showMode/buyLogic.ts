@@ -3,6 +3,7 @@
  * price of its own shares the rest evenly, as services/show_prices.py does when it books the buy. Pure functions.
  */
 
+import { firstPick } from "../../../lib/owners";
 import {
   PAYMENT_LABELS,
   parseDollarsToCents,
@@ -18,7 +19,9 @@ import { newClientId, SHOW_PAYMENT_LABELS, type OpenShow, type ShowBuy } from ".
 export const BUY_PAYMENT_LABELS = {
   ...SHOW_PAYMENT_LABELS,
   bank: PAYMENT_LABELS.bank,
-  partner_personal: PAYMENT_LABELS.partner_personal,
+  get partner_personal() {
+    return PAYMENT_LABELS.partner_personal;
+  },
 };
 
 export interface BuyCard {
@@ -53,7 +56,7 @@ export function emptyBuy(vendor = ""): BuyDraft {
     pileCount: "",
     total: "",
     payment: "show_cash",
-    partner: "lucas",
+    partner: firstPick(),
     personalChoice: null,
   };
 }

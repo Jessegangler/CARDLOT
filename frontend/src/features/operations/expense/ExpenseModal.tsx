@@ -6,6 +6,8 @@
 // The vendor is typed as text, so `vendor_id` stays null.
 
 import { useEffect, useMemo, useState } from "react";
+import { firstPick } from "../../../lib/owners";
+import { WhichOwner } from "../../inventory/purchase/WhichOwner";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
@@ -14,9 +16,7 @@ import { useEscapeToClose } from "../../../lib/useEscape";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../../inventory/inventory.css";
 import {
-  PARTNER_LABELS,
   formatCents,
-  type PartnerName,
   type PaymentMethod,
   type PersonalPaymentChoice,
   waysToPay,
@@ -25,8 +25,6 @@ import { NameBox } from "../../inventory/suggest/FormBoxes";
 import { buildExpenseRequest, postExpense } from "./expenseApi";
 import { loadExpenseKinds } from "./expenseKindsApi";
 import { buildExpensePreview } from "./expenseLogic";
-
-const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
 
 /** Today's date on this device, as YYYY-MM-DD. */
 function todayLocal(): string {
@@ -46,7 +44,7 @@ export function ExpenseModal({ v }: ViewProps) {
   const [amount, setAmount] = useState("");
   const [salesTax, setSalesTax] = useState("");
   const [payment, setPayment] = useState<PaymentMethod>("bank");
-  const [partner, setPartner] = useState<PartnerName>("lucas");
+  const [partner, setPartner] = useState(firstPick);
   const [personalChoice, setPersonalChoice] = useState<PersonalPaymentChoice>(null);
   const [note, setNote] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
@@ -145,16 +143,7 @@ export function ExpenseModal({ v }: ViewProps) {
           </label>
           {payment === "partner_personal" ? (
             <>
-              <label>
-                <span className="lbl">Which partner paid *</span>
-                <select className="in" value={partner} onChange={(e) => setPartner(e.target.value as PartnerName)}>
-                  {PARTNER_ORDER.map((name) => (
-                    <option key={name} value={name}>
-                      {PARTNER_LABELS[name]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <WhichOwner value={partner} onChange={setPartner} />
               <label>
                 <span className="lbl">Pay back, or add to capital? *</span>
                 <select

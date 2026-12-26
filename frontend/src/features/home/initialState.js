@@ -3,7 +3,7 @@
 /** @param {import('../../app/appLogic.js').AppLogic} _logic */
 export function homeInitialState(_logic) {
   return {
-    tasks: { Jesse: [], Jaren: [], Lucas: [] },
+    tasks: {},
     notes: [],
     /** The note that was just thrown away, for as long as it can be brought back. */
     thrownNote: null,

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..models import MileageLeg
 from ..money import fmt
-from . import mileage_legs
+from . import mileage_legs, owner_accounts
 from .expenses import Trip
 from .report_files import Table
 
@@ -32,15 +32,16 @@ def rate_for(day: date) -> Decimal:
 def log_table(session: Session, year: int) -> Table:
     """Every drive of the calendar year, then each driver's totals."""
     legs = mileage_legs.legs_in_year(session, year)
+    names = {owner.key: owner.name for owner in owner_accounts.all_owners(session)}
     table = [[f"Mileage log, Jan 1 to Dec 31, {year}"]]
     table.append(
         ["Date", "Driver", "Category", "Event", "From", "To", "Miles", "Miles from", "Purpose"]
         + ["Rate (cents a mile)", "Mileage", "Parking", "Tolls", "Total"]
     )
-    table += [_drive_row(leg) for leg in legs]
+    table += [_drive_row(leg, names[leg.driver]) for leg in legs]
     table += [[], ["Totals", "Drives", "Miles", "Mileage", "Parking", "Tolls", "Total"]]
     for driver in sorted({leg.driver for leg in legs}):
-        table.append(_total_row(driver.title(), [leg for leg in legs if leg.driver == driver]))
+        table.append(_total_row(names[driver], [leg for leg in legs if leg.driver == driver]))
     table.append(_total_row("All drivers", legs))
     return table
 
@@ -54,11 +55,11 @@ def _miles(tenths: int) -> Decimal:
     return Decimal(tenths) / 10
 
 
-def _drive_row(leg: MileageLeg) -> list[str]:
+def _drive_row(leg: MileageLeg, driver: str) -> list[str]:
     mileage = _mileage_cents(leg)
     return [
         leg.trip_date.isoformat(),
-        leg.driver.title(),
+        driver,
         leg.category,
         leg.event,
         leg.from_place,

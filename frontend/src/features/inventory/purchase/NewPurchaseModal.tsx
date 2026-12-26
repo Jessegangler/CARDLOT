@@ -16,6 +16,8 @@
 // What is typed is kept on the server as a draft until everything is saved (purchaseDraft.ts, #518).
 // BACKEND (B1 B): a partly entered lot (some cards held as "not yet entered" cost) has no endpoint yet.
 
+import { currentOwners, firstPick } from "../../../lib/owners";
+import { WhichOwner } from "./WhichOwner";
 import { uses } from "../../../lib/features";
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
@@ -34,13 +36,11 @@ import { newClientId } from "../showMode/showModeLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { buildPurchaseRequest, newLotFor, postPurchase } from "./purchaseApi";
 import {
-  PARTNER_LABELS,
   PURCHASE_CHANNELS,
   purchaseChannels,
   buildPurchasePreview,
   countCards,
   formatCents,
-  type PartnerName,
   type PaymentMethod,
   type PersonalPaymentChoice,
   type PurchaseChannel,
@@ -52,7 +52,6 @@ import { PurchaseDraftOffer } from "./PurchaseDraftOffer";
 import { resellProblems } from "./resellLogic";
 
 type PurchaseType = "cards" | "bulk_lot";
-const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
 
 /** Today's date on this device, as YYYY-MM-DD (the format a date input and the server both use). */
 function todayLocal(): string {
@@ -80,7 +79,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
   const [vendor, setVendor] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [payment, setPayment] = useState<PaymentMethod>("bank");
-  const [partner, setPartner] = useState<PartnerName>("lucas");
+  const [partner, setPartner] = useState(firstPick);
   const [personalChoice, setPersonalChoice] = useState<PersonalPaymentChoice>(null);
   const [channel, setChannel] = useState<PurchaseChannel>("none");
   const [entries, setEntries] = useState<CardEntry[]>(() => [newEntry()]);
@@ -121,7 +120,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
     setVendor(saved.vendor);
     setDate(saved.date);
     setPayment(waysToPay().some(([method]) => method === saved.payment) ? saved.payment : "bank");
-    setPartner(PARTNER_ORDER.includes(saved.partner) ? saved.partner : partner);
+    setPartner(currentOwners().some((owner) => owner.key === saved.partner) ? saved.partner : partner);
     setPersonalChoice(saved.personalChoice);
     setChannel(saved.channel in PURCHASE_CHANNELS ? saved.channel : "none");
     setEntries(cards.entries);
@@ -265,16 +264,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
           </label>
           {payment === "partner_personal" ? (
             <>
-              <label>
-                <span className="lbl">Which partner paid *</span>
-                <select className="in" value={partner} onChange={(e) => setPartner(e.target.value as PartnerName)}>
-                  {PARTNER_ORDER.map((name) => (
-                    <option key={name} value={name}>
-                      {PARTNER_LABELS[name]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <WhichOwner value={partner} onChange={setPartner} />
               <label>
                 <span className="lbl">Pay back, or add to capital? *</span>
                 <select

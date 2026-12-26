@@ -74,6 +74,16 @@ def parts(session: Session, first: date, last: date) -> list[Part]:
     return [Part(start.from_day, end, start.shares) for start, end in zip(starts, ends, strict=True)]
 
 
+def words_between(session: Session, owner: Owner, first: date, last: date) -> str:
+    """What the owner had during those days: "40%", or "40%, then 50%" when it changed."""
+    said: list[str] = []
+    for part in parts(session, first, last):
+        words = share_words(part.shares.get(owner.id, 0))
+        if part.shares and words not in said[-1:]:
+            said.append(words)
+    return ", then ".join(said)
+
+
 def share_words(share: int) -> str:
     """ "40%", "33.33%", or "1/3" for a share that no percentage says exactly."""
     if share % HUNDREDTH_OF_A_PERCENT:

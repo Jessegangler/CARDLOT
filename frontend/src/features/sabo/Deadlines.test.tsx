@@ -10,7 +10,7 @@ vi.mock("../calendar/calendarApi", async (original) => ({
   loadEvents: vi.fn(),
   loadPaperDates: vi.fn(),
 }));
-vi.mock("../home/todosApi", () => ({ addTodo: vi.fn(), loadBoard: vi.fn(), PARTNERS: ["Jesse", "Lucas", "Jaren"] }));
+vi.mock("../home/todosApi", () => ({ addTodo: vi.fn(), loadBoard: vi.fn() }));
 
 describe("Deadlines", () => {
   afterEach(() => {

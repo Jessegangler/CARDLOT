@@ -18,6 +18,9 @@ class OwnerOut(BaseModel):
     key: str  # what purchases, drives and partner money are sent with
     name: str
     user_id: int | None
+    username: str  # their login's; "" without one
+    capital_account: str  # as the chart has it, such as "3100 Capital Account - Ann"
+    draws_account: str
     now: bool  # False for who left, or comes later
 
 
@@ -83,7 +86,16 @@ def list_owners(session: DbSession, _user: CurrentUser) -> list[OwnerOut]:
     now = owners.shares_on(session, business.today(session))
     ever = {owner_id for change in owners.changes(session) for owner_id in change.shares}
     return [
-        OwnerOut(id=owner.id, key=owner.key, name=owner.name, user_id=owner.user_id, now=owner.id in now)
+        OwnerOut(
+            id=owner.id,
+            key=owner.key,
+            name=owner.name,
+            user_id=owner.user_id,
+            username=owner.user.username if owner.user else "",
+            capital_account=owner_accounts.capital_label(session, owner),
+            draws_account=owner_accounts.draws_label(session, owner),
+            now=owner.id in now,
+        )
         for owner in owner_accounts.all_owners(session)
         if owner.id in ever
     ]

@@ -319,6 +319,7 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
     shares = list(csv.reader(io.StringIO(package.read("partner-shares.csv").decode())))
     assert [row[0] for row in shares[1:]] == ["Jesse", "Lucas", "Jaren", "Total"]
     cover = package.read("READ-ME-FIRST.txt").decode()
+    assert "A three-partner LLC taxed as a partnership; each partner holds one third." in cover
     assert "Net profit:" in cover and all(name in cover for name in year_end.FILE_GUIDE)
 
 

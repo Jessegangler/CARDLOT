@@ -4,7 +4,9 @@
  */
 
 import { loadBusiness } from "../features/settings/businessApi";
+import { loadOwners } from "../features/settings/ownersApi";
 import { ApiError, deleteJson, getJson, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
+import { setSignedInId } from "../lib/owners";
 
 const NOT_SIGNED_IN = 401;
 
@@ -76,12 +78,14 @@ export async function signIn(username: string, password: string, code = ""): Pro
     code,
   });
   if (!user) return "code";
-  return second_step_missing ? "setUp" : withBusinessYear(user);
+  return second_step_missing ? "setUp" : withBusiness(user);
 }
 
-/** Screens work out "this year" as they open, so the business year is read before the first one does. */
-async function withBusinessYear(user: SignedInUser): Promise<SignedInUser> {
-  await loadBusiness().catch(() => null); // Without an answer the year starts in January.
+/** Screens work out "this year" and list the owners as they open, so both are read before the first one does. */
+async function withBusiness(user: SignedInUser): Promise<SignedInUser> {
+  setSignedInId(user.id);
+  // Without an answer the year starts in January, and the lists of owners are empty.
+  await Promise.all([loadBusiness().catch(() => null), loadOwners().catch(() => null)]);
   return user;
 }
 
@@ -103,7 +107,7 @@ export async function signOut(): Promise<void> {
 export async function restoreSession(): Promise<SignedInUser | "setUp" | null> {
   try {
     const me = await onceServerIsUp(loadMe);
-    return me.second_step_missing ? "setUp" : await withBusinessYear(me);
+    return me.second_step_missing ? "setUp" : await withBusiness(me);
   } catch {
     return autoSignIn();
   }
@@ -113,7 +117,7 @@ async function autoSignIn(): Promise<SignedInUser | null> {
   try {
     // Only the server knows if sign-in is on, so wait for it.
     const { user } = await onceServerIsUp(() => postJson<SignInResponse>("/api/auth/auto-sign-in", {}));
-    return await withBusinessYear(user);
+    return await withBusiness(user);
   } catch {
     return null;
   }
