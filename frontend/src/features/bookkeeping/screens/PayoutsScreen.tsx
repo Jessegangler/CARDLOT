@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { getJson } from "../../../lib/apiClient";
-import { serverTime } from "../../../lib/serverTime";
 import { uses } from "../../../lib/features";
+import { serverTime } from "../../../lib/serverTime";
 import { loadLowValueCards } from "../../inventory/lowValue/lowValueApi";
 import { loadEbayHealth } from "../../sabo/ebayHealthApi";
 import { booksApi, type Card as CardRow, type FetchedPayouts, type PayoutLine } from "../api";
@@ -19,6 +19,8 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
   const openId = focusedId(focus) ?? (list.find((payout) => payout.status === "draft") ?? list[0])?.id;
 
   const health = useLoad(loadEbayHealth);
+  // With eBay turned off (#492) it is still asked while connected, because its sales keep coming in.
+  const usesEbay = uses("ebay") || Boolean(health.data?.connected);
   const fetching = useAction();
   const [fetched, setFetched] = useState<FetchedPayouts | null>(null);
   const fromEbay = () =>
@@ -31,21 +33,25 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
   return (
     <div className="bkGrid bkPayouts">
       <Card title="All payouts" flow="B2">
-        <div className="bkRow" style={{ margin: "6px 0" }}>
-          <button className="btn2" disabled={fetching.busy} onClick={fromEbay}>
-            {fetching.busy ? "Asking eBay…" : "Get payouts from eBay"}
-          </button>
-          <span>Or drop the payout file: on eBay, Seller Hub › Payments › Reports.</span>
-        </div>
-        {health.data?.payouts_checked_at ? (
-          <div className="bkMuted">
-            CARDLOT looks by itself about once an hour. eBay last answered{" "}
-            {serverTime(health.data.payouts_checked_at).toLocaleString("en-US", {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-            .
-          </div>
+        {usesEbay ? (
+          <>
+            <div className="bkRow" style={{ margin: "6px 0" }}>
+              <button className="btn2" disabled={fetching.busy} onClick={fromEbay}>
+                {fetching.busy ? "Asking eBay…" : "Get payouts from eBay"}
+              </button>
+              <span>Or drop the payout file: on eBay, Seller Hub › Payments › Reports.</span>
+            </div>
+            {health.data?.payouts_checked_at ? (
+              <div className="bkMuted">
+                CARDLOT looks by itself about once an hour. eBay last answered{" "}
+                {serverTime(health.data.payouts_checked_at).toLocaleString("en-US", {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+                .
+              </div>
+            ) : null}
+          </>
         ) : null}
         <ErrorNote text={fetching.error} />
         {fetched ? (
@@ -64,7 +70,7 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
           loading={payouts.loading}
           error={payouts.error}
           empty={payouts.data?.length === 0}
-          emptyText="No payouts yet. Drop an eBay payout CSV on the dashboard."
+          emptyText={usesEbay ? "No payouts yet. Drop an eBay payout CSV on the dashboard." : "No payouts yet."}
         >
           <div className="wide-table">
             <table className="bkTable bkStack">

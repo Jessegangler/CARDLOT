@@ -105,7 +105,7 @@ def bank_choices(session: Session) -> list[Account]:
     """The accounts that can be the business bank: not the cash box, PayPal or Venmo, which have their own rules."""
     others = (acct.PAYPAL, acct.VENMO)
     rows = session.scalars(select(Account).where(Account.active).order_by(Account.name))
-    return [row for row in rows if row.is_bank and row.name not in others and row.code != acct.CASH_ON_HAND]
+    return [row for row in rows if row.is_bank and row.name not in others and row.books_as != acct.CASH_ON_HAND]
 
 
 def bank_fixed_because(session: Session) -> str:

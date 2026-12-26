@@ -13,7 +13,7 @@
 import { onRefused } from "../lib/apiClient";
 import { can, setPermissions } from "../lib/whoIsIn";
 import { ROLE_NAMES } from "../features/settings/usersApi";
-import { passwordLinkToken } from "./passwordLink";
+import { invitationToken, passwordLinkToken } from "./passwordLink";
 import { appInitialState } from "./initialState.js";
 import { addressOf, hasOpenPage, insteadOf, opening, pageAt, turnedOffPage } from "./pageAddress";
 import { PARTNER_COLORS } from "../lib/partnerColors";
@@ -72,7 +72,7 @@ export class AppLogic {
 
   /** Signs the user straight in if the server allows it (see session.ts), or else shows the sign-in screen. */
   async resumeSession() {
-    if (passwordLinkToken()) {
+    if (passwordLinkToken() || invitationToken()) {
       this.setState({ screen: "login" }); // the link from the email opens its own page there, signed in or not
       return;
     }

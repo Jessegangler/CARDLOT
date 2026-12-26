@@ -25,7 +25,7 @@ from ..models import (
 )
 from ..money import split_proportional
 from . import accounts as acct
-from .chart import add_recommended_accounts
+from .chart import add_for_posting
 from .ledger import LineInput
 
 BASIS_POINTS = 10_000
@@ -43,7 +43,7 @@ def fee_cents(deal: Consignment, price_cents: int, cards: int = 1) -> int:
 
 def account_id(session: Session, code: str) -> int:
     if code in ADDED_WHEN_NEEDED and acct.find_account_id(session, code) is None:
-        add_recommended_accounts(session, only=frozenset({code}))
+        add_for_posting(session, code)
     return acct.account_id(session, code)
 
 

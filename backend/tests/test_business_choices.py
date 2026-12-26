@@ -1,4 +1,4 @@
-"""The shortcuts on Home, which each business can make its own (#494)."""
+"""The shortcuts on Home and the price groups, which each business can make its own (#494)."""
 
 from conftest import sign_in
 
@@ -17,6 +17,10 @@ def test_home_starts_with_card_ladder_and_takes_the_business_own_links(client):
 
 def test_only_a_web_page_can_be_a_shortcut(client):
     owner = sign_in(client, "test-approver")
-    for url in ("javascript:alert(1)", "file:///etc/hosts", "prices.example.com"):
+    for url in ("javascript:alert(1)", "file:///etc/hosts", "https://[x", "prices.example.com"):
         answer = client.put(LINKS, headers=owner, json=[{"title": "Guide", "url": url}])
         assert answer.status_code >= 400, url
+
+
+"""Things CARDLOT starts one way and each business can set its own (#494): the shortcuts on Home, the price groups,
+the sports offered, and in features.py what the business uses."""
