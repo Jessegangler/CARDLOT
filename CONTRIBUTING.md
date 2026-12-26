@@ -61,10 +61,10 @@ If it waits for another issue, set "Blocked by" on it in GitHub.
 
 Jesse, December 24. This replaces the earlier rules, including Lucas as the only merge manager.
 
-| | Routine | Needs a second look |
-| --- | --- | --- |
-| **What** | Everything that isn't in the other column: screens, wording, fixes, new features, reports, tests, docs | The list below |
-| **Who merges** | The Claude who wrote it, for Jesse, Lucas or Jaren, once GitHub's checks are green | A second reviewer reads it first. After their yes, either of you merges |
+|                | Routine                                                                                                | Needs a second look                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| **What**       | Everything that isn't in the other column: screens, wording, fixes, new features, reports, tests, docs | The list below                                                          |
+| **Who merges** | The Claude who wrote it, for Jesse, Lucas or Jaren, once GitHub's checks are green                     | A second reviewer reads it first. After their yes, either of you merges |
 
 **These need a second look:**
 
@@ -219,6 +219,10 @@ engineer joins later to add card scanning, and little of this code is read by a 
   every backup has it by itself (#256). Tests fail for a file kept somewhere else, and for browser storage that isn't on
   the list in `frontend/src/lib/browserStorage.test.ts`.
 - Every database change that matters to the books writes an audit log entry (`cardlot/audit.py`).
+- A new table, column or index is added by itself. Anything else that changes the database is a numbered step
+  (`cardlot/db_steps.py`).
+- On a server the front desk and a business can be one version apart. So what they ask each other
+  (`cardlot/routes/front_desk.py`) keeps working with the version before.
 - Tests with pytest in `backend/tests/`. See "How much to test" for when to write one. Fixtures are synthetic only.
 
 ## Frontend (React + TypeScript)
@@ -243,10 +247,10 @@ Jesse, December 22: keep testing light, to save tokens and time. This wins over 
 GitHub runs the checks a change needs on every pull request, so don't run them all yourself as well.
 Running checks is a job for Haiku or Sonnet: ask the person you work for before using Opus.
 
-| Your change | Run this, once, when it is done |
-| --- | --- |
-| **How it looks or reads:** layout, wording, styling | Prettier on your files and the build, then one look at the screen you changed. No tests |
-| **Another small change** | The same, plus only the tests for the part you touched. In `backend/`, Ruff and those tests |
+| Your change                                                                                                | Run this, once, when it is done                                                                                              |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **How it looks or reads:** layout, wording, styling                                                        | Prettier on your files and the build, then one look at the screen you changed. No tests                                      |
+| **Another small change**                                                                                   | The same, plus only the tests for the part you touched. In `backend/`, Ruff and those tests                                  |
 | **Core or large:** everything under "Who merges" that needs a second look, and changes across many screens | The tests for the part you touched, and the big scenario if it touches money, card counts or sales. GitHub does the full run |
 
 - **While you work,** run only the test you need. After a failure, re-run what failed, not everything.

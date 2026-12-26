@@ -26,6 +26,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import InstrumentedAttribute, Session, sessionmaker
 from sqlalchemy.schema import CreateTable
 
+from . import db_steps
 from .models import (
     Account,
     Base,
@@ -79,10 +80,10 @@ OUR_TYPE = {"legal_structure": "llc", "tax_treatment": "partnership"}
 
 
 def init_db(engine: Engine) -> None:
-    """Create every table that does not exist yet, and add new columns to tables that do.
-
-    Schema changes beyond new columns should move to Alembic migrations (see README, "Next steps").
-    """
+    """Create every table that does not exist yet, and add new columns to tables that do. Anything beyond that is a
+    numbered step (db_steps.py)."""
+    db_steps.check(engine)
+    brand_new = not inspect(engine).get_table_names()
     had_pile_items = inspect(engine).has_table(SalePileItem.__tablename__)
     had_books = inspect(engine).has_table(JournalEntry.__tablename__)
     had_goal_targets = inspect(engine).has_table(GoalTarget.__tablename__)
@@ -114,6 +115,7 @@ def init_db(engine: Engine) -> None:
     elif "show_jobs.needs" in added:
         _mark_first_job_needs(engine)
     _fill_expense_kinds(engine)
+    db_steps.take(engine, brand_new)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
     _add_missing_indexes(engine, Base.metadata.sorted_tables)  # last: building a table again leaves its indexes behind
 

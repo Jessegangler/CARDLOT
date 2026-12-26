@@ -4,18 +4,20 @@
 Description=CARDLOT business %i
 After=cardlot.service
 PartOf=cardlot.service
-ConditionPathExists=!/opt/cardlot/.git/cardlot-keep-closed
 
 [Service]
 User=cardlot
-WorkingDirectory=/opt/cardlot/backend
+WorkingDirectory=/
+# Each business has its own version of CARDLOT behind a link (backend/cardlot/front_desk/versions.py). A new one starts
+# with the front desk's. As root (+): CARDLOT can't change which version it runs.
+ExecStartPre=+/bin/sh -c '[ -e /opt/cardlot-versions/business/%i ] || ln -sfn "$$(readlink /opt/cardlot-versions/desk)" /opt/cardlot-versions/business/%i'
 EnvironmentFile=/etc/cardlot/settings.env
 # The front desk picks up eBay's notices for all businesses.
 UnsetEnvironment=EBAY_NOTICES_PASSWORD
 # What makes it this business comes after the settings that all share, so those can't point two of them at one folder.
 # Only the front desk can reach the socket, and it says where a visitor comes from.
 # One worker: the background checks and the eBay call limits count per copy that runs.
-ExecStart=/usr/bin/env CARDLOT_ONLINE=on CARDLOT_SIGN_IN=on CARDLOT_BUSINESS=%i CARDLOT_DATA_DIR=/var/lib/cardlot/%i CARDLOT_KEY_DIR=/var/lib/cardlot-key/%i CARDLOT_DB_URL= CARDLOT_PRACTICE_COPY=off /opt/cardlot/backend/.venv/bin/python -m uvicorn cardlot.api:app --uds /run/cardlot/%i/cardlot.sock --workers 1 --proxy-headers --forwarded-allow-ips * --no-server-header --no-date-header --timeout-graceful-shutdown 10
+ExecStart=/usr/bin/env CARDLOT_ONLINE=on CARDLOT_SIGN_IN=on CARDLOT_BUSINESS=%i CARDLOT_DATA_DIR=/var/lib/cardlot/%i CARDLOT_KEY_DIR=/var/lib/cardlot-key/%i CARDLOT_DB_URL= CARDLOT_PRACTICE_COPY=off /opt/cardlot-versions/business/%i/backend/.venv/bin/python -m uvicorn cardlot.api:app --uds /run/cardlot/%i/cardlot.sock --workers 1 --proxy-headers --forwarded-allow-ips * --no-server-header --no-date-header --timeout-graceful-shutdown 10
 # Always: after "Restore" CARDLOT closes itself, and the backup goes back when it opens.
 Restart=always
 RestartSec=5
