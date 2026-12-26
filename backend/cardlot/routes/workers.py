@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import EntryStatus, Worker, WorkerKind, WorkerPayment
 from ..services import accounts as acct
-from ..services import workers
+from ..services import business, commission, features, worker_debts, workers
 from .events import PaymentIn
 
 router = APIRouter(prefix="/api/workers", tags=["workers"])
@@ -27,6 +27,7 @@ class WorkerIn(BaseModel):
     w9_on: date | None = None
     earlier_year: int | None = Field(default=None, ge=2000, le=2100)
     earlier_cents: int = 0
+    commission_basis_points: int = 0
 
     def to_service(self) -> workers.Details:
         return workers.Details(**self.model_dump())
@@ -85,6 +86,30 @@ class WorkersOut(BaseModel):
     limit_cents: int
     limit_checked: bool
     contractors: list[ContractorOut]
+    owed: dict[int, int]  # by worker, for what they paid or drove themselves
+
+
+class NameOut(BaseModel):
+    key: str  # what drives and expenses are sent with
+    name: str
+    user_id: int | None
+    now: bool  # False for who left
+
+
+class CommissionOut(BaseModel):
+    worker_id: int
+    name: str
+    basis_points: int  # 500 is 5%
+    sales: int
+    sold_cents: int
+    earned_cents: int
+
+
+class PayBackIn(BaseModel):
+    paid_on: date
+    amount_cents: int
+    payment_method: acct.PaymentMethod
+    post_now: bool = False
 
 
 class PayIn(BaseModel):
@@ -115,7 +140,40 @@ def list_workers(year: int, session: DbSession, user: CurrentUser) -> WorkersOut
             )
             for paid in workers.paid_in(session, year)
         ],
+        owed=worker_debts.owed(session),
     )
+
+
+@router.get("/names")
+def list_names(session: DbSession, _user: CurrentUser) -> list[NameOut]:
+    """For the forms that ask who drove or paid. Empty while the business doesn't use this."""
+    if "workers" in features.turned_off(session):
+        return []
+    today = business.today(session)
+    return [
+        NameOut(
+            key=worker_debts.key_of(worker),
+            name=worker.name,
+            user_id=worker.user_id,
+            now=worker.ended_on is None or worker.ended_on >= today,
+        )
+        for worker in workers.all_workers(session)
+    ]
+
+
+@router.get("/commission")
+def list_commissions(first: date, last: date, session: DbSession, _user: CurrentUser) -> list[CommissionOut]:
+    return [
+        CommissionOut(
+            worker_id=each.worker.id,
+            name=each.worker.name,
+            basis_points=each.worker.commission_basis_points,
+            sales=each.sales,
+            sold_cents=each.sold_cents,
+            earned_cents=each.earned_cents,
+        )
+        for each in commission.commissions(session, first, last)
+    ]
 
 
 @router.post("")
@@ -156,6 +214,13 @@ def pay(worker_id: int, body: PayIn, session: DbSession, user: CurrentUser) -> P
     )
     session.commit()
     return PaidOut.of(session, payment)
+
+
+@router.post("/{worker_id}/pay-back")
+def pay_back(worker_id: int, body: PayBackIn, session: DbSession, user: CurrentUser) -> dict[str, int]:
+    entry = worker_debts.pay_back(session, user, worker_id, **body.model_dump())
+    session.commit()
+    return {"entry_id": entry.id}
 
 
 @router.delete("/payments/{payment_id}")

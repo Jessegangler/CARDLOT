@@ -5,6 +5,7 @@
 
 import { loadBusiness } from "../features/settings/businessApi";
 import { loadOwners } from "../features/settings/ownersApi";
+import { loadWorkerNames } from "../features/operations/workers/workersApi";
 import { ApiError, deleteJson, getJson, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
 import { setSignedInId } from "../lib/owners";
 
@@ -86,11 +87,15 @@ export async function signIn(username: string, password: string, code = ""): Pro
   return second_step_missing ? "setUp" : withBusiness(user);
 }
 
-/** Screens work out "this year" and list the owners as they open, so both are read before the first one does. */
+/** Screens work out "this year" and list the owners and workers as they open, so these are read before the first does. */
 async function withBusiness(user: SignedInUser): Promise<SignedInUser> {
   setSignedInId(user.id);
   // Without an answer the year starts in January, and the lists of owners are empty.
-  await Promise.all([loadBusiness().catch(() => null), loadOwners().catch(() => null)]);
+  await Promise.all([
+    loadBusiness().catch(() => null),
+    loadOwners().catch(() => null),
+    loadWorkerNames().catch(() => null),
+  ]);
   return user;
 }
 

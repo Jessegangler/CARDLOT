@@ -5,7 +5,7 @@
 // (/api/mileage/legs, #76); legs kept in this browser before that are brought over once.
 
 import { OwnerSelect } from "../../inventory/purchase/WhichOwner";
-import { firstPick, ownerName } from "../../../lib/owners";
+import { firstPerson, ownerName } from "../../../lib/owners";
 import { uses } from "../../../lib/features";
 import { useCallback, useEffect, useState } from "react";
 import type { ViewProps } from "../../../app/types";
@@ -123,7 +123,7 @@ function legMath(leg: Leg): string {
 export function MileageLog({ v }: ViewProps) {
   const [legs, setLegs] = useState<Leg[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [draft, setDraft] = useState<LegDraft>(() => blankDraft(firstPick(String(v.me ?? ""))));
+  const [draft, setDraft] = useState<LegDraft>(() => blankDraft(firstPerson(String(v.me ?? ""))));
   /** Fields the user typed in for this leg: a repeat trip never overwrites them. */
   const [typed, setTyped] = useState<ReadonlySet<keyof LegDraft>>(new Set());
   const [note, setNote] = useState<string | null>(null);
@@ -298,7 +298,7 @@ export function MileageLog({ v }: ViewProps) {
           </label>
           <label>
             <span className="lbl">Driver *</span>
-            <OwnerSelect value={draft.driver} onChange={(driver) => change("driver", driver)} />
+            <OwnerSelect orWorker value={draft.driver} onChange={(driver) => change("driver", driver)} />
           </label>
           <label>
             <span className="lbl">Trip for</span>

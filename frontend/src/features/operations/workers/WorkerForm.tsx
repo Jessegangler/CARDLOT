@@ -28,6 +28,9 @@ export function WorkerForm({ worker, year, onSaved, onClose }: WorkerFormProps) 
   const [w9On, setW9On] = useState(worker?.w9_on ?? "");
   const [earlierYear, setEarlierYear] = useState(String(worker?.earlier_year ?? year));
   const [earlier, setEarlier] = useState(worker?.earlier_cents ? formatCents(worker.earlier_cents) : "");
+  const [commission, setCommission] = useState(worker ? String(worker.commission_basis_points / 100) : "0");
+  const percent = /^\d{1,3}(\.\d{1,2})?$/.test(commission.trim()) ? Number(commission) : null;
+  const isValid = percent !== null && percent <= 100;
   const earlierCents = earlier.trim() ? parseDollarsToCents(earlier) : 0;
 
   const details: WorkerDetails = {
@@ -39,6 +42,7 @@ export function WorkerForm({ worker, year, onSaved, onClose }: WorkerFormProps) 
     w9_on: w9On || null,
     earlier_year: earlierCents ? Number(earlierYear) || null : null,
     earlier_cents: earlierCents ?? 0,
+    commission_basis_points: login === null ? 0 : Math.round((percent ?? 0) * 100),
   };
   return (
     <form
@@ -86,6 +90,17 @@ export function WorkerForm({ worker, year, onSaved, onClose }: WorkerFormProps) 
             </select>
           </label>
         ) : null}
+        {login === null ? null : (
+          <label>
+            <span className="lbl">Commission, % of what they sell</span>
+            <input
+              className="in"
+              value={commission}
+              onChange={(event) => setCommission(event.target.value)}
+              inputMode="decimal"
+            />
+          </label>
+        )}
         {kind === "contractor" ? (
           <>
             <label>
@@ -116,21 +131,21 @@ export function WorkerForm({ worker, year, onSaved, onClose }: WorkerFormProps) 
         ) : null}
       </div>
       {kind === "contractor" ? (
-        <div className="lbl">
+        <div className="workers-note">
           Keep the W-9 itself somewhere safe. CARDLOT never keeps a Social Security or tax ID number. What they were
           paid before counts for the year&apos;s total only, and books nothing.
         </div>
       ) : null}
-      {save.error || earlierCents === null ? (
+      {save.error || earlierCents === null || !isValid ? (
         <div role="alert" className="purchase-error">
-          {save.error || "Type an amount like 15 or 15.50."}
+          {save.error || (isValid ? "Type an amount like 15 or 15.50." : "Type a commission between 0 and 100.")}
         </div>
       ) : null}
       <div className="purchase-actions">
         <button type="button" className="btn2" onClick={onClose}>
           Cancel
         </button>
-        <button className="btn" disabled={save.busy || !name.trim() || earlierCents === null}>
+        <button className="btn" disabled={save.busy || !name.trim() || earlierCents === null || !isValid}>
           {save.busy ? "Saving…" : "Save"}
         </button>
       </div>

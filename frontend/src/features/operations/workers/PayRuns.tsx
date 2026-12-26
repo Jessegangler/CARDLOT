@@ -28,8 +28,8 @@ export function PayRuns({ year, hasEmployees, say }: PayRunsProps) {
   };
   if (!hasEmployees && runs.length === 0 && !problem) return null;
   return (
-    <section className="card" aria-label="Pay runs" style={{ display: "grid", gap: "8px" }}>
-      <div className="show-mode-row">
+    <section className="card workers-box" aria-label="Pay runs">
+      <div className="workers-row">
         <b>Pay runs</b>
         {mayChange && !isAdding ? (
           <button className="btn" onClick={() => setIsAdding(true)}>
@@ -37,7 +37,7 @@ export function PayRuns({ year, hasEmployees, say }: PayRunsProps) {
           </button>
         ) : null}
       </div>
-      <div className="lbl">
+      <div className="workers-note">
         CARDLOT works out no payroll and pays nobody. Log what your payroll company worked out, so the books and the
         bank agree.
       </div>
@@ -55,10 +55,10 @@ export function PayRuns({ year, hasEmployees, say }: PayRunsProps) {
             <thead>
               <tr>
                 <th>Payday</th>
-                <th>Gross pay</th>
-                <th>Held back</th>
-                <th>Net pay</th>
-                <th>Employer&apos;s taxes</th>
+                <th className="amount">Gross pay</th>
+                <th className="amount">Held back</th>
+                <th className="amount">Net pay</th>
+                <th className="amount">Employer&apos;s taxes</th>
                 <th aria-label="Undo" />
               </tr>
             </thead>

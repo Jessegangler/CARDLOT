@@ -2133,6 +2133,8 @@ class Worker(Base):
     # What they were paid in one year before it was logged here, so that year's total is right.
     earlier_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     earlier_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Their part of the sales they make (services/commission.py). 500 is 5%.
+    commission_basis_points: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class WorkerPayment(Base):
@@ -2148,6 +2150,20 @@ class WorkerPayment(Base):
     paid_with: Mapped[str] = mapped_column(String(40))  # accounts.PaymentMethod
     # Paid by card, PayPal or Venmo: that company reports it on a 1099-K, so we don't on a 1099-NEC.
     reported_by_others: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    worker: Mapped[Worker] = relationship()
+    entry: Mapped[JournalEntry] = relationship()
+
+
+class WorkerDebt(Base):
+    """An entry that changes what a worker is owed for their own money (services/worker_debts.py): something they paid
+    or drove, or a pay-back. The entry has the amount."""
+
+    __tablename__ = "worker_debts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    worker_id: Mapped[int] = mapped_column(ForeignKey("workers.id"), index=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), unique=True)
 
     worker: Mapped[Worker] = relationship()
     entry: Mapped[JournalEntry] = relationship()

@@ -5,11 +5,15 @@ import { useState } from "react";
 import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import "../../inventory/inventory.css";
+import "./workers.css";
 import { formatCents } from "../../inventory/purchase/purchaseLogic";
+import { Commissions } from "./Commissions";
+import { PayBackForm } from "./PayBackForm";
 import { PayForm } from "./PayForm";
 import { PayRuns } from "./PayRuns";
 import { WorkerForm } from "./WorkerForm";
 import {
+  loadWorkerNames,
   loadWorkers,
   removeWorker,
   undoPayment,
@@ -18,14 +22,17 @@ import {
   type Worker,
 } from "./workersApi";
 
+type What = "form" | "pay" | "payBack";
+
 /** What is open under a worker, or for a new one. */
-type Opened = { worker?: Worker; what: "form" | "pay" } | null;
+type Opened = { worker?: Worker; what: What } | null;
 
 export function WorkersTab({ say }: { say: (text: string) => void }) {
   const [year, setYear] = useState(new Date().getFullYear());
   const list = useLoad(() => loadWorkers(year), String(year));
   const [opened, setOpened] = useState<Opened>(null);
   const change = useAction();
+  const [changes, setChanges] = useState(0);
   const mayChange = can("keep_books");
   const problem = list.error || change.error;
   const data = list.data;
@@ -33,12 +40,15 @@ export function WorkersTab({ say }: { say: (text: string) => void }) {
     setOpened(null);
     say(text);
     list.reload();
+    setChanges(changes + 1);
+    // The forms that ask who drove or paid list the workers too.
+    void loadWorkerNames().catch(() => undefined);
   };
   const close = () => setOpened(null);
 
   return (
-    <section style={{ display: "grid", gap: "12px" }}>
-      <div className="show-mode-row">
+    <section className="workers">
+      <div className="workers-row">
         <button className="btn2" aria-label="The year before" onClick={() => setYear(year - 1)}>
           ‹
         </button>
@@ -60,14 +70,14 @@ export function WorkersTab({ say }: { say: (text: string) => void }) {
       {opened && !opened.worker ? (
         <WorkerForm year={year} onSaved={() => saved("The worker is on the list.")} onClose={close} />
       ) : null}
-      {data?.workers.length === 0 ? <div className="lbl">Nobody is on the list yet.</div> : null}
+      {data?.workers.length === 0 ? <div className="workers-note">Nobody is on the list yet.</div> : null}
       {(data?.workers ?? []).map((worker) => (
         <WorkerCard
           key={worker.id}
           worker={worker}
           inYear={data?.contractors.find((each) => each.worker_id === worker.id)}
           year={year}
-          limitCents={data?.limit_cents ?? 0}
+          owedCents={data?.owed[worker.id] ?? 0}
           opened={opened?.worker?.id === worker.id ? opened.what : null}
           mayChange={mayChange}
           busy={change.busy}
@@ -88,11 +98,12 @@ export function WorkersTab({ say }: { say: (text: string) => void }) {
           }
         />
       ))}
+      <Commissions version={changes} />
       {data ? (
         <PayRuns year={year} hasEmployees={data.workers.some((worker) => worker.kind === "employee")} say={say} />
       ) : null}
       {data?.contractors.length ? (
-        <div className="lbl">
+        <div className="workers-note">
           A contractor paid {formatCents(data.limit_cents)} or more from January to December gets a 1099-NEC by January
           31, and so does the IRS. What a card company, PayPal or Venmo reports isn&apos;t counted, and a corporation
           usually gets none.{" "}
@@ -108,11 +119,12 @@ interface WorkerCardProps {
   worker: Worker;
   inYear?: ContractorYear;
   year: number;
-  limitCents: number;
-  opened: "form" | "pay" | null;
+  /** For what they paid or drove themselves. */
+  owedCents: number;
+  opened: What | null;
   mayChange: boolean;
   busy: boolean;
-  open: (what: "form" | "pay") => void;
+  open: (what: What) => void;
   close: () => void;
   saved: (text: string) => void;
   remove: () => void;
@@ -120,11 +132,11 @@ interface WorkerCardProps {
 }
 
 function WorkerCard(props: WorkerCardProps) {
-  const { worker, inYear, year, opened, mayChange, busy } = props;
+  const { worker, inYear, year, owedCents, opened, mayChange, busy } = props;
   const isContractor = worker.kind === "contractor";
   return (
-    <article className="card" aria-label={worker.name} style={{ display: "grid", gap: "8px" }}>
-      <div className="show-mode-row">
+    <article className="card workers-box" aria-label={worker.name}>
+      <div className="workers-row">
         <b>{worker.name}</b>
         <span className="chip">{isContractor ? "Contractor" : "Employee"}</span>
         {worker.ended_on ? <span className="chip">Until {worker.ended_on}</span> : null}
@@ -137,6 +149,11 @@ function WorkerCard(props: WorkerCardProps) {
           {inYear.reported_by_others_cents
             ? `, of it ${formatCents(inYear.reported_by_others_cents)} by card, PayPal or Venmo`
             : ""}
+        </div>
+      ) : null}
+      {owedCents ? (
+        <div>
+          Owed to them for expenses and drives: <b>{formatCents(owedCents)}</b>
         </div>
       ) : null}
       {inYear?.payments.length ? (
@@ -154,8 +171,20 @@ function WorkerCard(props: WorkerCardProps) {
         <WorkerForm worker={worker} year={year} onSaved={() => props.saved("Saved.")} onClose={props.close} />
       ) : opened === "pay" ? (
         <PayForm worker={worker} onSaved={() => props.saved("The payment is saved.")} onClose={props.close} />
+      ) : opened === "payBack" ? (
+        <PayBackForm
+          worker={worker}
+          owedCents={owedCents}
+          onSaved={() => props.saved("They are paid back.")}
+          onClose={props.close}
+        />
       ) : mayChange ? (
-        <div className="show-mode-row">
+        <div className="workers-row">
+          {owedCents > 0 ? (
+            <button className="btn" onClick={() => props.open("payBack")}>
+              Pay back
+            </button>
+          ) : null}
           {isContractor ? (
             <button className="btn" onClick={() => props.open("pay")}>
               Log a payment

@@ -13,7 +13,7 @@ from ..errors import BookkeepingError
 from ..models import EntrySource, JournalEntry, User
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import owner_accounts
+from . import worker_debts
 from .booking import book
 from .expense_kinds import ExpenseCategory, account_to_book
 from .ledger import LineInput
@@ -53,6 +53,7 @@ def record_expense(
     require(user, "record expenses", Permission.LOG_OWN)
     if amount_cents <= 0:
         raise BookkeepingError("An expense must be above zero.")
+    paid_by = _worker_who_paid(session, payment_method, partner, personal_choice)
     lines = [
         LineInput(
             acct.account_id(session, account_to_book(session, category)),
@@ -61,12 +62,14 @@ def record_expense(
         ),
         LineInput(acct.account_id(session, acct.SALES_TAX_PAID), debit_cents=sales_tax_cents),
         LineInput(
-            acct.payment_account_id(session, payment_method, partner, personal_choice),
+            paid_by.account_id
+            if paid_by
+            else acct.payment_account_id(session, payment_method, partner, personal_choice),
             credit_cents=amount_cents + sales_tax_cents,
             description=description,
         ),
     ]
-    return book(
+    entry = book(
         session,
         user,
         entry_date=entry_date,
@@ -76,6 +79,23 @@ def record_expense(
         contact_id=vendor_id,
         post_now=post_now,
     )
+    if paid_by:
+        worker_debts.remember(session, paid_by, entry)
+    return entry
+
+
+def _worker_who_paid(
+    session: Session,
+    method: acct.PaymentMethod,
+    partner: str | None,
+    personal_choice: acct.PersonalPaymentChoice | None,
+) -> worker_debts.Payee | None:
+    """None when the business paid it, or an owner."""
+    if method != acct.PaymentMethod.PARTNER_PERSONAL or not (partner or "").startswith(worker_debts.WORKER):
+        return None
+    if personal_choice != acct.PersonalPaymentChoice.PAY_BACK:
+        raise BookkeepingError("A worker is paid back. Only an owner can add to their capital.")
+    return worker_debts.payee(session, partner)
 
 
 @dataclass(frozen=True)
@@ -104,11 +124,11 @@ def post_monthly_mileage(
     trips: list[Trip],
     post_now: bool = False,
 ) -> JournalEntry:
-    """B6 B month end: debit 6440 per trip, credit 2220 Due to Member for the driver."""
+    """B6 B month end: debit 6440 per trip, credit 2220 Due to Member for the driver, or 2000 for a worker (#434)."""
     require(user, "post mileage", Permission.KEEP_BOOKS)
+    driver = worker_debts.payee(session, partner)
     if not trips:
-        raise BookkeepingError(f"No trips for {partner} this month.")
-    owner_accounts.owner_by_key(session, partner)
+        raise BookkeepingError(f"No trips for {driver.name} this month.")
     vehicle_id = acct.account_id(session, acct.VEHICLE_EXPENSE)
     lines = [
         LineInput(vehicle_id, debit_cents=trip.amount_cents, description=f"{trip.trip_date}: {trip.purpose}")
@@ -116,20 +136,22 @@ def post_monthly_mileage(
     ]
     lines.append(
         LineInput(
-            acct.account_id(session, acct.DUE_TO_MEMBER),
+            driver.account_id,
             credit_cents=sum(trip.amount_cents for trip in trips),
-            description=f"Mileage owed to {partner}",
+            description=f"Mileage owed to {driver.name}",
         )
     )
-    return book(
+    entry = book(
         session,
         user,
         entry_date=entry_date,
-        reference=f"Mileage {entry_date:%Y-%m} {partner}",
+        reference=f"Mileage {entry_date:%Y-%m} {driver.name}",
         source=EntrySource.MILEAGE,
         lines=lines,
         post_now=post_now,
     )
+    worker_debts.remember(session, driver, entry)
+    return entry
 
 
 def record_other_income(

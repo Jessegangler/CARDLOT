@@ -18,13 +18,28 @@ export interface Owner {
   draws_account: string;
 }
 
+/** Someone who works for the business and doesn't own it (#434): backend/cardlot/routes/workers.py. */
+export interface WorkerName {
+  /** What drives and expenses are saved with, such as "worker:4". */
+  key: string;
+  name: string;
+  user_id: number | null;
+  /** False for who left. */
+  now: boolean;
+}
+
 const COLORS = ["#d7263d", "#1f4fd1", "#1f9d55", "#a85a00", "#7b3fb5", "#0b7a87"];
 
 let owners: readonly Owner[] = [];
+let workers: readonly WorkerName[] = [];
 let signedInId: number | undefined;
 
 export function setOwners(list: readonly Owner[]): void {
   owners = list;
+}
+
+export function setWorkers(list: readonly WorkerName[]): void {
+  workers = list;
 }
 
 export function setSignedInId(id: number | undefined): void {
@@ -39,7 +54,18 @@ export const allOwners = (): readonly Owner[] => owners;
 
 export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
-export const ownerName = (key: string): string => owners.find((owner) => owner.key === key)?.name ?? capital(key);
+/** The workers who can be picked today. None while the business doesn't use them. */
+export const currentWorkers = (): WorkerName[] => workers.filter((worker) => worker.now);
+
+export const isWorker = (key: string): boolean => key.startsWith("worker:");
+
+/** The name behind a key, of a worker too. */
+export const ownerName = (key: string): string =>
+  [...owners, ...workers].find((each) => each.key === key)?.name ?? capital(key);
+
+/** Who drove or paid, for a form to start with: a worker on their own login, and otherwise as `firstPick`. */
+export const firstPerson = (me: string = ""): string =>
+  currentWorkers().find((worker) => worker.user_id !== null && worker.user_id === signedInId)?.key ?? firstPick(me);
 
 /** The owner a form starts with: the one who is signed in, or else the first. "" while there is none. `me` is who was
  * picked on Home, which counts first: with sign-in off that says who is at the computer. */
