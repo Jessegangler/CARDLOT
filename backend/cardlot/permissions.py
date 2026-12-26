@@ -408,6 +408,7 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.SEE_BOOKS: """
         G /connections
+        P /connections/{service}/check
         G /performance/expenses
         G /performance/beside-profit
         G /workers
@@ -539,6 +540,9 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.CONNECT: """
         G /connections/ebay-notices
+        P /connections/youtube/key
+        P /connections/youtube/channel
+        D /connections/youtube
         P /bookkeeping/bank-connections/link
         P /bookkeeping/bank-connections/finish
         P /bookkeeping/bank-connections/{connection_id}/bank-account

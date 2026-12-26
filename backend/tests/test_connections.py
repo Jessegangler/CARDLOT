@@ -1,24 +1,47 @@
-"""The Connections tab (#211): the true state, with keys on the PC and without, and never a key."""
+"""The Connections page (#211, #440): the true state of each service, and a key that goes in and never comes out."""
 
-from conftest import sign_in
+import logging
+import stat
+import sys
+from datetime import UTC, datetime
 
+import pytest
+from conftest import TEST_PASSWORD, THIS_PC, THIS_PC_ADDRESS, sign_in
+from fastapi.testclient import TestClient
+from test_outside_analytics import server  # noqa: F401  (a fixture: the stand-in for YouTube)
+from test_password_again import ten_minutes_later
+
+from cardlot.api import create_app
+from cardlot.db import session_scope
 from cardlot.ebay import EbayClient
 from cardlot.ebay_notices import NoticeReceiver
+from cardlot.marketing_sources import WhatnotClient, YouTubeClient
+from cardlot.models import EbayConnection, EbayHealth, Role
+from cardlot.own_keys import OwnKeys
+from cardlot.services.auth import create_user
+
+SERVICES = ("bank", "ebay", "whatnot", "youtube")
+KEY = "TEST-made-up-key-as-long-as-a-real-one-"  # 39 characters, like Google's
+CHANNEL = "@ExampleCardShop"
+KEY_PATH = "/api/connections/youtube/key"
+CHANNEL_PATH = "/api/connections/youtube/channel"
+
+
+def state_of(client, headers, service):
+    rows = client.get("/api/connections", headers=headers).json()
+    return next(row for row in rows if row["key"] == service)
 
 
 def test_nothing_connected_without_keys(client):
     answer = client.get("/api/connections", headers=sign_in(client, "test-accountant")).json()
-    assert answer == [
-        {"key": key, "keys_on_pc": False, "connected": False} for key in ("bank", "ebay", "whatnot", "youtube")
-    ]
+    assert [(row["key"], row["state"]) for row in answer] == [(key, "not_connected") for key in SERVICES]
     assert client.get("/api/connections").status_code == 401
 
 
 def test_ebay_keys_on_the_pc_but_not_signed_in(client):
     client.app.state.ebay = EbayClient("TEST-id", "TEST-secret-not-shown", "TEST-redirect", "sandbox")
     response = client.get("/api/connections", headers=sign_in(client, "test-approver"))
-    ebay = next(row for row in response.json() if row["key"] == "ebay")
-    assert ebay == {"key": "ebay", "keys_on_pc": True, "connected": False}
+    assert next(row["state"] for row in response.json() if row["key"] == "ebay") == "not_connected"
     assert "TEST-secret" not in response.text and "TEST-id" not in response.text
 
 
@@ -30,3 +53,188 @@ def test_only_the_approver_sees_what_to_paste_at_ebay(client):
     assert client.get(path, headers=approver).json()["address"] == "https://notices.test/ebay-closed-accounts"
     refused = client.get(path, headers=sign_in(client, "test-accountant"))
     assert refused.status_code == 403 and "token" not in refused.text
+
+
+def test_an_ebay_sign_in_that_ended_says_so(client):
+    client.app.state.ebay = EbayClient("TEST-id", "TEST-secret", "TEST-redirect", "sandbox")
+    with session_scope(client.app.state.session_factory) as session:
+        session.add(EbayConnection(environment="sandbox", refresh_token_encrypted="TEST"))
+    approver = sign_in(client, "test-approver")
+    assert state_of(client, approver, "ebay")["state"] == "connected"
+    with session_scope(client.app.state.session_factory) as session:
+        session.add(EbayHealth(failing_since=datetime.now(UTC), kind="sign_in", reason="The eBay sign-in ended."))
+    broken = state_of(client, approver, "ebay")
+    assert broken["state"] == "broken" and "connect eBay again" in broken["problem"]
+
+
+# YouTube, against a stand-in that answers like it
+
+
+def youtube_app(tmp_path, server, sign_in_required=False, **more):  # noqa: F811
+    """The app as it is after a start, with what was saved before in ``tmp_path``."""
+    app = create_app(
+        f"sqlite:///{tmp_path / 'data' / 'test.db'}",
+        tmp_path / "data" / "files",
+        sign_in_required,
+        key_dir=tmp_path / "keys",
+        **more,
+    )
+    youtube = app.state.youtube_connection
+    youtube.make_client = lambda key, channel: YouTubeClient(key, channel, server.base)
+    youtube._use_saved()
+    return TestClient(app, base_url=THIS_PC, client=THIS_PC_ADDRESS)
+
+
+@pytest.fixture
+def youtube(tmp_path, server):  # noqa: F811
+    (tmp_path / "data").mkdir()
+    client = youtube_app(tmp_path, server)
+    with session_scope(client.app.state.session_factory) as session:
+        create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
+        create_user(session, "test-accountant", TEST_PASSWORD, Role.ACCOUNTANT)
+    client.headers = sign_in(client, "test-approver")
+    server.answers["/i18nLanguages"] = (200, {"items": []})
+    server.answers["/channels"] = (200, {"items": [{"statistics": {"viewCount": "2590", "subscriberCount": "123"}}]})
+    return client
+
+
+def connect(client):
+    assert client.post(KEY_PATH, json={"key": f"  {KEY}\n"}).status_code == 200
+    return client.post(CHANNEL_PATH, json={"channel": f"https://www.youtube.com/{CHANNEL}/videos"})
+
+
+def test_connecting_youtube_works_at_once_and_after_a_restart(youtube, tmp_path, server):  # noqa: F811
+    assert youtube.post(KEY_PATH, json={"key": KEY}).json()["state"] == "not_connected"  # a key alone isn't enough
+    connected = connect(youtube).json()
+    assert (connected["state"], connected["account"], connected["problem"]) == ("connected", CHANNEL, "")
+    assert youtube.get("/api/performance/outside-analytics/youtube").json()["figures"]["views"] == 2590
+
+    again = youtube_app(tmp_path, server)
+    headers = sign_in(again, "test-approver")
+    assert state_of(again, headers, "youtube")["state"] == "not_checked"  # it hasn't reached YouTube yet
+    assert again.post("/api/connections/youtube/check", headers=headers).json()["state"] == "connected"
+
+    assert again.delete("/api/connections/youtube", headers=headers).json()["state"] == "not_connected"
+    assert OwnKeys(tmp_path / "keys").of("youtube") == {}
+
+
+def test_the_key_is_nowhere_to_be_read(youtube, tmp_path, caplog):
+    caplog.set_level(logging.DEBUG)
+    answers = [youtube.post(KEY_PATH, json={"key": KEY}).text, connect(youtube).text]
+    answers += [youtube.get("/api/connections").text, youtube.get("/api/audit-log").text]
+    broken = [youtube.post(KEY_PATH, json={"key": [KEY]}), youtube.post(KEY_PATH, content=f'{{"key": "{KEY}')]
+    assert [answer.status_code for answer in broken] == [422, 422]
+    answers += [answer.text for answer in broken]
+    assert KEY not in "".join(answers) + caplog.text
+    in_data = [path for path in (tmp_path / "data").rglob("*") if path.is_file()]
+    assert in_data and all(KEY.encode() not in path.read_bytes() for path in in_data)
+    if sys.platform != "win32":
+        assert stat.S_IMODE((tmp_path / "keys" / "services.keys").stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize(
+    ("typed", "advice"),
+    [
+        ("", "Paste the key first"),
+        (CHANNEL, "looks like the channel's name"),
+        ("GOCSPX-TEST", "choose “Create credentials”, then “API key”"),
+        ("two words", "more here than the key"),
+        ("TEST\r\nX-Other: 1", "more here than the key"),
+    ],
+)
+def test_the_wrong_thing_pasted_never_leaves_cardlot(youtube, server, typed, advice):  # noqa: F811
+    refused = youtube.post(KEY_PATH, json={"key": typed})
+    assert refused.status_code == 400 and advice in refused.json()["detail"]
+    assert server.asked == []
+
+
+@pytest.mark.parametrize(
+    ("status", "error", "advice"),
+    [
+        (400, {"details": [{"reason": "API_KEY_INVALID"}]}, "doesn't know this YouTube key"),
+        (403, {"errors": [{"reason": "accessNotConfigured"}]}, "still off"),
+        (403, {"details": [{"reason": "API_KEY_SERVICE_BLOCKED"}]}, "isn't allowed to read YouTube"),
+        (403, {"errors": [{"reason": "quotaExceeded"}]}, "try again tomorrow"),
+        (503, {}, "isn't answering right now"),
+    ],
+)
+def test_a_new_key_that_fails_leaves_the_working_one(youtube, server, status, error, advice):  # noqa: F811
+    connect(youtube)
+    server.answers["/i18nLanguages"] = (status, {"error": {"message": "TEST", **error}})
+    refused = youtube.post(KEY_PATH, json={"key": "TEST-other-key"})
+    assert refused.status_code == 400 and advice in refused.json()["detail"]
+    assert youtube.app.state.youtube_connection.saved() == {"key": KEY, "channel": CHANNEL}
+    assert state_of(youtube, None, "youtube")["state"] == "connected"
+
+
+def test_a_channel_that_does_not_exist_is_not_connected(youtube, server):  # noqa: F811
+    assert "one step back" in youtube.post(CHANNEL_PATH, json={"channel": CHANNEL}).json()["detail"]
+    youtube.post(KEY_PATH, json={"key": KEY})
+    server.answers["/channels"] = (200, {"items": []})
+    refused = youtube.post(CHANNEL_PATH, json={"channel": "Example"})
+    assert refused.status_code == 400 and "no channel called @Example" in refused.json()["detail"]
+    assert state_of(youtube, None, "youtube")["state"] == "not_connected"
+
+
+def test_a_key_that_stops_working_shows_and_try_again_asks_again(youtube, server):  # noqa: F811
+    connect(youtube)
+    youtube.app.state.youtube_connection._use_saved()  # as after a start
+    works = server.answers["/channels"]
+    server.answers["/channels"] = (400, {"error": {"message": "TEST", "details": [{"reason": "API_KEY_INVALID"}]}})
+    broken = youtube.post("/api/connections/youtube/check").json()
+    assert broken["state"] == "broken" and "doesn't know this YouTube key" in broken["problem"]
+    server.answers["/channels"] = works
+    assert youtube.post("/api/connections/youtube/check").json()["state"] == "connected"
+
+
+def test_who_may_enter_a_key_and_from_where(youtube, server):  # noqa: F811
+    accountant = sign_in(youtube, "test-accountant")
+    assert youtube.post(KEY_PATH, json={"key": KEY}, headers=accountant).status_code == 403
+    assert youtube.post(CHANNEL_PATH, json={"channel": CHANNEL}, headers=accountant).status_code == 403
+    assert youtube.delete("/api/connections/youtube", headers=accountant).status_code == 403
+    not_private = youtube.post("http://192.0.2.7" + KEY_PATH, json={"key": KEY})
+    assert not_private.status_code == 400 and "isn't private" in not_private.json()["detail"]
+    assert server.asked == []
+    assert youtube.post("https://cards.test" + KEY_PATH, json={"key": KEY}).status_code == 200
+
+
+def test_with_sign_in_on_the_password_is_asked_again(youtube, tmp_path, server):  # noqa: F811
+    client = youtube_app(tmp_path, server, sign_in_required=True)
+    client.headers = youtube.headers
+    ten_minutes_later(client)
+    assert client.post(KEY_PATH, json={"key": KEY}).status_code == 428
+    assert server.asked == []
+
+
+def test_the_practice_copy_connects_to_nothing(youtube, tmp_path, server):  # noqa: F811
+    connect(youtube)
+    server.asked.clear()
+    practice = youtube_app(tmp_path, server, practice_copy=True)
+    practice.headers = youtube.headers
+    assert {row["state"] for row in practice.get("/api/connections").json()} == {"not_connected"}
+    refused = practice.post(KEY_PATH, json={"key": KEY})
+    assert refused.status_code == 400 and "practice copy" in refused.json()["detail"]
+    assert server.asked == []
+
+
+def test_a_key_from_the_computers_settings_says_so(client):
+    client.app.state.outside_analytics._whatnot = WhatnotClient("TEST-token")
+    row = state_of(client, sign_in(client, "test-approver"), "whatnot")
+    assert (row["state"], row["from_settings"]) == ("not_checked", True)
+
+
+def test_a_file_that_cannot_be_opened_asks_for_the_keys_again(tmp_path):
+    (tmp_path / "services.keys").write_bytes(b"TEST from another PC")
+    keys = OwnKeys(tmp_path)
+    assert keys.of("youtube") == {}
+    keys.save("youtube", key=KEY)
+    assert keys.of("youtube") == {"key": KEY}
+
+
+def test_a_file_that_cannot_be_read_keeps_nothing_closed_and_is_not_replaced(youtube, tmp_path):
+    (tmp_path / "keys" / "services.keys").mkdir(parents=True)  # stands in for a disk that refuses
+    app = create_app(f"sqlite:///{tmp_path / 'data' / 'test.db'}", key_dir=tmp_path / "keys")
+    client = TestClient(app, base_url=THIS_PC, client=THIS_PC_ADDRESS)
+    assert state_of(client, sign_in(client, "test-approver"), "youtube")["state"] == "not_connected"
+    refused = youtube.post(KEY_PATH, json={"key": KEY})
+    assert refused.status_code == 400 and "can't read its keys" in refused.json()["detail"]
