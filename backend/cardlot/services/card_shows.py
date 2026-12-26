@@ -77,6 +77,7 @@ class NewSale:
     total_cents: int
     cards: list[CardToSell]
     buyer: str = ""
+    fee_cents: int | None = None  # what the card reader or app keeps of it
 
 
 @dataclass(frozen=True)
@@ -314,6 +315,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
         tax_state=tax.state,
         tax_cents=tax_cents,
         payment_method=sale.payment_method,
+        fee_cents=sale.fee_cents,
     )
     for count, cost in taken:
         if count:
@@ -327,6 +329,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
             payment_method=sale.payment_method.value,
             buyer=sale.buyer.strip(),
             tax_cents=tax_cents,
+            fee_cents=sale.fee_cents,
             entry=entry,
             lines=lines,
         )

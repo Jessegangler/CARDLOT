@@ -7,6 +7,7 @@
 
 import { directTax, type TaxRule } from "../../../lib/salesTax";
 import { accountsToBePaidInto, paymentName, type AccountPayment } from "../../../lib/moneyAccounts";
+import { hasUsualFee, usualFeeCents } from "../../../lib/usualFees";
 import type { CardRow } from "../cards/cardsApi";
 import { feeCents as consignmentFee } from "../consignment/consignmentLogic";
 import type { NamedPile } from "../lowValue/lowValueApi";
@@ -29,8 +30,18 @@ export const waysToBePaid = (): [SalePayment, string][] =>
     paymentName(payment, SALE_PAYMENT_LABELS),
   ]);
 
-/** PayPal and Venmo keep a fee; cash and Zelle don't. */
-export const keepsFee = (payment: SalePayment) => payment === "paypal" || payment === "venmo";
+/** A PayPal or Venmo fee can be added later (`FeesToAdd`). Any other is typed with the sale. */
+export const mayWaitForFee = (payment: SalePayment) => payment === "paypal" || payment === "venmo";
+
+/** PayPal, Venmo and every way to pay with a usual fee keep one; cash and Zelle don't. */
+export const keepsFee = (payment: SalePayment) => mayWaitForFee(payment) || hasUsualFee(payment);
+
+/** What the fee box shows: what was typed, or else the usual fee. `typed` is null until someone types in it. */
+export function feeText(payment: SalePayment, typed: string | null, totalCents: number): string {
+  if (typed !== null) return typed;
+  const usual = usualFeeCents(payment, totalCents);
+  return usual === null ? "" : (usual / 100).toFixed(2);
+}
 
 export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_cents"> {
   cardId: number;
@@ -200,9 +211,10 @@ export function saleProfit(
   return { profitCents: profitCents - (feeCents ?? 0), feeCents, feeProblem };
 }
 
-/** The fee as typed. Empty is fine: it can be added later. Never guessed. */
+/** The fee as it is in the box. Empty is fine where it can be added later. */
 export function readSaleFee(payment: SalePayment, typed: string, totalCents: number) {
-  if (!keepsFee(payment) || typed.trim() === "") return { cents: null, problem: "" };
+  if (!keepsFee(payment)) return { cents: null, problem: "" };
+  if (typed.trim() === "") return { cents: null, problem: mayWaitForFee(payment) ? "" : "Type the fee, or 0." };
   const cents = parseDollarsToCents(typed);
   if (cents === null) return { cents: null, problem: "The fee is not a dollar amount." };
   if (cents > totalCents) return { cents: null, problem: "The fee can't be more than the buyer pays." };

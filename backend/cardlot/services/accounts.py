@@ -97,6 +97,16 @@ FEE_ACCOUNT_BY_PAYMENT_METHOD = {
 }
 
 
+def keeps_fee(method: PaymentMethod) -> bool:
+    """Whether a sale paid this way can have a fee (#493). A money account of its own may be a card reader or an app."""
+    return method in FEE_ACCOUNT_BY_PAYMENT_METHOD or method.money_account_id is not None
+
+
+def fee_account(method: PaymentMethod) -> str:
+    """Where the fee of a way to pay that ``keeps_fee`` is booked."""
+    return FEE_ACCOUNT_BY_PAYMENT_METHOD.get(method, MERCHANT_FEES)
+
+
 class PersonalPaymentChoice(enum.StrEnum):
     """B1 A / B6 C: when an owner paid personally, the approver picks each time."""
 
