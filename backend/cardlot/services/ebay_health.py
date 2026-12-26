@@ -143,6 +143,17 @@ def notices_failed(session: Session, problem: Exception) -> None:
     row.notices_reason = str(problem)[:REASON_LENGTH]
 
 
+def not_received_read(session: Session, problem: Exception | None = None) -> None:
+    """Buyers' "it never arrived" requests were asked for (#318). It needs a permission of its own, so without it
+    nothing else is wrong: only the page with lost cards says so."""
+    _row(session).not_received_problem = str(problem)[:REASON_LENGTH] if problem else ""
+
+
+def not_received_problem(session: Session) -> str:
+    row = _the_row(session)
+    return row.not_received_problem if row else ""
+
+
 def payouts_last_came(session: Session) -> datetime | None:
     row = _the_row(session)
     return _aware(row.payouts_came_at) if row and row.payouts_came_at else None

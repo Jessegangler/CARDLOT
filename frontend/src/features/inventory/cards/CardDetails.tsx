@@ -40,6 +40,7 @@ import { TeamBox } from "./TeamBox";
 import { loadTeams, wrongSport } from "./teams";
 import { EbayListing } from "./EbayListing";
 import { SeeOnEbay } from "./SeeOnEbay";
+import { dayLabel } from "../../performance/dateRange";
 import { SoldOnEbay } from "./SoldOnEbay";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { statusLabel } from "./cardTableLogic";
@@ -304,6 +305,14 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             </span>
           </div>
           <CardMoney card={card} />
+          {card.not_received_on ? (
+            <div className="card-field">
+              <span className="lbl">Buyer says it hasn't arrived</span>
+              <span className="card-field-value">
+                Told eBay on {dayLabel(card.not_received_on, true)}. See Returns and lost cards.
+              </span>
+            </div>
+          ) : null}
           {editing ? null : (
             <>
               <EbayListing card={card} onListed={showChange} />

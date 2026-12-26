@@ -249,6 +249,7 @@ _ROUTES: dict[Permission, str] = {
         G /inventory/low-value
         G /inventory/low-value/count
         G /inventory/lost-cards
+        G /inventory/lost-cards/not-received
         G /inventory/lots/changes
         G /inventory/grading
         G /sabo/ebay
@@ -369,6 +370,7 @@ _ROUTES: dict[Permission, str] = {
         P /inventory/lots/join
         A /inventory/lost-cards/{card_id}
         P /inventory/lost-cards/{card_id}/came-back
+        P /inventory/lost-cards/not-received/{inquiry_id}/done
         P /inventory/low-value/count
         P /consignments/{consignment_id}/lost
         P /bookkeeping/events/write-off
