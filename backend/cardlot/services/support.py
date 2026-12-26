@@ -22,6 +22,14 @@ LASTS = timedelta(hours=24)
 OVER = "This business doesn't let support in now. Ask its owner to do it again."
 # They look at a screen together with the owner. Whole lists and tax papers never have to leave for that.
 NOT_FOR_SUPPORT = (Permission.EXPORT, Permission.TAX_DOCUMENTS)
+# Downloads that whoever sees the books may have, so the permissions above don't stop them. The package holds the whole
+# ledger and every file of the year.
+DOWNLOADS = {
+    "/api/bookkeeping/year-end/{year}/package",
+    "/api/bookkeeping/accounts/export",
+    "/api/bookkeeping/accounts/pdf",
+    "/api/performance/owners/{owner_id}/pdf",
+}
 
 
 def until(session: Session) -> datetime | None:

@@ -61,6 +61,10 @@ def test_support_changes_nothing_and_takes_no_lists(two, helper):  # noqa: F811
         ("DELETE", "/api/support"),
         ("POST", "/api/support"),
         ("GET", "/api/backups"),
+        ("GET", "/api/bookkeeping/year-end/2026/package"),
+        ("GET", "/api/bookkeeping/accounts/export"),
+        ("GET", "/api/bookkeeping/accounts/pdf"),
+        ("GET", "/api/performance/owners/1/pdf"),
     ):
         assert helper.request(method, path, json={}).status_code == 403, path
     allowed = helper.get("/api/auth/me").json()["permissions"]

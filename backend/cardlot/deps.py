@@ -207,6 +207,8 @@ def check_permission(request: Request, session: DbSession) -> None:
         user = current_user(request, session)
         if support.is_support(user) and request.method != ONLY_READS:
             raise PermissionDenied("Support can look here, and change nothing.")
+        if support.is_support(user) and route.path in support.DOWNLOADS:
+            raise PermissionDenied("Support can look here, and download nothing.")
         if route.path != WHO_IS_IN:
             check_account(request, user)
         if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, user):
