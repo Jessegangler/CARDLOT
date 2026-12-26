@@ -50,6 +50,8 @@ export interface EbayStatus {
   environment: string;
   connected: boolean;
   ready_to_list: boolean;
+  /** After the sign-in eBay sends the browser back to CARDLOT, so nobody has to paste an address. */
+  comes_back?: boolean;
 }
 
 export interface PolicyChoice {

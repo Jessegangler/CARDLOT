@@ -7,12 +7,12 @@ CARDLOT needs are being replaced.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from ..errors import BookkeepingError
 
@@ -28,6 +28,8 @@ TABLE = """CREATE TABLE IF NOT EXISTS businesses (
     state TEXT NOT NULL,
     made_at TEXT NOT NULL
 )"""
+# The ones that are cut off from eBay (#444).
+EBAY_OFF_TABLE = "CREATE TABLE IF NOT EXISTS ebay_off (number INTEGER PRIMARY KEY)"
 
 
 class DeskProblem(BookkeepingError):
@@ -50,7 +52,7 @@ class Server(Protocol):
 
     def close(self, number: int) -> None: ...
 
-    def ask(self, number: int, what: str, details: dict[str, str]) -> dict:
+    def ask(self, number: int, what: str, details: Mapping[str, Any]) -> dict:
         """Asks a business one of the things in routes/front_desk.py. A refusal is a ``BookkeepingError``."""
         ...
 
@@ -67,6 +69,7 @@ class Businesses:
     def _list(self) -> Iterator[sqlite3.Connection]:
         with closing(sqlite3.connect(self._file, timeout=WAIT_SECONDS)) as connection, connection:
             connection.execute(TABLE)
+            connection.execute(EBAY_OFF_TABLE)
             yield connection
 
     def all(self) -> list[Business]:
@@ -106,6 +109,15 @@ class Businesses:
         """The owner may have changed it, in the business's own settings."""
         with self._list() as connection:
             connection.execute("UPDATE businesses SET name = ? WHERE number = ? AND name != ?", (name, number, name))
+
+    def without_ebay(self) -> set[int]:
+        with self._list() as connection:
+            return {number for (number,) in connection.execute("SELECT number FROM ebay_off")}
+
+    def switch_ebay(self, number: int, off: bool) -> None:
+        change = "INSERT OR IGNORE INTO ebay_off VALUES (?)" if off else "DELETE FROM ebay_off WHERE number = ?"
+        with self._list() as connection:
+            connection.execute(change, (number,))
 
     def clean_up(self, server: Server) -> None:
         """What was left half made when the server itself stopped halfway."""

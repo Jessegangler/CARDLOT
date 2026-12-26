@@ -553,6 +553,17 @@ class EbayConnection(Base):
     location_key: Mapped[str] = mapped_column(String(60), default="")
 
 
+class EbaySignIn(Base):
+    """Someone is on eBay's page to connect the business's account (#444). The code went along and comes back once, and
+    only with the same person at the same business. One row a person at most."""
+
+    __tablename__ = "ebay_sign_ins"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class GoalMetric(enum.StrEnum):
     SALES = "sales"  # cents
     PROFIT = "profit"  # cents
