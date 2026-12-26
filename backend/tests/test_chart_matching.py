@@ -46,7 +46,7 @@ def client(client):
 
 
 def test_the_big_scenario_comes_out_the_same(client, ask):
-    big_scenario.test_two_weeks_at_cardlot(client, ask)
+    big_scenario.test_two_weeks_at_cardlot(client, ask, ("jesse", big_scenario.OUR_THIRDS))
     with client.app.state.session_factory() as session:
         booked = chart_admin.accounts_with_activity(session)
         assert not [each for each in session.scalars(select(Account)) if each.id in booked and "not" in each.name]

@@ -116,7 +116,7 @@ export const inventoryMethods = {
           bSetMethod: (e) => setB({ method: e.target.value }),
           bPartnerPaid: b.method === "partner_personal",
           bPartner: b.partner,
-          bSetPartner: (e) => setB({ partner: e.target.value }),
+          bSetPartner: (partner) => setB({ partner }),
           bChoice: b.personalChoice ?? "",
           bSetChoice: (e) => setB({ personalChoice: e.target.value || null }),
           bRows: b.rows,

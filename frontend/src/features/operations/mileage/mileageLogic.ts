@@ -9,7 +9,6 @@
 import { dayLabel } from "../../performance/dateRange";
 import { parseDollarsToCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 
-export const PARTNERS: PartnerName[] = ["jesse", "lucas", "jaren"];
 export const MEETING_PLACE = "Meeting place (Lucas's)";
 
 export interface Leg {

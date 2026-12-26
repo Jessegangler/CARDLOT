@@ -29,33 +29,8 @@ ALLOWED: dict[str, dict[str, int]] = {
     "backend/cardlot/services/accounts.py": {"jljcardlot": 1},
     # Michigan and its sales tax (the state, #428, and sales tax, #431).
     "backend/cardlot/services/chart.py": {"michigan": 1},
-    # The three partners as fixed choices: saved values, their accounts, colors and default picks. Going away needs
-    # business type and owners (#429) and workers (#434).
     "frontend/src/app/LoginView.tsx": {"jesse": 1},  # the example in the Username box
-    "frontend/src/lib/partnerColors.ts": EACH,
-    f"{SCREENS}/home/initialState.js": EACH,
-    f"{SCREENS}/home/todosApi.ts": EACH,
-    f"{SCREENS}/inventory/bulkAddLogic.ts": {"lucas": 1},
-    f"{SCREENS}/inventory/grading/GradingModal.tsx": {**EACH, "lucas": 2},
-    f"{SCREENS}/inventory/lowValue/AddCardsForm.tsx": {"jesse": 1},
-    f"{SCREENS}/inventory/purchase/NewPurchaseModal.tsx": {**EACH, "lucas": 2},
-    f"{SCREENS}/inventory/purchase/purchaseLogic.ts": {
-        "jesse": 5,
-        "lucas": 5,
-        "jaren": 5,
-        "gangler": 1,
-        "shook": 1,
-        "sposato": 1,
-    },
-    f"{SCREENS}/inventory/showMode/buyLogic.ts": {"lucas": 1},
-    f"{SCREENS}/operations/expense/ExpenseModal.tsx": {**EACH, "lucas": 2},
-    f"{SCREENS}/operations/history/BusinessHistory.tsx": EACH,
-    f"{SCREENS}/operations/mileage/LogTheDrive.tsx": {"lucas": 1},
-    f"{SCREENS}/operations/mileage/MileageLog.tsx": {"lucas": 1},
-    f"{SCREENS}/operations/mileage/mileageLogic.ts": {**EACH, "lucas": 2},  # also the saved meeting place
-    f"{SCREENS}/operations/partnerMoney/PartnerMoneyModal.tsx": {"lucas": 1},
-    f"{SCREENS}/operations/partnerMoney/TogetherForm.tsx": EACH,
-    f"{SCREENS}/operations/partnerMoney/partnerMoneyLogic.ts": {"jesse": 3, "lucas": 3, "jaren": 3},
+    f"{SCREENS}/operations/mileage/mileageLogic.ts": {"lucas": 1},  # the saved meeting place
 }
 
 

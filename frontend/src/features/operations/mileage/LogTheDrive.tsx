@@ -4,9 +4,10 @@
 // Home and the Mileage log remind everyone of it (ShowsWithoutDrive.tsx) until it is saved, or there was no trip.
 
 import { useState } from "react";
+import { currentOwners, ownerName } from "../../../lib/owners";
 import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
-import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
+import { formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import { addDays, dayLabel } from "../../performance/dateRange";
 import "./mileage.css";
 import {
@@ -24,7 +25,6 @@ import {
   legProblems,
   looksLikeHome,
   milesLabel,
-  PARTNERS,
   startingPlaces,
   type Leg,
   type LegDraft,
@@ -122,7 +122,7 @@ export function LogTheDrive({ show, changed }: LogTheDriveProps) {
       {logged.map((leg) => (
         <div key={leg.id} className="drive-logged">
           <span>
-            {dayLabel(leg.date)}, {PARTNER_LABELS[leg.driver]}: {leg.from} → {leg.to}
+            {dayLabel(leg.date)}, {ownerName(leg.driver)}: {leg.from} → {leg.to}
           </span>
           <span>
             {milesLabel(leg.tenths)} mi · {formatCents(legCents(leg))}
@@ -163,7 +163,7 @@ function DriveForm({ show, legs, saved }: { show: ShowWithoutDrive; legs: Leg[];
   function rowsOf(date: string) {
     const there = {
       date,
-      driver: driver ?? "lucas",
+      driver: driver ?? "",
       category: "Card show",
       event: show.name,
       from,
@@ -195,14 +195,14 @@ function DriveForm({ show, legs, saved }: { show: ShowWithoutDrive; legs: Leg[];
     <div className="mileage-form">
       <div className="mileage-routes" role="group" aria-label="Who drove">
         <span className="lbl">Who drove</span>
-        {PARTNERS.map((partner) => (
+        {currentOwners().map(({ key: partner, name }) => (
           <button
             key={partner}
             className={partner === driver ? "btn2 drive-pick on" : "btn2 drive-pick"}
             aria-pressed={partner === driver}
             onClick={() => setDriver(partner)}
           >
-            {PARTNER_LABELS[partner]}
+            {name}
           </button>
         ))}
       </div>

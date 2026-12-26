@@ -1,6 +1,6 @@
 /**
  * Tax time (B8 C), the last step after the business year's last close: the one-click package for the accountant, each partner's
- * third of the profit (for the 1065 and K-1s), eBay and Whatnot income to check against their 1099-Ks, and the
+ * share of the profit (for the 1065 and K-1s), eBay and Whatnot income to check against their 1099-Ks, and the
  * profit split. Sales tax has its own screen.
  */
 
@@ -17,10 +17,8 @@ import { useAction, useLoad } from "../useLoad";
 
 const PLATFORM_LABELS: Record<string, string> = { ebay: "eBay", whatnot: "Whatnot" };
 
-/** "jesse" → "Jesse". */
-function partnerName(key: string): string {
-  return key.charAt(0).toUpperCase() + key.slice(1);
-}
+/** "third" for exactly a third, or the percentage. */
+const shareWords = (words: string): string => (words === "1/3" ? "third" : words);
 
 export function YearEndScreen({ isApprover }: ScreenProps) {
   const [year, setYear] = useState(() => businessYear(todayIso()));
@@ -62,8 +60,9 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
           <p className="bkMuted">
             One zip that opens with a one-page cover sheet of key totals and what each file is for, then the P&amp;L,
             balance sheet, trial balance, general ledger, cost of goods by card, refunds and returns, unsold inventory,{" "}
-            {collectsSalesTax() ? "sales tax for each state, " : ""}partner shares, platform sales, receipts and the
-            original statements. Every table is a CSV that opens in Excel.
+            {collectsSalesTax() ? "sales tax for each state, " : ""}
+            {s?.no_split_because ? "" : "partner shares, "}platform sales, receipts and the original statements. Every
+            table is a CSV that opens in Excel.
           </p>
           <button
             className="btn"
@@ -74,7 +73,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
           </button>
           <ErrorNote text={download.error} />
         </Card>
-        <Card title="Each partner's share" flow="B8 C">
+        <Card title={s?.no_split_because ? "Net profit" : "Each partner's share"} flow="B8 C">
           <LoadState {...summary}>
             {s ? (
               <table className="bkTable">
@@ -85,7 +84,9 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
                   </tr>
                   {Object.entries(s.partner_shares).map(([partner, cents]) => (
                     <tr key={partner}>
-                      <td>{partnerName(partner)}'s third</td>
+                      <td>
+                        {partner}'s {shareWords(s.share_words[partner] ?? "share")}
+                      </td>
                       <td className="num">{money(cents)}</td>
                     </tr>
                   ))}
@@ -117,11 +118,12 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
         ) : null}
         <Card title="Profit split" flow="B10 F case 8">
           <p className="bkMuted">
-            Books the year's profit or loss in equal thirds to the partners' capital accounts and closes each partner's
-            draws into capital, dated {splitDay}. Run it once, when all of {lastMonth} is booked and before you lock{" "}
-            {lastMonth}.
+            {s?.no_split_because ||
+              `Books the year's profit or loss to the partners' capital accounts by their shares and closes each
+              partner's draws into capital, dated ${splitDay}. Run it once, when all of ${lastMonth} is booked and
+              before you lock ${lastMonth}.`}
           </p>
-          {isApprover ? (
+          {s?.no_split_because ? null : isApprover ? (
             <button
               className="btn"
               disabled={yearAction.busy}

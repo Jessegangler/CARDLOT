@@ -8,9 +8,9 @@
  * Pure functions in whole cents.
  */
 
+import { allOwners, ownerName, ownerWord } from "../../../lib/owners";
 import {
   ACCOUNT_CARD_INVENTORY,
-  PARTNER_LABELS,
   formatCents,
   parseDollarsToCents,
   type PartnerName,
@@ -23,7 +23,9 @@ export type ContributionType = "cash" | "cash_on_hand" | "equipment" | "computer
 export const KIND_LABELS: Record<PartnerMoneyKind, string> = {
   contribution: "Put money or things in",
   draw: "Take money out (draw)",
-  pay_back: "Pay a partner back",
+  get pay_back() {
+    return ownerWord() === "partner" ? "Pay a partner back" : "Pay the owner back";
+  },
 };
 
 /** Backend `DEBIT_ACCOUNT_BY_CONTRIBUTION` in services/partners.py; cards go through `contribute_cards` there. */
@@ -36,7 +38,9 @@ export const CONTRIBUTION_TYPES: { value: ContributionType; label: string; accou
   { value: "cards", label: "Their own cards", account: ACCOUNT_CARD_INVENTORY },
 ];
 
-export const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
+/** What the note on a draw says. */
+export const agreedWords = (): string =>
+  ownerWord() === "partner" ? "all the partners agreed" : "you decided it, and what it is for";
 
 export function isCash(type: ContributionType): boolean {
   return type === "cash" || type === "cash_on_hand";
@@ -44,14 +48,14 @@ export function isCash(type: ContributionType): boolean {
 
 /** What was typed for each partner. An empty box or $0 means they put nothing in; `ok` is false when a box can't be
  * read, or when nobody put anything in. */
-export function readAmounts(typed: Record<PartnerName, string>): {
-  amounts: Partial<Record<PartnerName, number>>;
+export function readAmounts(typed: Record<string, string>): {
+  amounts: Record<string, number>;
   totalCents: number;
   ok: boolean;
 } {
-  const amounts: Partial<Record<PartnerName, number>> = {};
+  const amounts: Record<string, number> = {};
   let readable = true;
-  for (const partner of PARTNER_ORDER) {
+  for (const partner of Object.keys(typed)) {
     if (typed[partner].trim() === "") continue;
     const cents = parseDollarsToCents(typed[partner]);
     if (cents === null) readable = false;
@@ -61,9 +65,6 @@ export function readAmounts(typed: Record<PartnerName, string>): {
   return { amounts, totalCents, ok: readable && totalCents > 0 };
 }
 
-/** Backend `CAPITAL_ACCOUNT_BY_PARTNER` and `DRAWS_ACCOUNT_BY_PARTNER`. */
-const CAPITAL: Record<PartnerName, string> = { jesse: "3100", lucas: "3110", jaren: "3120" };
-const DRAWS: Record<PartnerName, string> = { jesse: "3200", lucas: "3210", jaren: "3220" };
 const BANK = "Business bank account";
 
 /** Leaves room for the words `cardsNote` puts before it: the server keeps 255 characters. */
@@ -76,7 +77,7 @@ export function cardsValue(cards: PurchaseCardInput[]): string {
 
 /** The text on a card contribution: the value is what the partner paid, and how they know that. */
 export function cardsNote(note: string, partner: PartnerName): string {
-  return `What ${PARTNER_LABELS[partner]} paid: ${note.trim()}`;
+  return `What ${ownerName(partner)} paid: ${note.trim()}`;
 }
 
 export interface PartnerMoneyInput {
@@ -118,18 +119,19 @@ export function buildPartnerMoneyPreview(input: PartnerMoneyInput): PartnerMoney
   }
   if (input.kind === "draw") {
     if (!input.isApprover) problems.push("Only the approver can record a draw.");
-    if (input.note.trim() === "") problems.push("Note that all three partners agreed.");
+    if (input.note.trim() === "") problems.push(`Note that ${agreedWords()}.`);
   }
 
   const amountCents = amount ?? 0;
-  const name = PARTNER_LABELS[input.partner];
+  const owner = allOwners().find((each) => each.key === input.partner);
+  const name = ownerName(input.partner);
   let debit: string;
   let credit: string;
   if (input.kind === "contribution") {
     debit = CONTRIBUTION_TYPES.find((each) => each.value === input.contributionType)?.account ?? "";
-    credit = `${CAPITAL[input.partner]} Capital Account - ${name}`;
+    credit = owner?.capital_account ?? "Capital Account";
   } else if (input.kind === "draw") {
-    debit = `${DRAWS[input.partner]} Member Draws - ${name}`;
+    debit = owner?.draws_account ?? "Owner Draws";
     credit = BANK;
   } else {
     debit = `2220 Due to Member - ${name}`;

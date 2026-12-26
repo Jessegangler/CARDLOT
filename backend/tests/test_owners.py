@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+import zipfile
 from datetime import date
 
 import pytest
@@ -12,7 +14,8 @@ from sqlalchemy.orm import Session
 from cardlot.db import init_db, make_engine
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import Account, Base, Owner, OwnerShare, PeriodLock, Role, User
-from cardlot.services import business, owner_accounts, owners, partners
+from cardlot.services import business, expenses, owner_accounts, owners, partners, periods, year_end
+from cardlot.services.accounts import PaymentMethod
 from cardlot.services.chart import add_recommended_accounts
 from cardlot.services.owners import NewShare
 
@@ -49,6 +52,8 @@ def test_the_update_fills_in_our_owners_with_the_accounts_they_had(tmp_path):
     init_db(engine)
     with Session(engine) as db:
         assert db.scalars(select(Owner)).all() == []  # a new CARDLOT has nobody of ours
+        db.add(User(username="lucas", role=Role.PARTNER))
+        db.commit()
     Base.metadata.drop_all(engine, tables=[OwnerShare.__table__, Owner.__table__])  # as an older CARDLOT left it
 
     init_db(engine)
@@ -58,6 +63,7 @@ def test_the_update_fills_in_our_owners_with_the_accounts_they_had(tmp_path):
         found = [(owner.key, owner.capital_code, owner.draws_code) for owner in owner_accounts.all_owners(db)]
         assert found == [("jesse", "3100", "3200"), ("lucas", "3110", "3210"), ("jaren", "3120", "3220")]
         assert set(names_and_shares(db, date(2020, 1, 1)).values()) == {"1/3"}
+        assert [owner.user is not None for owner in owner_accounts.all_owners(db)] == [False, True, False]
         assert business.profile(db).tax_treatment == "partnership"
     engine.dispose()
 
@@ -152,4 +158,83 @@ def test_the_owners_over_the_api(client):
     assert (renamed[2]["key"], renamed[2]["name"]) == ("jaren", "Ann")
     assert client.delete(f"{url}/shares?from_day=2026-07-01", headers=headers).status_code == 200
     assert client.delete(f"{url}/shares", headers=headers).status_code == 400  # the only one left
-    assert jesse["now"]
+    assert jesse["now"] and jesse["capital_account"] == "3100 Capital Account - Jesse Gangler"
+
+
+def earn(db, day, cents):
+    """Income, or a cost when it is below zero."""
+    approver = get_user(db, "test-approver")
+    rest = {"entry_date": day, "reference": "TEST", "amount_cents": abs(cents), "post_now": True}
+    if cents > 0:
+        expenses.record_other_income(db, approver, kind=expenses.OtherIncomeKind.YOUTUBE_SPONSOR, **rest)
+    else:
+        by_bank = {"category": expenses.ExpenseCategory.SHIPPING_SUPPLIES, "payment_method": PaymentMethod.BANK}
+        expenses.record_expense(db, approver, **by_bank, **rest)
+
+
+def files_as(db, treatment):
+    business.save(db, get_user(db, "test-approver"), {"legal_name": "TEST LLC", "tax_treatment": treatment})
+
+
+def split(db):
+    return lines_by_account(periods.split_year_profit(db, get_user(db, "test-approver"), 2026))
+
+
+def test_four_owners_split_to_the_cent(new_business):
+    db = new_business
+    own(db, date(2026, 1, 1), Di=10, Ann=40, Bo=30, Cy=20)
+    files_as(db, "partnership")
+    earn(db, JUNE, 100_001)
+    summary = year_end.tax_summary(db, 2026)
+    assert summary.partner_shares == {"Di": 10_000, "Ann": 40_001, "Bo": 30_000, "Cy": 20_000}
+
+    assert split(db) == {"3000": 100_001, "3100": -10_000, "3110": -40_001, "3120": -30_000, "3130": -20_000}
+
+
+def test_a_change_during_the_year_splits_each_part_by_its_own_shares(new_business):
+    db = new_business
+    own(db, date(2026, 1, 1), Ann=60, Bo=40)
+    own(db, JULY, Ann=50, Cy=50)
+    files_as(db, "partnership")
+    earn(db, date(2026, 6, 30), 10_000)  # 60.00 and 40.00
+    earn(db, JULY, -3_001)  # 15.01 and 15.00 of a loss
+    summary = year_end.tax_summary(db, 2026)
+    assert summary.share_words == {"Ann": "60%, then 50%", "Bo": "40%, then 0%", "Cy": "0%, then 50%"}
+
+    assert split(db) == {"3000": 6_999, "3100": -4_499, "3110": -4_000, "3120": 1_500}
+
+
+@pytest.mark.parametrize(
+    ("treatment", "percentages", "why"),
+    [
+        ("owners_return", {"Ann": 100}, "one owner"),
+        ("s_corporation", {"Ann": 100}, "corporation"),
+        ("c_corporation", {"Ann": 60, "Bo": 40}, "corporation"),
+        ("not_sure", {"Ann": 60, "Bo": 40}, "how the business files"),
+        ("owners_return", {"Ann": 60, "Bo": 40}, "accountant"),
+    ],
+)
+def test_a_split_is_never_guessed(new_business, tmp_path, treatment, percentages, why):
+    db = new_business
+    own(db, date(2026, 1, 1), **percentages)
+    files_as(db, treatment)
+    earn(db, JUNE, 10_000)
+
+    with pytest.raises(BookkeepingError, match=why):
+        split(db)
+    package = zipfile.ZipFile(io.BytesIO(year_end.year_end_package(db, 2026, tmp_path)))
+    cover = package.read(year_end.COVER_SHEET).decode()
+    assert "partner-shares.csv" not in package.namelist() and "partner-shares.csv" not in cover
+    shown = {check.key for check in periods.close_checks(db, "2026-12")}
+    if len(percentages) == 1:
+        assert "partner" not in cover.lower() and "profit_split" not in shown
+
+
+def test_profit_from_before_there_was_an_owner_is_not_split(new_business):
+    db = new_business
+    own(db, JULY, Ann=60, Bo=40)
+    files_as(db, "partnership")
+    earn(db, JUNE, 10_000)
+
+    with pytest.raises(BookkeepingError, match="nobody was down as an owner"):
+        split(db)

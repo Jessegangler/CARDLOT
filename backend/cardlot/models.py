@@ -1626,6 +1626,8 @@ class Owner(Base):
     capital_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
     draws_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
 
+    user: Mapped[User | None] = relationship()
+
 
 class OwnerShare(Base):
     """What an owner has from ``from_day`` on. The rows of one day are the whole business: whoever has no row there

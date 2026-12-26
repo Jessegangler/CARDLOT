@@ -532,7 +532,11 @@ export interface DashboardFigures {
 export interface YearEndSummary {
   year: number;
   net_profit_cents: number;
+  /** By name; empty when the business has no split, or it can't be worked out. */
   partner_shares: Record<string, number>;
+  /** "40%", "1/3", or "40%, then 50%". */
+  share_words: Record<string, string>;
+  no_split_because: string;
   platform_sales: Record<string, number>;
 }
 
