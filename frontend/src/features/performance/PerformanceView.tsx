@@ -15,6 +15,7 @@ import { GoalsPage } from "./GoalsPage";
 import { KeptPage } from "./KeptPage";
 import { LotsPage } from "./LotsPage";
 import { MarketingPage } from "./MarketingPage";
+import { OwnersPage } from "./OwnersPage";
 import { OverviewPage } from "./OverviewPage";
 import { ProfitPage } from "./ProfitPage";
 import { firstRange, rangeBefore, todayLocal } from "./dateRange";
@@ -28,6 +29,7 @@ import type { Period } from "./periods";
 const PAGES: { key: string; label: string; Page: ComponentType<PageProps>; usesDates: boolean }[] = [
   { key: "overview", label: "Overview", Page: OverviewPage, usesDates: true },
   { key: "kept", label: "What we kept", Page: KeptPage, usesDates: false },
+  { key: "owners", label: "What each owner gets", Page: OwnersPage, usesDates: false },
   { key: "profit", label: "Sales and profit", Page: ProfitPage, usesDates: true },
   { key: "best", label: "What sells best", Page: CardsPage, usesDates: true },
   { key: "fees", label: "Fees and expenses", Page: FeesPage, usesDates: true },
