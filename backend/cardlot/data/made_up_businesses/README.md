@@ -32,11 +32,23 @@ Don't tidy the inventory files or statements to suit a reader. Their mess is the
 
 **Bringing in the inventory file (#433): all six**, with the right cards, cost and cards already sold, without changing
 a column, and the undo leaves the database as it was. `test_six_sheets.py` checks this. The month, the books, tax and
-the owners' shares are not run through CARDLOT yet: that is the full check at the end of #442.
+the owners' shares are in the full run, below.
 
 **Their boxes of cheap cards (#481):** the Texas and Florida boxes come in as piles, and selling from them gives the
 count, cost and money owed to the consignors that is worked out below. `test_import_piles.py` checks this. A consignor's
 pile is left out of the sheet and taken in under Inventory, Consignment.
+
+**The whole month, from an empty CARDLOT to the year-end package (#442):** `test_six_businesses.py` sets each business
+up, brings in its file, lives its month, matches its statement and ends its year, over HTTP like the screens. It takes
+under a minute and isn't part of the full run: `pytest -m six_businesses`. GitHub runs it for a pull request that says
+"Closes" or "Part of" an issue of the "Beta 2" milestone, and by hand under Actions, "Six businesses", before a customer
+gets a new version. What can't be done yet is an expected failure there, with its issue number:
+
+- which pile the cards came from at a card show (Texas), so their cost is missing (#442);
+- payroll, and the list of what each contractor was paid (Oregon): the pay run is booked from the statement (#434).
+
+What their owners have to do by hand: the Ohio seller types $8.00 for each card of the lot of five, because their sheet
+has the $40.00 beside the first one.
 
 **The mixed shop (`new_york_big`) is not fully covered.** A third of its cards are Pokémon, and a sports card that works
 says nothing about those:
@@ -48,7 +60,7 @@ says nothing about those:
 | List on eBay                                     | **Needs #436:** goes to the sports card category (known failure) |
 | A character and language, not a player and team  | **Needs #436**                                                   |
 | A sealed box or pack, and opening it             | **Needs #436**, and there is none in the file yet                |
-| Sell it, at a show or by hand, and book the sale | Not tried yet: part of the full check of #442                    |
+| Sell it, and book the sale                       | Works: the New York month sells some on their website and Whatnot |
 
 A known failure is an expected failure (`xfail`) in the test, so every run counts it. Once #436 works, that test fails
 until the mark is taken off.
@@ -60,28 +72,35 @@ until the mark is taken off.
 - **Card cost:** a lot or pile price is shared evenly over its cards. "N/A" on a gift is $0.00.
 - **Sales tax to file** is only on sales the business collected itself (not eBay or Whatnot), rounded half up per sale.
   Where the price includes tax: tax = price − price ÷ (1 + rate).
-- **Odd cents (assumption, #429 leaves the rule open):** each owner gets their percentage rounded down; the cents left
-  over go one each to the largest remainders, ties to the owner listed first. A loss is split the same way, with a minus.
-- **A change of owners (assumption):** each sale and cost is split by the percentages in force on its date.
+- **Odd cents (CARDLOT's rule):** each owner gets their percentage rounded down; the cents left over go to the largest
+  share, and of equal ones to the owner listed first. A loss is split the same way, with a minus.
+- **A change of owners:** each sale and cost is split by the percentages in force on the day it is booked. What eBay or
+  Whatnot sold is booked on the day its payout lands, so S4 in California (June 11, paid June 15) has the new owners:
+  `money_in` in its `month.json`.
 - **One owner:** no split, the one share is the whole profit. **S corporation:** no split at all (`null`).
 - **Consignment (their own rule):** the consignor gets 70% of the price, rounded so the shop's 30% is rounded half up.
   The consignor's money is owed, not the shop's sales. Consigned cards count as cards but have no cost to the shop.
 - **Pay run:** the cost is gross pay plus the employer's taxes.
-- Not covered: mileage, trade-ins, refunds, grading.
+- **Trade:** the card they gave is sold for what it was worth, with its tax. The card they got cost what it was worth.
+- **Refund:** the price of the card and its tax go back. The card comes back at its cost.
+- **Grading:** what the grader costs is part of what the card cost.
+- **Drive:** miles × a made-up rate, and the tolls. A cost of the last day of the month, when it is booked.
 
 ## The working, by hand
 
 **Ohio.** File: 9 single rows, a lot of 5 and 2 sold = 16 cards; $2,076.75 on hand + $120.00 sold = $2,196.75.
 Profit: 955.00 + 20.00 − (145 + 62 + 16 + 48 + 410 = 681.00) − 131.67 − (22.40 + 18.99) = **120.94**. eBay collected the
-tax: nothing to file. Left: 14 + 4 − 6 = 12 cards, 2,076.75 + 78 − 681 = 1,473.75.
+tax: nothing to file. Left: 14 + 4 − 6 = 12 cards, 2,076.75 + 78 − 681 + 25 for grading one = **1,498.75**.
 
-**Texas.** Tax inside each price: 2.16 + 7.91 + 3.24 + 4.32 + 34.16 + 13.31 + 6.83 + 5.03 = **76.96**, so sales are
-1,070.00 − 76.96 = 993.04. Cost 9 + 75 + 9 + 18 + 320 + 130 + 60 + 45 = 666.00. Profit 993.04 − 666.00 − 18.02 − 240.00
-= **69.02**; 60% = 41.412, 40% = 27.608, so 41.41 and 27.61. Cash box 600 + 415 − 50 − 160 = 805.00.
+**Texas.** Tax inside each price: 2.16 + 7.91 + 3.24 + 4.32 + 34.16 + 13.31 + 6.83 + 5.03 + 1.80 in the trade =
+**78.76**, so sales are 1,070.00 + 25.00 − 78.76 = 1,016.24 (the trade is 23.20 of it). Cost 9 + 75 + 9 + 18 + 320 + 130 +
+60 + 45 + 14 = 680.00. Profit 1,016.24 − 680.00 − 18.02 − 240.00 = **78.22**; 60% = 46.932 and 40% = 31.288, so 46.94
+with the odd cent, and 31.28. Cash box 600 + 415 + 5 − 50 − 160 = 810.00. Left at cost: 206.50 + 20.00 + 6.00.
 
-**California.** June 1–14 (50/30/20): 244.00 − 143.00 − 22.10 − 50.50 = 28.40, so 14.20 / 8.52 / 5.68. June 15–30
-(40/30/20/10): 1,455.00 − 1,030.00 − 132.20 − 154.03 = 138.77, so 55.51 / 41.63 / 27.75 / 13.88. Profit **167.17**.
-Tax: 80 × 7.40% = 5.92, 175 × 9.10% = 15.93, 115 × 7.40% = 8.51, total **30.36**.
+**California.** June 1–14 (50/30/20): 164.00 − 103.00 − 10.10 − 50.50 = 0.40, so 0.20 / 0.12 / 0.08. June 15–30
+(40/30/20/10), with S4 and the drive (60.5 × 0.50 + 4.00 = 34.25): 1,535.00 − 1,070.00 − 144.20 − 154.03 − 34.25 =
+132.52, so 53.02 with the two odd cents / 39.75 / 26.50 / 13.25. Profit **132.92**. Tax: 80 × 7.40% = 5.92, 175 × 9.10% =
+15.93, 115 × 7.40% = 8.51, total **30.36**.
 
 **Oregon.** 2,680.00 + 11.00 − 1,794.50 − (51.33 counter + 120.40 eBay = 171.73) − (900 + 14.75 + 450 + 1,200 pay +
 91.80 employer tax = 2,656.55) = **−1,931.78**, a loss. No tax, no split.
@@ -91,5 +110,6 @@ Tax: 80 × 7.40% = 5.92, 175 × 9.10% = 15.93, 115 × 7.40% = 8.51, total **30.3
 **61.56**. Tax on flea sales: 2.04 + 1.70 + 4.08 + 2.04 + 4.08 + 1.70 + 3.40 = **19.04**.
 
 **New York.** File: 2,250 (ten best) + 990 × 15 + 4,000 × 2 + 10,000 × 0.25 = **27,600.00**; 600 × 2 = 1,200 already
-sold. Profit 6,110.00 + 91.00 − 3,520.00 − 617.25 − 1,628.85 = **434.90**; 55% = 239.195 and 45% = 195.705, a tie, so
-239.20 and 195.70. Tax with shipping: 54.28 + 34.44 + 18.70 = **107.42**. June 30 ends their business year.
+sold. One card of S7 comes back: 55.00 and its tax of 4.51 go back, and it is in stock again at 30.00. Profit 6,055.00 +
+91.00 − 3,490.00 − 617.25 − 1,628.85 = **409.90**; 55% = 225.445 and 45% = 184.455, so 225.45 with the odd cent, and
+184.45. Tax with shipping: 54.28 + 34.44 + 18.70 − 4.51 = **102.91**. June 30 ends their business year.

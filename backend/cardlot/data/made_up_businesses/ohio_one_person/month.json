@@ -14,6 +14,9 @@
     {"date": "2026-11-16", "what": "Postage", "cents": 2240, "paid": "statement"},
     {"date": "2026-11-20", "what": "Sleeves and mailers", "cents": 1899, "paid": "statement"}
   ],
+  "grading": [
+    {"date": "2026-11-12", "card": "2021 Mosaic Trevor Lawrence RC silver", "fee_cents": 1900, "shipping_cents": 600, "paid": "statement"}
+  ],
   "payouts": [],
   "other_lines": [
     {"what": "Groceries (personal)", "cents": -8612},

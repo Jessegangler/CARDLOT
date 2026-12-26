@@ -7,7 +7,7 @@
     {"id": "S1", "date": "2026-06-02", "channel": "Whatnot", "items": [["FB-001", 1]], "price_cents": 7000, "fee_cents": 800},
     {"id": "S2", "date": "2026-06-04", "channel": "Whatnot", "items": [["FB-005", 1]], "price_cents": 1400, "fee_cents": 210},
     {"id": "S3", "date": "2026-06-09", "channel": "show", "items": [["FB-003", 1]], "price_cents": 8000, "tax_place": "Home county"},
-    {"id": "S4", "date": "2026-06-11", "channel": "Whatnot", "items": [["P1", 20]], "price_cents": 8000, "fee_cents": 1200},
+    {"id": "S4", "date": "2026-06-11", "channel": "Whatnot", "items": [["P1", 20]], "price_cents": 8000, "fee_cents": 1200, "money_in": "2026-06-15"},
     {"id": "S5", "date": "2026-06-16", "channel": "Whatnot", "items": [["FB-002", 1]], "price_cents": 82000, "fee_cents": 9200},
     {"id": "S6", "date": "2026-06-18", "channel": "Whatnot", "items": [["FB-004", 1]], "price_cents": 13500, "fee_cents": 1590},
     {"id": "S7", "date": "2026-06-21", "channel": "show", "items": [["FB-012", 1]], "price_cents": 17500, "tax_place": "Harbor City show"},
@@ -19,6 +19,9 @@
     {"date": "2026-06-12", "what": "Giveaway postage", "cents": 1400, "paid": "statement"},
     {"date": "2026-06-21", "what": "Show table", "cents": 12500, "paid": "statement"},
     {"date": "2026-06-30", "what": "Software", "cents": 2903, "paid": "statement"}
+  ],
+  "drives": [
+    {"date": "2026-06-21", "by": "Arlo TEST", "from": "Home", "to": "Harbor City show and back", "miles": "60.5", "cents_a_mile": 50, "tolls_cents": 400}
   ],
   "payouts": [
     {"sales": ["S1", "S2"]}, {"sales": ["S3"]}, {"sales": ["S4"]}, {"sales": ["S5", "S6"]},
