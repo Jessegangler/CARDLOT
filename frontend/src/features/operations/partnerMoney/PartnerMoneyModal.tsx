@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { OwnerSelect } from "../../inventory/purchase/WhichOwner";
 import { capital, firstPick, ownerName, OwnerWord } from "../../../lib/owners";
+import { filesAsCorporation } from "../../../lib/filesTaxes";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
@@ -220,6 +221,12 @@ export function PartnerMoneyModal({ v }: ViewProps) {
               </tbody>
             </table>
             {kind === "draw" ? <div className="lbl">A draw is posted straight away, not saved as a draft.</div> : null}
+            {kind === "draw" && filesAsCorporation() ? (
+              <div className="lbl">
+                The business files as a corporation, so this isn't pay: pay for work goes through payroll. Ask your
+                accountant what to call this money.
+              </div>
+            ) : null}
 
             {preview.problems.map((problem) => (
               <div key={problem} role="alert" className="purchase-error">

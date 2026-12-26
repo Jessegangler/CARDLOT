@@ -37,6 +37,16 @@ class BusinessIn(BaseModel):
     bank_account_id: int = Field(default=0, ge=0)  # where the business banks; 0 keeps the one saved
 
 
+class TaxChangeIn(BaseModel):
+    treatment: str = Field(max_length=20)  # of business.TAX_TREATMENTS
+
+
+class TaxChangeOut(TaxChangeIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    from_day: date
+
+
 class BankChoice(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -64,6 +74,8 @@ class BusinessOut(BusinessIn):
     logo_name: str = ""  # changes with every new logo; "" for none
     first_month_fixed_because: str = ""  # why it can't change any more; "" while it can
     type_fixed_because: str = ""
+    tax_changes: list[TaxChangeOut] = []  # it files another way from these days on; before them, tax_treatment
+    files_as_corporation: bool = False  # today: what an owner takes out isn't their pay
     bank_choices: list[BankChoice] = []
     bank_fixed_because: str = ""
     price_group_tops: list[int] = []  # where each price group ends, in cents (#494)
@@ -144,6 +156,9 @@ def _out(session: DbSession, user: User, row: BusinessProfile) -> BusinessOut:
     out = BusinessOut.model_validate(row)
     out.first_month_fixed_because = business.first_month_fixed_because(session)
     out.type_fixed_because = business.type_fixed_because(session)
+    out.tax_changes = [TaxChangeOut.model_validate(change) for change in business.tax_changes(session)]
+    today = business.today(session)
+    out.files_as_corporation = business.treatments_between(session, today, today)[0] in business.CORPORATIONS
     out.bank_account_id = business.bank_account_id(session)
     out.bank_choices = [BankChoice.model_validate(row) for row in business.bank_choices(session)]
     out.bank_fixed_because = business.bank_fixed_because(session)
@@ -166,6 +181,21 @@ def save_business(body: BusinessIn, session: DbSession, user: CurrentUser) -> Bu
     row = business.save(session, user, body.model_dump())
     session.commit()
     return _out(session, user, row)
+
+
+@router.put("/tax-changes/{from_day}")
+def save_tax_change(from_day: date, body: TaxChangeIn, session: DbSession, user: CurrentUser) -> BusinessOut:
+    """The business files its taxes another way from that day on (#514). Earlier years keep theirs."""
+    business.save_tax_change(session, user, from_day, body.treatment)
+    session.commit()
+    return _out(session, user, business.profile(session))
+
+
+@router.delete("/tax-changes/{from_day}")
+def remove_tax_change(from_day: date, session: DbSession, user: CurrentUser) -> BusinessOut:
+    business.remove_tax_change(session, user, from_day)
+    session.commit()
+    return _out(session, user, business.profile(session))
 
 
 @router.get("/logo")

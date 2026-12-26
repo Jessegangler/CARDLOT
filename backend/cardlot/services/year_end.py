@@ -58,6 +58,7 @@ from . import (
     sales_tax_returns,
     statements,
     stock_on_date,
+    tax_filing,
 )
 from .kept_files import kept_file
 from .receipts import RECEIPTS_FOLDER
@@ -100,6 +101,7 @@ class TaxSummary:
     partner_shares: dict[str, int]  # by name; empty when nothing is split
     share_words: dict[str, str]  # what each has: "40%", "1/3", or "40%, then 50%"
     no_split_because: str
+    filing: tax_filing.Filing  # the forms and questions that fit how the business files
     platform_sales: dict[str, int]
     giveaways: low_value_cards.Pool  # low-value cards, and logged ones
 
@@ -120,6 +122,7 @@ def tax_summary(session: Session, year: int) -> TaxSummary:
         partner_shares={owner.name: share for owner, share in shares},
         share_words={owner.name: owners.words_between(session, owner, first, last) for owner, _ in shares},
         no_split_because=why,
+        filing=tax_filing.filing(session, year),
         platform_sales={channel: sales[channel] for channel in PLATFORMS},
         giveaways=low_value_cards.Pool(from_pile.cards + logged.cards, from_pile.cost_cents + logged.cost_cents),
     )
@@ -410,6 +413,7 @@ def _cover_sheet(
         f"  {PLATFORMS[channel]} income (1099-K check): {fmt(cents)}"
         for channel, cents in summary.platform_sales.items()
     ]
+    lines += _filing_lines(summary)
     lines += _giveaway_lines(summary.giveaways, home_tax)
     lines += ["", "Files (CSV files open in Excel)"]
     last_day = f"{last:%b} {last.day}"
@@ -431,6 +435,23 @@ def _split_line(summary: TaxSummary, structure: str) -> str:
     noun = "LLC" if structure == "llc" else "business"
     each = f"each partner holds {EQUAL_SHARES[count]}" if len(words) == 1 and count in EQUAL_SHARES else "shares below"
     return f"A {COUNT_WORDS.get(count, count)}-partner {noun} taxed as a partnership; {each}."
+
+
+def _filing_lines(summary: TaxSummary) -> list[str]:
+    """The forms and questions that fit, or what needs a review. A profit split already says both: see _split_line and
+    partner-shares.csv."""
+    filing = summary.filing
+    if summary.partner_shares:
+        return []
+    if filing.review:
+        review = [] if filing.review == summary.no_split_because else [f"  {filing.review}"]
+        return [
+            "",
+            filing.title,
+            *review,
+            "  The files are the books as they are: no form is picked, nothing is split.",
+        ]
+    return ["", filing.title, f"  {filing.forms}", *(f"  [ ] {point}" for point in filing.checklist)]
 
 
 def _business_year_lines(first: date, last: date) -> list[str]:

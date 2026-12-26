@@ -29,7 +29,7 @@ from ..models import (
 from ..money import dollars, split_proportional
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, features, feeds, ledger, owner_accounts, owners, reports, stock_on_date
+from . import business, features, feeds, ledger, owner_accounts, owners, reports, stock_on_date, tax_filing
 from .booking import book
 from .ledger import LineInput
 
@@ -215,7 +215,8 @@ def _parts_to_split(session: Session, year: int) -> list[owners.Part]:
 
 def has_no_split(session: Session, year: int) -> str:
     """Why this business has no profit split at all, or ""."""
-    if business.profile(session).tax_treatment in business.CORPORATIONS:
+    ways = business.treatments_between(session, *business.year_bounds(session, year))
+    if all(way in business.CORPORATIONS for way in ways):
         return "A corporation doesn't split its profit between the owners this way. Ask your accountant."
     if len({owner_id for part in _parts_to_split(session, year) for owner_id in part.shares}) == 1:
         return "The business has one owner, so there is no profit to split."
@@ -234,12 +235,7 @@ def why_no_split(session: Session, year: int) -> str:
             f"There is profit or loss from {unowned.first} to {unowned.last}, when nobody was down as an owner. "
             "Say in Settings › My business who owned the business then."
         )
-    treatment = business.profile(session).tax_treatment
-    if not treatment or treatment in business.UNSURE:
-        return "Say in Settings › My business how the business files its taxes first. Not sure? Ask your accountant."
-    if treatment != business.PARTNERSHIP:
-        return "More than one owner, but not filed as a partnership: ask your accountant how to split the profit."
-    return ""
+    return tax_filing.filing(session, year).review
 
 
 def split_year_profit(session: Session, user: User | None, year: int) -> JournalEntry:

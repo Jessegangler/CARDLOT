@@ -4,9 +4,15 @@ import { setSportChoices, type SportChoices } from "../inventory/cards/cardEditL
 import { setFirstMonth } from "../../lib/businessYear";
 import { setPriceGroups } from "../../lib/priceGroups";
 import { setFeaturesOff } from "../../lib/features";
+import { setFilesAsCorporation } from "../../lib/filesTaxes";
 import { setCollectsSalesTax } from "../../lib/salesTax";
 import { setPaymentAccounts, type PaymentAccount } from "../../lib/moneyAccounts";
 import { deleteJson, fetchBlob, getJson, putForm, putJson } from "../../lib/apiClient";
+
+export interface TaxChange {
+  from_day: string;
+  treatment: string;
+}
 
 export interface Business {
   legal_name: string;
@@ -38,6 +44,10 @@ export interface Business {
   tax_treatment?: string;
   /** Why those can't change any more; "" while they can. "Not sure" can always get an answer. */
   type_fixed_because?: string;
+  /** It files its taxes another way from these days on, oldest first (#514). */
+  tax_changes?: TaxChange[];
+  /** Today: what an owner takes out isn't their pay. */
+  files_as_corporation?: boolean;
   /** Changes with every new logo; "" for none. */
   logo_name?: string;
   /** What the business doesn't use (#492). */
@@ -59,6 +69,7 @@ function keep(business: Business): Business {
   setSportChoices(business.sports);
   setCollectsSalesTax(business.collects_sales_tax);
   setPaymentAccounts(business.payment_accounts);
+  setFilesAsCorporation(business.files_as_corporation);
   return business;
 }
 
@@ -69,6 +80,11 @@ export const loadBusiness = () => getJson<Business>("/api/business").then(keep);
 export const refreshPaymentAccounts = () => void loadBusiness().catch(() => undefined);
 
 export const saveBusiness = (details: Business) => putJson<Business>("/api/business", details).then(keep);
+
+export const saveTaxChange = ({ from_day, treatment }: TaxChange) =>
+  putJson<Business>(`/api/business/tax-changes/${from_day}`, { treatment }).then(keep);
+
+export const removeTaxChange = (day: string) => deleteJson<Business>(`/api/business/tax-changes/${day}`).then(keep);
 
 export const loadLogo = () => fetchBlob("/api/business/logo");
 

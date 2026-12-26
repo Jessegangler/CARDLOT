@@ -1612,6 +1612,16 @@ class BusinessProfile(Base):
     tax_treatment: Mapped[str] = mapped_column(String(20), default="", server_default="")
 
 
+class TaxChange(Base):
+    """The business files its federal income taxes another way from ``from_day`` on (#514). BusinessProfile has the way
+    from before the first change, so an earlier year keeps its own."""
+
+    __tablename__ = "tax_changes"
+
+    from_day: Mapped[date] = mapped_column(Date, primary_key=True)
+    treatment: Mapped[str] = mapped_column(String(20))  # of business.TAX_TREATMENTS
+
+
 class Owner(Base):
     """Someone who owns part of the business, now or once (#429). Not a login: an owner may never sign in, and a worker
     who signs in is no owner. ``key`` is what entries, drives and drafts are saved with, so it never changes."""
