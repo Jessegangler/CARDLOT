@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..imports.any_sheet.fields import plain_heading
-from ..models import Account, AccountKind, EntrySource, JournalEntry, JournalLine, User
+from ..models import HISTORY_SOURCES, Account, AccountKind, EntrySource, JournalEntry, JournalLine, User
 from ..permissions import Permission, require
 from . import accounts as acct
 from .chart import KIND_BY_XERO_TYPE, NOT_OURS, ChartRow, add_for_posting, recommended_chart
@@ -37,7 +37,7 @@ ALSO_CALLED = {
     acct.MERCHANT_FEES: {"merchant account fees"},
 }
 # Entries that people typed, or that came from before CARDLOT. The posting rules made none of them.
-NOT_BY_THE_RULES = (EntrySource.OPENING, EntrySource.XERO_HISTORY, EntrySource.MANUAL, EntrySource.BANK)
+NOT_BY_THE_RULES = (EntrySource.OPENING, *HISTORY_SOURCES, EntrySource.MANUAL, EntrySource.BANK)
 
 
 @dataclass(frozen=True)

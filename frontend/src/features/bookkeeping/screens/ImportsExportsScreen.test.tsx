@@ -8,6 +8,7 @@ describe("Imports and exports", () => {
     vi.spyOn(booksApi, "setupStatus").mockResolvedValue({
       accounts: 129,
       xero_history_entries: 0,
+      quickbooks_history_entries: 0,
       cards: 0,
       statement_lines: 0,
     });
@@ -50,6 +51,42 @@ describe("Imports and exports", () => {
       }),
     );
     expect(await screen.findByText(/129 accounts in the app/)).toBeTruthy();
+  });
+
+  it("brings in QuickBooks' past entries once every account has a place", async () => {
+    vi.spyOn(booksApi, "accountOptions").mockResolvedValue({
+      account_types: [],
+      kind_by_type: { Bank: "asset" },
+      tax_rates: [],
+    });
+    const row = { amount_cents: 500, side_known: true };
+    const found = { entries: 2, first_day: "2026-01-05", last_day: "2026-02-01" };
+    vi.spyOn(booksApi, "previewQuickBooksHistory").mockResolvedValue({
+      ...found,
+      accounts: [
+        { ...row, row: 6, number: "", name: "TEST Income", account_id: 2, new_type: "" },
+        { ...row, row: 7, number: "1000", name: "TEST Checking", account_id: null, new_type: "" },
+      ],
+    });
+    const bringIn = vi.spyOn(booksApi, "importQuickBooksHistory").mockResolvedValue(found);
+    render(<ImportsExportsScreen isApprover go={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("What are you importing?"), { target: { value: "quickbooks_journal" } });
+    expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+    const file = new File(["x"], "journal.xlsx");
+    fireEvent.change(await screen.findByLabelText("QuickBooks Journal report"), { target: { files: [file] } });
+    const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Bring in 2 entries" });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Where TEST Checking goes"), { target: { value: "new:Bank" } });
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(bringIn).toHaveBeenCalledWith(file, [
+        { row: 6, account_id: 2, new_name: "", new_type: "", new_code: "" },
+        { row: 7, account_id: null, new_name: "TEST Checking", new_type: "Bank", new_code: "1000" },
+      ]),
+    );
+    expect(await screen.findByText(/2 entries are in/)).toBeTruthy();
   });
 
   it("sends a bank statement with its account, and without dates", async () => {

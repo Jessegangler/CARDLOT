@@ -92,10 +92,22 @@ export interface BalancePreview {
   rows: BalanceRow[];
 }
 
+/** Every past entry of a QuickBooks Journal report, before it is brought in. */
+export interface HistoryPreview {
+  entries: number;
+  first_day: string;
+  last_day: string;
+  accounts: BalanceRow[];
+}
+
 /** One balance to start with: in an account of the chart, or in a new one. */
-export interface StartLine {
+export interface StartLine extends AccountChoice {
   debit_cents: number;
   credit_cents: number;
+}
+
+/** An account of the chart, or without `account_id` the new one to make. */
+export interface AccountChoice {
   account_id: number | null;
   new_name: string;
   new_type: string;
@@ -571,6 +583,7 @@ export interface BookTask {
 export interface SetupStatus {
   accounts: number;
   xero_history_entries: number;
+  quickbooks_history_entries: number;
   cards: number;
   statement_lines: number;
 }
@@ -760,6 +773,19 @@ export const booksApi = {
     const form = new FormData();
     form.append("file", file);
     return postForm<BalancePreview>(`${BOOKS}/starting-balances/preview`, form);
+  },
+  /** Saves nothing: how much is in the file, and where each account would go. */
+  previewQuickBooksHistory: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return postForm<HistoryPreview>(`${BOOKS}/quickbooks-history/preview`, form);
+  },
+  /** `goesTo` has every account of the preview, by the row it was first named in. */
+  importQuickBooksHistory: (file: File, goesTo: ({ row: number } & AccountChoice)[]) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("goes_to", JSON.stringify(goesTo));
+    return postForm<Omit<HistoryPreview, "accounts">>(`${BOOKS}/quickbooks-history`, form);
   },
   startBooks: (input: StartInput) => postJson<StartingBalances>(`${BOOKS}/starting-balances`, input),
   undoStartingBalances: () => postJson<StartingBalances>(`${BOOKS}/starting-balances/undo`, {}),

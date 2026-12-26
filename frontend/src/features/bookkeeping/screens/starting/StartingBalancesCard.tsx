@@ -21,7 +21,8 @@ const CAME_FROM: { key: CameFrom; label: string; how: string }[] = [
     label: "QuickBooks",
     how:
       "In QuickBooks: Reports, then Trial Balance (in Desktop it is under Accountant & Taxes). Set it to the last day " +
-      "you used QuickBooks and export it to Excel.",
+      "you used QuickBooks and export it to Excel. Do you want every past entry too? Then use the QuickBooks Journal " +
+      "report under Import a file instead of this.",
   },
   {
     key: "xero",
