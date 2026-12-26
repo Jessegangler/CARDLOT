@@ -167,6 +167,7 @@ APPROVER_ONLY = """
     DELETE /people/invitations/{invitation_id}
     POST /people/{user_id}/switch-off
     POST /people/{user_id}/switch-on
+    PUT /people/{user_id}/last-day
     POST /people/{user_id}/hand-over
 """
 # Not reading, and the accountant could do it too.

@@ -240,6 +240,7 @@ WORDINGS = {
     "operator.add": Wording(SYSTEM, "Allowed someone to make businesses:"),
     "login_link.send": Wording(SYSTEM, "Made a link to a login:"),
     "user.switch_off": Wording(SYSTEM, "Switched off the login of"),
+    "user.last_day": Wording(SYSTEM, "Set the last day of the login of"),
     "user.switch_on": Wording(SYSTEM, "Switched on the login of"),
     "user.hand_over": Wording(SYSTEM, "Handed CARDLOT over to"),
     "user.role": Wording(SYSTEM, "Changed a role:"),
