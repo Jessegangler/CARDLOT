@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import subprocess
 import time
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -47,7 +49,7 @@ class ThisServer:
         except httpx.HTTPError:
             return False
 
-    def ask(self, number: int, what: str, details: dict[str, str]) -> dict:
+    def ask(self, number: int, what: str, details: Mapping[str, Any]) -> dict:
         try:
             answer = self._ask(number, "POST", DOOR + what, details)
             said = answer.json()
@@ -58,7 +60,7 @@ class ThisServer:
         # The business's own words, which are for the person.
         raise (NotFound if answer.status_code == httpx.codes.NOT_FOUND else BookkeepingError)(str(said.get("detail")))
 
-    def _ask(self, number: int, method: str, path: str, body: dict[str, str] | None = None) -> httpx.Response:
+    def _ask(self, number: int, method: str, path: str, body: Mapping[str, Any] | None = None) -> httpx.Response:
         with httpx.Client(transport=httpx.HTTPTransport(uds=socket_of(number)), timeout=ASK_SECONDS) as business:
             return business.request(method, f"http://cardlot{path}", json=body, headers={FROM_DESK: YES})
 

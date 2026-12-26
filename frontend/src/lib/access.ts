@@ -7,7 +7,7 @@ import { can, type Permission } from "./whoIsIn";
 /** What every page of a screen needs, and what single pages need on top of it. One that isn't here is for everyone. */
 const NEEDS: Record<string, { all?: Permission; pages?: Record<string, Permission> }> = {
   calendar: { all: "see_team" },
-  performance: { all: "see_cost", pages: { kept: "see_books", fees: "see_books" } },
+  performance: { all: "see_cost", pages: { kept: "see_books", owners: "see_owners", fees: "see_books" } },
   inventory: { all: "see_cards", pages: { sales: "see_cost", an: "see_cost", lots: "see_cost" } },
   events: { all: "see_cards" },
   bookkeeping: { all: "see_books" },

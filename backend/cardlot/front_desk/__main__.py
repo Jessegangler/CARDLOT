@@ -6,10 +6,15 @@
     cardlot-desk password-link <email>
     cardlot-desk second-step-off <email>
     cardlot-desk may-make-businesses <email>
+    cardlot-desk ebay-off <business number>
+    cardlot-desk ebay-on <business number>
+    cardlot-desk ebay-notices
 
 add makes a new business and prints a link for its first owner. let-in prints one for a login that a business has
 already: someone from a CARDLOT on a PC, or an owner whose link was too old. Whoever opens the link gets that login, so
-give it only to that person. It works once, for 7 days, and a password-link for an hour.
+give it only to that person. It works once, for 7 days, and a password-link for an hour. ebay-off cuts one business off
+from eBay at once, when it breaks eBay's rules: the others notice nothing. ebay-notices shows what to paste at eBay for
+its account deletion notices (receiver/README.md).
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from ..errors import BookkeepingError
 from ..services import password_links, second_step
 from . import accounts
 from .businesses import DESK_DIR, OPEN, Businesses, Server
+from .ebay_for_all import switch_ebay
 from .new_business import NewBusiness, make
 from .server import ThisServer
 
@@ -39,9 +45,15 @@ def main() -> None:
             state = business.state if business.state != OPEN or server.answers(business.number) else "doesn't answer"
             print(f"{business.number}  {business.name}  ({state})")
         return
+    settings = load_desk_settings()
+    if args.command == "ebay-notices":
+        if settings.notice_receiver is None:
+            raise SystemExit("Set EBAY_NOTICES_URL and EBAY_NOTICES_PASSWORD first (receiver/README.md).")
+        print(settings.notice_receiver.what_to_paste())
+        return
     session_factory = make_session_factory(accounts.open_database(DESK_DIR))
     try:
-        print(run(args, session_factory, businesses, server, load_desk_settings().address))
+        print(run(args, session_factory, businesses, server, settings.address))
     except BookkeepingError as problem:
         raise SystemExit(f"Nothing was changed: {problem}") from problem
 
@@ -53,13 +65,15 @@ def run(
     server: Server,
     address: str,
 ) -> str:
-    """Everything but ``list``. Answers what to print."""
+    """Everything but ``list`` and ``ebay-notices``. Answers what to print."""
     if args.command == "add":
         new = NewBusiness(args.business, args.email, args.username, args.name)
         made = make(session_factory, businesses, server, new, address, mailer=None)
         return f"{made.business.name} is business {made.business.number}.\n" + GET_IN.format(
             email=args.email, link=made.link
         )
+    if args.command in ("ebay-off", "ebay-on"):
+        return switch_ebay(businesses, server, args.number, args.command == "ebay-off")
     if args.command == "let-in":
         return _let_in(args, session_factory, businesses, address)
     with session_scope(session_factory) as session:
@@ -96,6 +110,9 @@ def _parser() -> argparse.ArgumentParser:
     let_in.add_argument("number", type=int)
     let_in.add_argument("username")
     let_in.add_argument("email")
+    for command, does in (("ebay-off", "cut a business off from eBay"), ("ebay-on", "let it use eBay again")):
+        commands.add_parser(command, help=does).add_argument("number", type=int)
+    commands.add_parser("ebay-notices", help="show what to paste at eBay for its account deletion notices")
     for command, does in (
         ("password-link", "a link to pick a new password"),
         ("second-step-off", "for who lost their phone and their recovery codes"),

@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { DocumentRow } from "./DocumentRow";
-import { loadDocuments } from "./documentsApi";
+import { loadDocuments, type CompanyDocument } from "./documentsApi";
 import { UploadDocument } from "./UploadDocument";
 import "./documents.css";
 
@@ -17,9 +17,12 @@ interface CompanyPapersProps {
   startSearch: string;
   /** Called after each change, for what else shows the papers. */
   changed: () => void;
+  /** Goes up when an expense was saved, which can be what a renewal cost. */
+  expensesSaved: number;
+  logExpense?: (document: CompanyDocument) => void;
 }
 
-export function CompanyPapers({ canChange, startSearch, changed }: CompanyPapersProps) {
+export function CompanyPapers({ canChange, startSearch, changed, expensesSaved, logExpense }: CompanyPapersProps) {
   const [search, setSearch] = useState(startSearch);
   /** A folder's name, ALL or DELETED. */
   const [shown, setShown] = useState(ALL);
@@ -29,7 +32,7 @@ export function CompanyPapers({ canChange, startSearch, changed }: CompanyPapers
   const showsDeleted = shown === DELETED;
   const list = useLoad(
     async () => ({ ...(await loadDocuments(search.trim(), showsDeleted)), areDeleted: showsDeleted }),
-    `${showsDeleted}|${search.trim()}`,
+    `${showsDeleted}|${search.trim()}|${expensesSaved}`,
   );
 
   const folders = list.data?.folders ?? [];
@@ -116,6 +119,7 @@ export function CompanyPapers({ canChange, startSearch, changed }: CompanyPapers
           canChange={canChange}
           busy={busy}
           act={act}
+          logExpense={logExpense}
         />
       ))}
       {list.data && !list.loading && inFolder.length === 0 ? (

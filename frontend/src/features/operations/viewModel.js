@@ -31,10 +31,14 @@ export const operationsMethods = {
           go: () => setO({ tab: k }),
         })),
       showExpense: o.expenseOpen,
-      openExpense: () => setO({ expenseOpen: true }),
+      expenseStart: o.expenseStart,
+      expensesSaved: o.expensesSaved,
+      openExpense: () => setO({ expenseOpen: true, expenseStart: null }),
+      /** @param {import("./expense/expenseLogic").ExpenseStart} start */
+      openExpenseFor: (start) => setO({ expenseOpen: true, expenseStart: start }),
       closeExpense: () => setO({ expenseOpen: false }),
       saveExpense: (total, receiptProblem = null) => {
-        setO({ expenseOpen: false });
+        setO({ expenseOpen: false, expensesSaved: o.expensesSaved + 1 });
         const receipt = receiptProblem ? ` The receipt did not save: ${receiptProblem}` : "";
         this.say(`Expense saved as a draft: ${total}. The approver posts it.${receipt}`);
       },

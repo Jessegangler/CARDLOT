@@ -14,6 +14,8 @@ import {
   type PersonalPaymentChoice,
   pickPersonalChoice,
 } from "../../inventory/purchase/purchaseLogic";
+import type { CompanyDocument } from "../documents/documentsApi";
+import { costText } from "../documents/expiry";
 import type { ExpenseKind } from "./expenseKindsApi";
 
 /** The key of the kind for who isn't sure. The server always has it. */
@@ -73,4 +75,28 @@ export function buildExpensePreview(input: ExpenseInput, kinds: ExpenseKind[]): 
     });
   }
   return { lines, amountCents, salesTaxCents, problems, warnings, canSave: problems.length === 0 };
+}
+
+/** What the form starts with when an owner paid for renewing a paper (#234). */
+export interface ExpenseStart {
+  documentId: number;
+  amount: string;
+  note: string;
+  /** The account picked on the paper, or "". */
+  accountCode: string;
+}
+
+export function expenseForRenewal(document: CompanyDocument): ExpenseStart {
+  return {
+    documentId: document.id,
+    amount: costText(document.renewal_cost_cents),
+    note: `Renewing ${document.name}`,
+    accountCode: document.cost_account_code,
+  };
+}
+
+/** The kind that goes to this account, when just one does. */
+export function kindForAccount(kinds: ExpenseKind[], accountCode: string): string {
+  const fitting = kinds.filter((kind) => accountCode && kind.account_code === accountCode);
+  return fitting.length === 1 ? fitting[0].key : "";
 }

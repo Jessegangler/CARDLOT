@@ -9,6 +9,10 @@ gives, or for an hour if it gives none, and the screen says when it will try aga
 eBay goes on counting while CARDLOT is closed, so the day's calls and the waits are kept in a small file (#584). It is
 not in the database: a restore would bring back an older count, and a call is often made while a change is being saved,
 when nothing else can be written there.
+
+On a server with several businesses eBay counts them all together (#444), because they share CARDLOT's keys. The front
+desk tells each one every minute what is left for it (front_desk/ebay_for_all.py). Every business always has its fair
+share; what the others don't use of theirs, a busy one may use up to half of.
 """
 
 from __future__ import annotations
@@ -16,8 +20,8 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -32,6 +36,10 @@ SLOW_DOWN = "SLOW_DOWN"
 # eBay's GraphQL calls all go to /graphql, but each kind has a limit of its own, so this one is counted by its name.
 LISTING_SEARCH = "/graphql/sellerListingSearch"
 CALLS_FILE = "ebay-calls.json"
+# Also with eBay switched off: a notice about a closed account must always be acted on. A token opens nothing by itself.
+ALWAYS = ("/identity/", "/commerce/notification")
+SWITCHED_OFF = "eBay is switched off for this business. Ask whoever runs CARDLOT for you."
+NOT_TOLD_YET = "CARDLOT has just started. Try again in a minute."
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +53,15 @@ class Limit:
     name: str
     per_day: int
     important: bool = False
+
+    @property
+    def most(self) -> int:
+        """Where CARDLOT stops, for all businesses together."""
+        return int(self.per_day * (IMPORTANT_SHARE if self.important else FIGURES_SHARE))
+
+    def fair_share(self, businesses: int) -> int:
+        """What each one can always use. The other half of the day's calls is for whoever needs more."""
+        return max(1, self.most // (2 * businesses))
 
 
 # The first prefix that matches counts. eBay's defaults, from the page above; the traffic report's 100 is what Jesse's
@@ -72,6 +89,28 @@ def limit_for(path: str) -> Limit | None:
     return next((limit for limit in LIMITS if path.startswith(limit.prefix)), None)
 
 
+@dataclass(frozen=True)
+class Others:
+    """What the front desk said last. ``taken`` is what the other businesses used that ``day``, or still have to be able
+    to use, for each API."""
+
+    businesses: int
+    day: str
+    taken: Mapping[str, int]
+
+    def taken_of(self, limit: Limit, day: str) -> int:
+        still_theirs = limit.fair_share(self.businesses) * (self.businesses - 1)
+        return max(still_theirs, self.taken.get(limit.prefix, 0) if day == self.day else 0)
+
+
+def taken_by(used_by_others: Iterable[Mapping[str, int]], businesses: int) -> dict[str, int]:
+    used = list(used_by_others)
+    return {
+        limit.prefix: sum(max(each.get(limit.prefix, 0), limit.fair_share(businesses)) for each in used)
+        for limit in LIMITS
+    }
+
+
 class CallLimits:
     """One per app. ``now`` gives the time, so tests can move it. ``shown_zone`` gives the clock the screen's times
     are on, as ``us_time`` takes it; the app points it at the business's time zone."""
@@ -84,6 +123,33 @@ class CallLimits:
         self._counts: dict[str, int] = {}
         self._waiting_until: dict[str, datetime] = {}
         self._file: Path | None = None
+        self._one_of_several = False
+        self._others: Others | None = None
+        self.switched_off = False
+
+    def share(self) -> None:
+        """This is one of several businesses on a server: no call before the front desk said what is left for it."""
+        self._one_of_several = True
+
+    def hear(self, others: Others, waiting_until: Mapping[str, datetime]) -> None:
+        """``waiting_until``: when eBay asks one business to slow down, it means all of them."""
+        with self._lock:
+            self._others = others
+            for prefix, until in waiting_until.items():
+                self._waiting_until[prefix] = max(until, self._waiting_until.get(prefix, until))
+            self._save()
+
+    def switch(self, off: bool) -> None:
+        with self._lock:
+            self.switched_off = off
+            self._save()
+
+    def say(self) -> tuple[str, dict[str, int], dict[str, datetime]]:
+        """eBay's day, the calls of that day, and the waits that aren't over."""
+        with self._lock:
+            now = self._now()
+            waits = {prefix: until for prefix, until in self._waiting_until.items() if until > now}
+            return self._today(), dict(self._counts), waits
 
     def keep_in(self, data_dir: Path) -> None:
         """Go on where the count was before CARDLOT was closed, and save every call from now on."""
@@ -93,22 +159,26 @@ class CallLimits:
                 saved = json.loads(self._file.read_text(encoding="utf-8"))
                 day, counts = str(saved["day"]), {prefix: int(count) for prefix, count in saved["counts"].items()}
                 waits = {prefix: datetime.fromisoformat(until) for prefix, until in saved["waiting_until"].items()}
+                others = Others(**saved["others"]) if saved.get("others") else None
+                switched_off = bool(saved.get("switched_off"))
             except FileNotFoundError:
                 return
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 logger.exception("Today's eBay calls could not be read from %s. Counting from zero.", self._file)
                 return
             self._day, self._counts, self._waiting_until = day, counts, waits
+            self._others, self.switched_off = others, switched_off
 
     def _save(self) -> None:
         """A full disk must not stop an eBay listing from being ended: the count then goes on in memory."""
         if self._file is None:
             return
         waits = {prefix: until.isoformat() for prefix, until in self._waiting_until.items()}
+        kept = {"day": self._day, "counts": self._counts, "waiting_until": waits, "switched_off": self.switched_off}
+        if self._others is not None:
+            kept["others"] = asdict(self._others)
         try:
-            write_whole(
-                self._file, json.dumps({"day": self._day, "counts": self._counts, "waiting_until": waits}, indent=2)
-            )
+            write_whole(self._file, json.dumps(kept, indent=2))
         except OSError:
             logger.exception("Today's eBay calls could not be saved in %s.", self._file)
 
@@ -120,6 +190,9 @@ class CallLimits:
 
     def before_call(self, path: str) -> str | None:
         """Says why this call can't go now, or counts it and gives None."""
+        always = path.startswith(ALWAYS)
+        if self.switched_off and not always:
+            return SWITCHED_OFF
         limit = limit_for(path)
         if limit is None:
             return None
@@ -127,10 +200,13 @@ class CallLimits:
         if until and self._now() < until:
             return self._slow_down_words(until)
         with self._lock:
-            self._today()
-            share = IMPORTANT_SHARE if limit.important else FIGURES_SHARE
-            used = self._counts.get(limit.prefix, 0)
-            if used >= int(limit.per_day * share):
+            day = self._today()
+            used, left = self._counts.get(limit.prefix, 0), limit.most
+            if self._others is not None:
+                left = max(limit.fair_share(self._others.businesses), left - self._others.taken_of(limit, day))
+            elif self._one_of_several and not always:
+                return NOT_TOLD_YET
+            if used >= left:
                 return f"CARDLOT has used today's share of {limit.name}. It tries again after midnight, eBay's time."
             self._counts[limit.prefix] = used + 1
             self._save()  # before the call goes out, so a crash can't lose it

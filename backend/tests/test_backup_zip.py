@@ -22,6 +22,7 @@ from cardlot.models import (
     Card,
     Channel,
     ChannelColumn,
+    EbaySignIn,
     Invitation,
     PasswordLink,
     Role,
@@ -176,7 +177,7 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
     fresh_install.dispose()
     restore(new_pc, backup_zip.make_zip(old_pc).path)
     after = rows_of_every_table(new_pc.db_url)
-    for left_out in (AuthToken, PasswordLink, Invitation, SignInTry):
+    for left_out in (AuthToken, PasswordLink, Invitation, SignInTry, EbaySignIn):
         assert after.pop(left_out.__tablename__) == []
         del before[left_out.__tablename__]
     del after[AuditLog.__tablename__][1:]  # the restore itself is noted there
