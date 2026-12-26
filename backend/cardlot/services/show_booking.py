@@ -110,11 +110,11 @@ def _parts(entries: Iterable[JournalEntry]) -> list[Part]:
 
 
 def _part(account: Account, cents: int) -> Part:
-    if account.code == acct.CLEARING:  # A debit: less was counted than there should have been.
+    if account.books_as == acct.CLEARING:  # A debit: less was counted than there should have been.
         return Part(f"Cash {'short' if cents > 0 else 'over'}, to explain", abs(cents))
-    return Part(PLAIN_NAMES.get(account.code or "", account.name), cents)
+    return Part(PLAIN_NAMES.get(account.books_as, account.name), cents)
 
 
 def _reading_order(account: Account) -> tuple[int, int, int]:
     kind = KIND_ORDER.index(account.kind) if account.kind in KIND_ORDER else len(KIND_ORDER)
-    return LAST.index(account.code) + 1 if account.code in LAST else 0, kind, account.id
+    return LAST.index(account.books_as) + 1 if account.books_as in LAST else 0, kind, account.id

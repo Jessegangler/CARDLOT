@@ -21,10 +21,10 @@ import {
   ASSIGNED_TO,
   FIELD_LABELS,
   MULTI_SPORT,
-  SPORTS,
   YES,
   changedFields,
   sportIcon,
+  offeredSports,
   draftOf,
   draftProblems,
   updateBody,
@@ -208,7 +208,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
               </button>
               {editing && pickingSport ? (
                 <div className="card-sport-pick">
-                  {SPORTS.map((sport) => (
+                  {offeredSports(values.sport).map((sport) => (
                     <button
                       key={sport.name}
                       className={sport.name === values.sport ? "card-sport-option on" : "card-sport-option"}
@@ -263,7 +263,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             "sport",
             pick(
               "sport",
-              SPORTS.map((sport) => sport.name),
+              offeredSports().map((sport) => sport.name),
             ),
             card.sport ? `${sportIcon(card.sport)} ${card.sport}` : "",
           )}

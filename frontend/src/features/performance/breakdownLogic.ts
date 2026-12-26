@@ -1,7 +1,7 @@
 /** Tables of sales: by period, by price and by channel, and the way from sales down to profit. Whole cents. */
 
 import { usesChannel } from "../../lib/features";
-import { PRICE_GROUPS } from "../../lib/priceGroups";
+import { getPriceGroups } from "../../lib/priceGroups";
 import type { Bucket } from "./dateRange";
 import type { ExpenseRow, Sale } from "./performanceApi";
 import { CHANNEL_LABELS } from "./purchases/purchasesLogic";
@@ -43,20 +43,23 @@ export function byPeriod(sales: Sale[], bars: Bucket[]): BreakdownRow[] {
 
 /** Whether a card sold at a price in the band with this label. */
 export function inPriceBand(sale: Sale, label: string): boolean {
-  const index = PRICE_GROUPS.findIndex((group) => group.label === label);
+  const groups = getPriceGroups();
+  const index = groups.findIndex((group) => group.label === label);
   if (index < 0) return false;
   // The first group takes anything below its top, a price under zero too.
-  const from = index === 0 ? -Infinity : PRICE_GROUPS[index].from;
-  return sale.price_cents >= from && sale.price_cents < PRICE_GROUPS[index].to;
+  const from = index === 0 ? -Infinity : groups[index].from;
+  return sale.price_cents >= from && sale.price_cents < groups[index].to;
 }
 
 export function byPrice(sales: Sale[]): BreakdownRow[] {
-  return PRICE_GROUPS.map(({ label }) =>
-    breakdownRow(
-      label,
-      sales.filter((sale) => inPriceBand(sale, label)),
-    ),
-  ).filter((row) => row.cards > 0);
+  return getPriceGroups()
+    .map(({ label }) =>
+      breakdownRow(
+        label,
+        sales.filter((sale) => inPriceBand(sale, label)),
+      ),
+    )
+    .filter((row) => row.cards > 0);
 }
 
 /** One row per group, most profit first. */

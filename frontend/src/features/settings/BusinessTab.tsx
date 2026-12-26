@@ -10,7 +10,9 @@ import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from 
 import { BusinessLogo } from "./BusinessLogo";
 import { HomeLinks } from "./HomeLinks";
 import { NoteSubjects } from "./NoteSubjects";
+import { PriceGroups } from "./PriceGroups";
 import { ShowJobs } from "./ShowJobs";
+import { Sports } from "./Sports";
 import { WhatWeUse } from "./WhatWeUse";
 
 const ZONES = [
@@ -65,8 +67,14 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       {uses("todos") ? <NoteSubjects isApprover={isApprover} /> : null}
       {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}
       {isApprover ? <WhatWeUse say={say} /> : null}
+      {isApprover ? (
+        <Sports saved={business.data.sports ?? { hidden: [], added: [] }} say={say} reload={business.reload} />
+      ) : null}
       {can("account") ? <Agreements /> : null}
       {isApprover ? <HomeLinks say={say} /> : null}
+      {isApprover ? (
+        <PriceGroups saved={business.data.price_group_tops ?? []} say={say} reload={business.reload} />
+      ) : null}
     </>
   );
 }

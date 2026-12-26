@@ -23,6 +23,7 @@ import { describeUpload } from "./describeUpload";
 import { isMoneyAccount } from "./moneyAccounts";
 import { StartingBalancesCard } from "./starting/StartingBalancesCard";
 import { StatementAccountField } from "./StatementAccountField";
+import { STATEMENT_FILES, useStatementImport } from "./statement/useStatementImport";
 
 type ImportChoice = UploadKind | "chart";
 
@@ -47,11 +48,11 @@ const IMPORT_CHOICES: { kind: ImportChoice; label: string; accept: string; how: 
   },
   {
     kind: "bank_statement",
-    label: "Statement of the bank, PayPal or Venmo",
-    accept: ".csv",
+    label: "Statement of a bank, credit card or payment app",
+    accept: STATEMENT_FILES,
     how:
-      "The CSV statement of the business bank or a Venmo business profile, or PayPal's Activity Download with all " +
-      "transactions. The lines then wait in Reconcile.",
+      "The CSV or Excel file of any account, a Venmo business profile's statement, or PayPal's Activity Download with " +
+      "all transactions. The lines then wait in Reconcile.",
   },
 ];
 
@@ -106,6 +107,7 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
   const [chartOpen, setChartOpen] = useState(false);
   const upload = useAction();
   const accounts = useLoad(() => booksApi.accounts());
+  const statement = useStatementImport(onImported);
   const moneyAccounts = (accounts.data ?? []).filter(isMoneyAccount);
   const choice = IMPORT_CHOICES.find((item) => item.kind === kind) ?? IMPORT_CHOICES[0];
   const isJournalReport = kind === "xero_journal_report";
@@ -114,7 +116,13 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
 
   function send() {
     if (kind === "chart") return setChartOpen(true);
-    const details = isJournalReport ? { dateFrom, dateTo } : isStatement ? { accountName } : {};
+    const account = moneyAccounts.find((each) => each.name === accountName);
+    setResults([]);
+    if (isStatement) {
+      if (account) statement.start(files, account);
+      return;
+    }
+    const details = isJournalReport ? { dateFrom, dateTo } : {};
     upload.run(async () => {
       setResults(await booksApi.upload(files, { kind, ...details }));
       setFiles([]);
@@ -170,16 +178,24 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
         ) : null}
       </div>
       <div className="bkRow" style={{ marginTop: "10px" }}>
-        <button className="btn" disabled={upload.busy || !isReady} onClick={send}>
-          {upload.busy ? "Importing…" : kind === "chart" ? "Open the chart import" : "Import"}
+        <button className="btn" disabled={upload.busy || statement.busy || !isReady} onClick={send}>
+          {upload.busy || statement.busy ? "Importing…" : kind === "chart" ? "Open the chart import" : "Import"}
         </button>
       </div>
-      <ErrorNote text={upload.error || (isStatement ? accounts.error : "")} />
+      <ErrorNote text={upload.error || (isStatement ? statement.error || accounts.error : "")} />
       {results.map((result) => (
         <div key={result.file_name} className="bkOk">
           <b>{result.file_name}</b>: {describeUpload(result)}
         </div>
       ))}
+      {isStatement
+        ? statement.done.map((file) => (
+            <div key={file.fileName} className="bkOk">
+              <b>{file.fileName}</b>: {file.text}
+            </div>
+          ))
+        : null}
+      {statement.dialog}
       {chartOpen ? (
         <ImportChartModal
           onClose={() => setChartOpen(false)}

@@ -8,6 +8,14 @@
  * sits under the business name rather than on the top bar.
  */
 
+import { uses } from "../../lib/features";
+
+/** The platforms that pay out which the business still uses (#492), by name. */
+export const payoutPlatforms = (): string[] => [
+  ...(uses("ebay") ? ["eBay"] : []),
+  ...(uses("whatnot") ? ["Whatnot"] : []),
+];
+
 export type BooksTab =
   | "home"
   | "sales"
@@ -37,7 +45,11 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; 
   },
   payouts: {
     title: "Payouts",
-    subtitle: "eBay and Whatnot payouts, filled in from the payout file. Check each one, then approve.",
+    // Read when shown, not when the app loads: what the business uses is only known then.
+    get subtitle() {
+      const from = payoutPlatforms().join(" and ");
+      return `${from ? `${from} payouts` : "Payouts"}, filled in from the payout file. Check each one, then approve.`;
+    },
     flow: "B2",
   },
   reports: {
@@ -111,7 +123,13 @@ export const MENUS: Menu[] = [
     sections: [
       [
         { label: "Sales overview", tab: "sales" },
-        { label: "Payouts (eBay and Whatnot)", tab: "payouts" },
+        {
+          get label() {
+            const from = payoutPlatforms().join(" and ");
+            return from ? `Payouts (${from})` : "Payouts";
+          },
+          tab: "payouts",
+        },
       ],
     ],
   },

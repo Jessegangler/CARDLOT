@@ -378,6 +378,10 @@ class ReturnReceivedIn(CancelIn):
     condition_ok: bool
 
 
+class PileReturnedIn(CancelIn):
+    cards_back: int
+
+
 class WriteOffIn(CancelIn):
     card_id: int
     reason: str
@@ -513,6 +517,23 @@ def return_received(
         user,
         sale_item_id=sale_item_id,
         condition_ok=body.condition_ok,
+        entry_date=body.entry_date,
+        post_now=body.post_now,
+    )
+    session.commit()
+    return EventOut(entry=entry_detail(entry)) if entry else None
+
+
+@router.post("/sale-pile-items/{pile_item_id}/returned")
+def pile_cards_returned(
+    pile_item_id: int, body: PileReturnedIn, session: DbSession, user: CurrentUser
+) -> EventOut | None:
+    """Low-value cards that eBay sold by count are back in their pile. Returns null when there is nothing to book."""
+    entry = problems.pile_cards_returned(
+        session,
+        user,
+        pile_item_id=pile_item_id,
+        cards_back=body.cards_back,
         entry_date=body.entry_date,
         post_now=body.post_now,
     )

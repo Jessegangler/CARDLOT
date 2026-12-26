@@ -173,7 +173,7 @@ def return_received(
         raise BookkeepingError(UNDO_CONSIGNMENT_SALE)
     lines: list[LineInput] = []
     if item.sale.channel not in OWN_SALE_CHANNELS:
-        lines += consigned_sales.held_refund_lines(session, item)
+        lines += consigned_sales.held_refund_lines(session, item, item.price_cents - item.refunded_cents)
         item.refunded_cents = item.price_cents
     if condition_ok:
         lines += _cost_back_lines(session, item)
@@ -198,6 +198,38 @@ def return_received(
         lines=lines,
         post_now=post_now,
     )
+
+
+def pile_cards_returned(
+    session: Session,
+    user: User | None,
+    *,
+    pile_item_id: int,
+    cards_back: int,
+    entry_date: date,
+    post_now: bool = False,
+) -> JournalEntry | None:
+    """The same for low-value cards that eBay sold by count (#476): ``cards_back`` of them are in their pile again, at
+    what they cost. Their share of the price counts as given back, for the refund itself comes in with a payout. None
+    when there is nothing to book."""
+    require(user, "receive returns", Permission.REFUND)
+    item = session.get(SalePileItem, pile_item_id)
+    sale = session.get(Sale, item.sale_id) if item is not None else None
+    if sale is None or sale.channel != Channel.EBAY:
+        raise BookkeepingError(f"Low-value cards {pile_item_id} are not from an eBay sale.")
+    if not 1 <= cards_back <= item.count - item.returned:
+        raise BookkeepingError(f"Between 1 and {item.count - item.returned:,} of {item.description} can come back.")
+    refund_cents = pile_price(item, item.returned, item.returned + cards_back)
+    lines = consigned_sales.held_refund_lines(session, item, refund_cents)
+    lines += _pile_cost_back_lines(session, item, cards_back)
+    item.refunded_cents += refund_cents
+    item.returned += cards_back
+    back = [PileRefund(item.id, refund_cents, cards_back)]
+    if not any(line.debit_cents or line.credit_cents for line in lines):
+        require_open_period(session, entry_date)
+        _put_in_pile(session, user, sale, back, entry_date, None)
+        return None
+    return _book_problem(session, user, sale, entry_date, f"Refund sale {sale.id}", lines, back, post_now)
 
 
 def write_off_card(
@@ -442,6 +474,11 @@ def pile_cost(item: SalePileItem, first: int, last: int) -> int:
     """What the cards after ``first`` up to ``last`` cost when they were sold. The difference of two running totals, so
     that all of them together bring back exactly what was booked."""
     return item.cost_cents * last // item.count - item.cost_cents * first // item.count
+
+
+def pile_price(item: SalePileItem, first: int, last: int) -> int:
+    """The same for what those cards were sold for."""
+    return item.price_cents * last // item.count - item.price_cents * first // item.count
 
 
 def _pile_cost_back_lines(session: Session, item: SalePileItem, cards: int) -> list[LineInput]:

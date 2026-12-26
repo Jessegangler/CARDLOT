@@ -37,6 +37,7 @@ const ABOUT: Record<string, Feature | "drive"> = {
   listed_too_low: "ebay",
   listed_too_high: "ebay",
   still_live_on_ebay: "ebay",
+  ebay_stopped: "ebay",
   shows_without_results: "whatnot",
   shows_coming_up: "whatnot",
   whatnot_awaiting_payout: "whatnot",
