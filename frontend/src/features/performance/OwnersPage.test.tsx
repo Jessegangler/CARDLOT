@@ -1,0 +1,110 @@
+// Performance › What each owner gets (#430). All names and amounts are made up.
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setFirstMonth } from "../../lib/businessYear";
+import { setPermissions } from "../../lib/whoIsIn";
+import { OwnersPage } from "./OwnersPage";
+import * as api from "./ownersMoneyApi";
+import { linesToRead, periodWith, whatWasKept } from "./ownersMoneyLogic";
+import type { PageProps } from "./page";
+
+const NOTHING: api.ProfitLines = {
+  sales_cents: 0,
+  card_cost_cents: 0,
+  fees_cents: 0,
+  shipping_cents: 0,
+  other_costs_cents: 0,
+  other_income_cents: 0,
+  kept_cents: 0,
+};
+const LINES = { ...NOTHING, sales_cents: 100000, card_cost_cents: 40000, fees_cents: 13000, kept_cents: 47000 };
+const owner = (owner_id: number, name: string, share_cents: number): api.OwnerMoney => ({
+  owner_id,
+  name,
+  share: "50%",
+  share_cents,
+  taken_out_cents: 1000,
+  paid_back_cents: 0,
+  put_in_cents: 0,
+  still_theirs_cents: 90000,
+});
+const SHOWN: api.OwnersMoney = {
+  lines: LINES,
+  owners: [owner(1, "TEST Ann", 23500), owner(2, "TEST Bo", 23501)],
+  drafts: 0,
+  nobodys_cents: 0,
+  paid_back_to_unknown_cents: 0,
+  note: "",
+  only_own: false,
+  sees_everyone: true,
+  cash: { money_cents: 9000, sales_tax_cents: 500, owed_to_owners_cents: 0, bills_cents: 0, could_pay_out_cents: 8500 },
+};
+
+function open(shown: api.OwnersMoney) {
+  const load = vi.spyOn(api, "loadOwnersMoney").mockResolvedValue(shown);
+  render(<OwnersPage {...({ openBooks: vi.fn() } as unknown as PageProps)} />);
+  return load;
+}
+
+describe("what each owner gets", () => {
+  afterEach(() => {
+    cleanup();
+    setPermissions(undefined);
+    setFirstMonth(1);
+    vi.restoreAllMocks();
+  });
+
+  it("reads from sales to each owner, and tries a pay-out without booking it", async () => {
+    open(SHOWN);
+    expect(await screen.findByText(/the business kept \$470\.00\./)).toBeInTheDocument();
+    const share = screen.getByRole("row", { name: /^Share of what was kept/ });
+    expect(
+      within(share)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["$235.00", "$235.01"]);
+    expect(screen.getByRole("row", { name: "Could be paid out today $85.00" })).toBeInTheDocument();
+
+    const paid = { amount_cents: 9000, owners: [[1, "TEST Ann", 4500]], left_cents: 0, too_much: true } as api.PayOut;
+    const tried = vi.spyOn(api, "tryPayOut").mockResolvedValue(paid);
+    fireEvent.change(screen.getByLabelText("What if we paid out"), { target: { value: "90" } });
+    fireEvent.click(screen.getByRole("button", { name: "Try it" }));
+    expect(await screen.findByText(/more than could be paid out today.*Nothing is booked/)).toBeInTheDocument();
+    expect(tried).toHaveBeenCalledWith(9000);
+  });
+
+  it("asks for the quarter and the business year", async () => {
+    setFirstMonth(7);
+    expect(periodWith("quarter", "2027-02")).toEqual({
+      from: "2027-01-01",
+      to: "2027-03-31",
+      label: "Jan to Mar 2027",
+    });
+    expect(periodWith("quarter", "2026-12")).toMatchObject({ from: "2026-10-01", to: "2026-12-31" });
+    expect(periodWith("year", "2027-02")).toEqual({ from: "2026-07-01", to: "2027-06-30", label: "2026" });
+    const load = open(SHOWN);
+    await screen.findByText(/the business kept \$/);
+    fireEvent.click(screen.getByRole("button", { name: "Year" }));
+    await waitFor(() => expect(load.mock.lastCall?.[0]).toMatch(/-07-01$/));
+  });
+
+  it("says a loss and an empty month in words", () => {
+    expect(whatWasKept({ ...LINES, kept_cents: -500 }, "May 2026", false)).toBe("In May 2026 the business lost $5.00.");
+    expect(whatWasKept(NOTHING, "May 2026", true)).toBe("So far in May 2026 nothing was sold and nothing was spent.");
+    expect(linesToRead(NOTHING)).toEqual([{ label: "Sales", cents: 0 }]);
+  });
+
+  it("lets only who sets up the business say who sees it", async () => {
+    const save = vi.spyOn(api, "saveWhoSees").mockResolvedValue({ only_own: true });
+    open(SHOWN);
+    fireEvent.click(await screen.findByLabelText(/Each owner sees only their own figures/));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(true));
+    cleanup();
+
+    setPermissions(["see_cost", "see_owners"]);
+    open({ ...SHOWN, owners: [SHOWN.owners[0]], sees_everyone: false, only_own: true });
+    expect(await screen.findByText("Yours")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Each owner sees only/)).toBeNull();
+  });
+});

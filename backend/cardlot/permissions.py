@@ -33,6 +33,7 @@ class Permission(enum.StrEnum):
     BUY = "buy"  # buy cards, spend money
     GOALS = "goals"  # goals, and the seasons of each sport
     SEE_BOOKS = "see_books"  # the bank, reports and bookkeeping
+    SEE_OWNERS = "see_owners"  # what each owner gets, took out and put in
     KEEP_BOOKS = "keep_books"  # enter and match what has not been posted, and book a card show
     SET_UP_BOOKS = "set_up_books"  # the chart of accounts, bank rules and the start from Xero
     POST = "post"  # post, reverse, lock a month
@@ -64,6 +65,7 @@ WORDS: dict[Permission, str] = {
     Permission.BUY: "buy cards and spend money",
     Permission.GOALS: "change goals and seasons",
     Permission.SEE_BOOKS: "see the bank, reports and bookkeeping",
+    Permission.SEE_OWNERS: "see what each owner gets",
     Permission.KEEP_BOOKS: "enter bookkeeping that isn't posted yet",
     Permission.SET_UP_BOOKS: "change the chart of accounts and bank rules",
     Permission.POST: "post, reverse or lock a month",
@@ -93,6 +95,7 @@ _OWNERS_ONLY = {
 _LOOKING = _EVERYONE | {
     Permission.SEE_COST,
     Permission.SEE_BOOKS,
+    Permission.SEE_OWNERS,
     Permission.SEE_MILEAGE,
     Permission.EXPORT,
     Permission.TAX_DOCUMENTS,
@@ -554,6 +557,7 @@ _ROUTES: dict[Permission, str] = {
         D /business/owners/shares
         U /business/owners/{owner_id}
         U /business/features/{key}
+        U /performance/owners/who-sees
         U /show-jobs
         U /sabo/ebay/listing-settings
         U /sabo/ebay-auto-end
@@ -597,6 +601,10 @@ _ROUTES: dict[Permission, str] = {
         G /note-subjects
         G /show-jobs
         G /names/suggestions
+    """,
+    Permission.SEE_OWNERS: """
+        G /performance/owners
+        G /performance/owners/pay-out
     """,
     Permission.GOALS: """
         U /performance/goals

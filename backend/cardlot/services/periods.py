@@ -197,14 +197,29 @@ def owners_shares(session: Session, year: int) -> list[tuple[Owner, int]]:
     """The year's profit or loss over its owners, to the cent. When the shares changed during the year, each part's own
     profit goes by the shares it had. The odd cent goes to the largest share, and of equal ones to the owner who was
     added first."""
+    totals, _ = shares_between(session, *business.year_bounds(session, year))
+    return [(owner, totals[owner.id]) for owner in owner_accounts.all_owners(session) if owner.id in totals]
+
+
+def shares_between(session: Session, first: date, last: date) -> tuple[dict[int, int], int]:
+    """The profit or loss of those days by owner id, and what came in on days when nobody was down as an owner."""
     totals: dict[int, int] = {}
-    for part in _parts_to_split(session, year):
+    nobodys = 0
+    for part in owners.parts(session, first, last):
         owner_ids = sorted(part.shares)
         profit = reports.net_profit_cents(session, part.first, part.last)
+        if not owner_ids:
+            nobodys += profit
         shares = split_proportional(profit, [part.shares[owner_id] for owner_id in owner_ids])
         for owner_id, share in zip(owner_ids, shares, strict=True):
             totals[owner_id] = totals.get(owner_id, 0) + share
-    return [(owner, totals[owner.id]) for owner in owner_accounts.all_owners(session) if owner.id in totals]
+    return totals, nobodys
+
+
+def is_split(session: Session, year: int, day: date) -> bool:
+    """Whether the year's profit was in the owners' accounts by ``day``."""
+    split = _standing_split(session, year)
+    return split is not None and split.entry_date <= day
 
 
 def _parts_to_split(session: Session, year: int) -> list[owners.Part]:

@@ -35,6 +35,7 @@ TABLE = """
     buy                 x   x   -   x   -   -   -
     goals               x   x   -   x   -   -   -
     see_books           x   x   x   -   -   -   -
+    see_owners          x   x   x   -   -   -   -
     keep_books          x   x   -   -   -   -   -
     set_up_books        x   -   -   -   -   -   -
     post                x   -   -   -   -   -   -
@@ -72,6 +73,7 @@ APPROVER_ONLY = """
     PUT /business/sales-tax
     GET /business/features
     PUT /business/features/{key}
+    PUT /performance/owners/who-sees
     POST /bookkeeping/accounts/recommended
     PUT /bookkeeping/accounts/uses
     POST /bookkeeping/accounts
