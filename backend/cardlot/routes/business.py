@@ -17,6 +17,7 @@ from ..services import (
     business,
     business_choices,
     business_logo,
+    ebay_listing_text,
     features,
     payment_fees,
     sales_tax,
@@ -252,6 +253,22 @@ def save_bundle_box(body: BundleBox, session: DbSession, user: CurrentUser) -> B
     box = whatnot.save_bundle_box(session, user, body.name, body.after_showings)
     session.commit()
     return BundleBox(**box)
+
+
+class ListingText(BaseModel):
+    text: str
+
+
+@router.get("/ebay-listing-text")
+def get_listing_text(session: DbSession, _user: CurrentUser) -> ListingText:
+    return ListingText(text=ebay_listing_text.listing_text(session))
+
+
+@router.put("/ebay-listing-text")
+def save_listing_text(body: ListingText, session: DbSession, user: CurrentUser) -> ListingText:
+    text = ebay_listing_text.save_listing_text(session, user, body.text)
+    session.commit()
+    return ListingText(text=text)
 
 
 @router.put("/usual-fees")

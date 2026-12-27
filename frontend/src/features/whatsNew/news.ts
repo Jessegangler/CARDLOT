@@ -23,6 +23,7 @@ export const NEWS: News[] = [
       "Add your own kinds of expenses.",
       "Look at a bank statement before you bring it in.",
       "Bring in every past entry from QuickBooks.",
+      "Write your own text for under every eBay listing, in Settings under My business.",
     ],
   },
   {

@@ -10,6 +10,7 @@ import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from 
 import { BundleBoxCard } from "./BundleBox";
 import { BusinessGoals } from "./BusinessGoals";
 import { BusinessLogo } from "./BusinessLogo";
+import { EbayListingText } from "./EbayListingText";
 import { ExpenseKinds } from "./ExpenseKinds";
 import { HomeLinks } from "./HomeLinks";
 import { NoteSubjects } from "./NoteSubjects";
@@ -102,6 +103,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       ) : null}
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
       {isApprover && uses("whatnot") ? <BundleBoxCard say={say} /> : null}
+      {isApprover && uses("ebay") ? <EbayListingText say={say} /> : null}
       {isApprover ? <SellingPlaces say={say} reload={business.reload} /> : null}
       {isApprover ? <UsualFees say={say} reload={business.reload} /> : null}
       <SalesTaxCard isApprover={isApprover} say={say} />
