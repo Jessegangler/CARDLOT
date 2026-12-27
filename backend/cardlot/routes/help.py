@@ -16,8 +16,9 @@ router = APIRouter(prefix="/api/help", tags=["help"])
 LONGEST_TEXT = 4000
 # "inventory/db": the page, never which card or show is open on it.
 PAGE = r"^[a-z-]{1,30}(/[a-z-]{1,30})?$"
-# "POST /api/sales/… answered 400": "…" stands for what could name a card, a buyer or a file.
-FAILED_REQUEST = r"^$|^[A-Z]{3,6} /api(/([a-z-]{1,40}|…)){1,8} answered \d{1,3}$"
+# "POST /api/sales/… answered 400": only the first word of the address. What follows can name a card, a person or a
+# file, and nobody can tell a name in small letters from a word of ours.
+FAILED_REQUEST = r"^$|^[A-Z]{3,6} /api/[a-z-]{1,40}(/…)? answered \d{1,3}$"
 
 
 class HelpDeskOut(BaseModel):
@@ -47,7 +48,7 @@ def help_desk(request: Request, _user: CurrentUser) -> HelpDeskOut:
 
 
 @router.post("/ask")
-def ask(request: Request, _user: CurrentUser, asked: AskIn) -> AskedOut:
+def ask(request: Request, user: CurrentUser, asked: AskIn) -> AskedOut:
     desk: HelpDesk | None = request.app.state.help_desk
     if desk is None:
         raise BookkeepingError("This CARDLOT can't send questions yet. Ask whoever runs it.")
@@ -57,6 +58,6 @@ def ask(request: Request, _user: CurrentUser, asked: AskIn) -> AskedOut:
     if asked.kind is AskedKind.QUESTION and not asked.answer_to.strip():
         raise BookkeepingError("Fill in your email address, or nobody can answer you.")
     answer_to = clean_email(asked.answer_to) if asked.answer_to.strip() else ""
-    if not desk.send(asked.kind, text, answer_to, asked.page, __version__, asked.last_error):
+    if not desk.send(user.id, asked.kind, text, answer_to, asked.page, __version__, asked.last_error):
         raise BookkeepingError("It could not be sent, and nothing else changed. Try again in a few minutes.")
     return AskedOut(sent=True)

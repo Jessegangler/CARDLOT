@@ -77,9 +77,11 @@ that `CARDLOT_ADDRESS` is your web address there too: the link starts with it. U
 ## Questions from Help
 
 Add `CARDLOT_HELP_EMAIL`, the mailbox you read, next to the mail service above. Help then has "Ask us", and an idea or a
-question comes there by email, with the page, the version and which request failed last. Nothing from the books is in it.
-Answer with Reply. `CARDLOT_HELP_ANSWER_TIME`, such as `2 business days`, makes Help say "We answer within 2 business
-days". Set it only once you know you can keep it.
+question comes there by email, with the page, the version and which request failed last. Nothing from the books is in
+it. Answer with Reply. The mail doesn't say which login or business it came from, and anybody's address can be typed as
+the one to answer. One person can send 5 an hour and one business 50 a day, because the same mail service sends the
+links for a forgotten password. `CARDLOT_HELP_ANSWER_TIME`, such as `2 business days`, makes Help say "We answer within
+2 business days". Set it only once you know you can keep it.
 
 ## A lost phone
 
