@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..ebay import NOT_APPROVED, SCOPE_ANALYTICS, EbayClient, EbayError
 from ..errors import BookkeepingError
-from ..marketing_sources import WhatnotClient, YouTubeClient
+from ..marketing_sources import SourceError, WhatnotClient, YouTubeClient
 from . import business, ebay_account
 
 KEEP_SECONDS = 15 * 60
@@ -49,7 +49,7 @@ class State(enum.StrEnum):
 @dataclass(frozen=True)
 class SourceFigures:
     """``figures`` maps a name to its number, or to None when the service does not give it. ``show_title`` and
-    ``show_date`` say which Whatnot show was counted."""
+    ``show_date`` say which Whatnot show was counted. ``passes_by_itself``: an error that nobody has to fix."""
 
     state: State
     error: str = ""
@@ -57,6 +57,7 @@ class SourceFigures:
     show_title: str = ""
     show_date: str = ""
     read_at: str = ""  # when the figures were read from the service, so the page can say it
+    passes_by_itself: bool = False
 
 
 NOT_CONNECTED = SourceFigures(State.NOT_CONNECTED)
@@ -110,7 +111,8 @@ class OutsideAnalytics:
             try:
                 loaded = loaders[source]()
             except BookkeepingError as error:
-                failed = SourceFigures(State.ERROR, error=str(error), read_at=_now())
+                passes = isinstance(error, SourceError) and error.passes_by_itself
+                failed = SourceFigures(State.ERROR, error=str(error), read_at=_now(), passes_by_itself=passes)
                 keep = EBAY_ERROR_KEEP_SECONDS if is_ebay else ERROR_KEEP_SECONDS
                 self._kept[source] = (time.monotonic() + keep, failed)
                 return failed

@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from ..ebay import EbayClient
 from ..models import BankConnection, as_utc
 from ..plaid import PlaidClient
-from . import ebay_account, ebay_health
-from .outside_analytics import OutsideAnalytics, Source
+from . import ebay_account, ebay_health, notifications
+from .outside_analytics import OutsideAnalytics, Source, SourceFigures
 from .outside_analytics import State as FiguresState
 
 # Of what ebay_health can say, these are about the connection. The rest is about one listing, payouts or notices.
@@ -25,6 +25,8 @@ EBAY_IS_BROKEN = (
     ebay_health.NO_ANSWER,
     ebay_health.REFUSED,
 )
+
+BELL_NAMES = {Source.WHATNOT: "Whatnot", Source.YOUTUBE: "YouTube"}
 
 
 class State(enum.StrEnum):
@@ -84,6 +86,15 @@ def figures(analytics: OutsideAnalytics, source: Source) -> Connection:
     if last.state == FiguresState.ERROR:
         return Connection(State.BROKEN, last.error, read_at)
     return Connection(State.CONNECTED, checked_at=read_at)
+
+
+def keep_notice(session: Session, source: Source, last: SourceFigures | None) -> None:
+    """Rings the bell when Whatnot or YouTube needs a person, and stops once it works or is disconnected (``last`` is
+    None). A failure that passes by itself changes nothing. eBay has its own notice (ebay_health.py)."""
+    if source not in BELL_NAMES or (last is not None and last.passes_by_itself):
+        return
+    problem = last.error if last is not None and last.state == FiguresState.ERROR else ""
+    notifications.keep_connection_broke(session, BELL_NAMES[source], problem)
 
 
 def _utc(moment: datetime | None) -> datetime | None:

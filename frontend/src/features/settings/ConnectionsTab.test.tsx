@@ -11,6 +11,7 @@ const row = (key: ConnectionState["key"], state: ConnectionState["state"] = "not
   checked_at: null,
   from_settings: false,
   account: "",
+  unfinished: false,
 });
 
 /** The server: `rows` is what it says now, `answers` what single calls answer, `place` the guide's saved step. */
@@ -90,6 +91,17 @@ it("says what is wrong with a broken one, and changes by itself once it works", 
   expect(screen.getByText("0 of 4 connected")).toBeInTheDocument();
   fireEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]);
   expect(await screen.findByText("You're connected to YouTube.")).toBeInTheDocument();
+});
+
+it("lets someone who stopped after the key remove it", async () => {
+  rows[3] = { ...row("youtube"), unfinished: true };
+  answers["DELETE /api/connections/youtube"] = () => {
+    rows[3] = row("youtube");
+    return json(rows[3]);
+  };
+  render(<ConnectionsTab />);
+  fireEvent.click(await screen.findByRole("button", { name: "Remove the key" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Remove the key" })).toBeNull());
 });
 
 it("tells someone who may not connect who can", async () => {
