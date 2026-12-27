@@ -102,7 +102,7 @@ export function LoginView({ v }: ViewProps) {
             width: "100%",
             maxWidth: "420px",
             padding: "32px",
-            borderTop: "8px solid #d7263d",
+            borderTop: "8px solid var(--main)",
             display: "flex",
             flexDirection: "column",
             gap: "14px",
