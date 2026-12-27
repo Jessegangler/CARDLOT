@@ -881,6 +881,7 @@ def _office(shop: Business) -> list[Call]:
         Call("PUT /business/selling-places/{place_id}", {"place_id": 9999}, body=place, fails=some),
         Call("PUT /business/selling-places/{place_id}/on", {"place_id": 9999}, body={"on": True}, fails=some),
         Call("PUT /business/price-groups", body=[2000, 10000]),
+        Call("PUT /business/main-color", body={"color": "blue"}),
         Call("PUT /business/sales-tax", body=[MICHIGAN_TAX]),
         Call("PUT /business/tax-changes/{from_day}", day, body={"treatment": "TEST"}, fails=some),
         Call("DELETE /business/tax-changes/{from_day}", day, fails=some),
