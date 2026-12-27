@@ -14,6 +14,7 @@ import { can } from "../../../lib/whoIsIn";
 import "../../inventory/inventory.css";
 import { formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import "./mileage.css";
+import { BookWords } from "../../help/BookWords";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { addLeg, deleteLeg, downloadLog, loadLegs, loadShowsWithoutDrive, type ShowWithoutDrive } from "./mileageApi";
 import { ShowsWithoutDrive } from "./ShowsWithoutDrive";
@@ -400,6 +401,7 @@ export function MileageLog({ v }: ViewProps) {
           {error}
         </div>
       ) : null}
+      {groups.some((group) => !group.posted) ? <BookWords words={["post"]} /> : null}
       {groups.map((group) => (
         <div key={`${group.month}|${group.driver}`} className="card mileage-month">
           <div className="mileage-month-head">

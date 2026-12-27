@@ -29,6 +29,7 @@ import "../inventory.css";
 import { CardEntryList } from "../addCards/CardEntryList";
 import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../addCards/cardEntryLogic";
 import { savePictures } from "../addCards/cardScanApi";
+import { BookWords } from "../../help/BookWords";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { loadCard, type CardRow } from "../cards/cardsApi";
 import { loadRequiredDetails } from "../saboSeller/saboSellerApi";
@@ -336,6 +337,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
         </div>
 
         <div className="lbl">What the app will post</div>
+        <BookWords words={["post", "debit and credit"]} />
         <table className="purchase-lines">
           <tbody>
             {preview.lines.map((line, index) => (

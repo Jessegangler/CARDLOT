@@ -3,6 +3,8 @@
 export const BOOK_WORDS = {
   post: "To post is to put something into your books for good, such as a purchase of cards you have checked.",
   draft: "A draft is saved but not in your books yet, such as a purchase of cards that someone still has to approve.",
+  "debit and credit":
+    "Every entry has two sides that are the same amount: the credit says where the money came from, the debit where it went. Buy a card for $20 in cash, and cash gets the credit and your inventory the debit.",
   reconcile:
     "To reconcile is to check your books against your bank statement, line by line, such as a deposit against the cards it paid for.",
   clearing:
