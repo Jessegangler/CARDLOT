@@ -46,7 +46,8 @@ JPEG = b"\xff\xd8\xff\xe0" + b"TEST" * 10
 SHEET = b"Card,Cost,Status\n2024 TEST Sheet Card,12.00,Hold\n"
 DRIVER = "lucas"
 LOT_ON_EBAY = (41, 42)
-CARDS = 43
+SEALED = 43  # a box that was opened
+CARDS = 44
 
 
 @dataclass(frozen=True)
@@ -385,9 +386,9 @@ def _everything_else(shop: Business, send) -> None:
     shop.ids["achievement"] = send("POST", "/api/achievements", **reached)["id"]
     shop.ids["leg"] = send("POST", "/api/mileage/legs", **leg(shop))["id"]
     with shop.database() as session:
-        session.get(Card, shop.cards[23]).kind = CardKind.SEALED_BOX
-    box = f"/api/inventory/cards/{shop.cards[23]}"
-    pulled = [{"description": "TEST pull", "price_cents": shop.amounts.costs[23]}]
+        session.get(Card, shop.cards[SEALED]).kind = CardKind.SEALED_BOX
+    box = f"/api/inventory/cards/{shop.cards[SEALED]}"
+    pulled = [{"description": "TEST pull", "price_cents": shop.amounts.costs[SEALED]}]
     send("POST", f"{box}/open", opened_on=shop.day(1), cards=pulled)
     shop.ids["opening"] = send("GET", f"{box}/openings")[0]["id"]
     with shop.database() as session:
@@ -493,7 +494,7 @@ def _reading(shop: Business) -> list[Call]:
             for each in (card, sold, shop.cards[17], shop.cards[41])
         ),
         Call("GET /inventory/cards/{card_id}", {"card_id": binder}, fails=(404,)),  # taken back later
-        Call("GET /inventory/cards/{card_id}/openings", {"card_id": shop.cards[23]}),
+        Call("GET /inventory/cards/{card_id}/openings", {"card_id": shop.cards[SEALED]}),
         Call("GET /inventory/cards/by-serial/{serial}", {"serial": "CL-000001"}),
         Call("GET /inventory/low-value", query=f"?pile_id={shop.ids['pile']}"),
         Call("GET /inventory/low-value/count", query=f"?on={shop.day(0)}"),
@@ -676,9 +677,9 @@ def _cards(shop: Business) -> list[Call]:
         ),
         Call(
             "POST /inventory/cards/{card_id}/open",
-            {"card_id": cards[23]},
+            {"card_id": cards[SEALED]},
             body={"opened_on": today, "cards": [{"description": "TEST p", "price_cents": 100}]},
-            fails=(403,),
+            fails=(400, 403),  # it was opened already, and who may not see costs can't open one
         ),
         Call("DELETE /inventory/openings/{opening_id}", {"opening_id": ids["opening"]}),
         Call("POST /inventory/low-value/back", body={"pile_id": ids["their_pile"], "move_date": today, "cards": 2}),
