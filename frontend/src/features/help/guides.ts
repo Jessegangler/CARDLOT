@@ -2,6 +2,8 @@
 // for it here too. No names, no issue numbers, and nothing that isn't built.
 
 import { inMenu } from "../../lib/access";
+import { uses } from "../../lib/features";
+import { collectsSalesTax } from "../../lib/salesTax";
 import { can, type Permission } from "../../lib/whoIsIn";
 import type { Picture } from "../settings/StepPicture";
 
@@ -18,6 +20,8 @@ export interface HelpGuide {
   pages: string[];
   /** Without this permission nobody can do the job, so they don't get the guide. */
   needs?: Permission;
+  /** What else decides whether they get it, such as a shop the business sells on. */
+  offered?: () => boolean;
   /** Other words people look for it with. */
   alsoFoundBy: string;
   before?: string;
@@ -297,11 +301,170 @@ const GUIDES: HelpGuide[] = [
     after:
       "Give the zip to your accountant, with a note on anything you couldn't explain. The first page in it says what each file is.",
   },
+  {
+    key: "send-for-grading",
+    title: "Send cards for grading",
+    pages: ["inventory/grading"],
+    needs: "buy",
+    alsoFoundBy: "grader grade slab cert number received back fee",
+    steps: [
+      {
+        text: "Open **Inventory › At grader** and choose **Send cards for grading**.",
+        picture: { page: "At grader", rows: ["Cards at the grader"], button: "Send cards for grading" },
+      },
+      { text: "Pick the cards and the **Grader**. Fill in **Date sent**, and **Expected back** if you know it." },
+      {
+        text: "Fill in **Fee per card**, **Shipping and insurance** and how you paid. What grading costs is added to what the cards cost you.",
+      },
+      { text: "Choose **Send to grader**. The cards can't be sold until they are back." },
+      {
+        text: "When they come back, choose **Mark received** on the same page. Fill in each **grade** and **Cert number**.",
+        picture: { page: "At grader", rows: ["Change dates"], button: "Mark received" },
+      },
+    ],
+    after: "The cards that are back are on Hold, so that you can look at the price before you list them.",
+  },
+  {
+    key: "consignment",
+    title: "Sell cards for someone else",
+    pages: ["inventory/consignment"],
+    needs: "buy",
+    alsoFoundBy: "consignment consign owner fee percent hand over take in statement pay",
+    before:
+      "For cards that stay someone else's until they sell. It works the other way round too: **Hand over our cards**.",
+    steps: [
+      {
+        text: "Open **Inventory › Consignment** and choose **Take in someone's cards**.",
+        picture: { page: "Consignment", rows: ["Hand over our cards"], button: "Take in someone's cards" },
+      },
+      { text: "Fill in **Whose cards** they are and how to reach them. Under **We keep**, enter your fee." },
+      {
+        text: "Add their cards. Is there a price they don't want to go below? Fill in **Lowest price** for that card. Cheap cards can go in as **A pile kept by count**.",
+      },
+      { text: "Choose **Take in**. From now on you can sell them like any other card." },
+      { text: "After you paid them their part, choose **We paid them** and enter it. CARDLOT doesn't send money." },
+    ],
+    after:
+      "Their cards never count as your stock. **Copy statement** makes a message for the owner, with what sold and what is still there.",
+  },
+  {
+    key: "low-value-cards",
+    title: "Keep track of low-value cards by count",
+    pages: ["inventory/low"],
+    needs: "buy",
+    alsoFoundBy: "pile bulk commons dollar box binder giveaway count cheap base",
+    before:
+      "For cards not worth listing one by one. CARDLOT only keeps how many there are, and what they cost together.",
+    steps: [
+      {
+        text: "Open **Inventory › Low-value cards** and choose **Add cards**. Fill in how many and their total cost. A rough count is fine, you can change it later.",
+        picture: { page: "Low-value cards", rows: ["Cards left", "Their total cost"], button: "Add cards" },
+      },
+      {
+        text: "Say whether that cost is in your books already. If you entered the purchase before, it is. Then it isn't counted twice.",
+      },
+      {
+        text: "Take cards out by count: **Make a binder to sell**, **Give some away**, or **Lost or thrown away**. Found a good one? Choose **Pull a card out**, and it becomes a card of its own.",
+      },
+      { text: "Count them now and then, and choose **I counted the pile**. CARDLOT shows the difference." },
+    ],
+    after: "A mistake? Under **History** on the same page, choose **Undo**.",
+  },
+  {
+    key: "refund",
+    title: "Refund a sale, or put a card back",
+    pages: ["inventory/returns"],
+    needs: "see_books", // to find the sale
+    offered: () => can("refund"),
+    alsoFoundBy: "return cancel money back damaged came back lost mail write off",
+    steps: [
+      {
+        text: "Open **Inventory › Returns and lost cards**. Under **Find the sale**, type the card, the buyer or the date, and choose **Search**.",
+        picture: { page: "Returns and lost cards", rows: ["Find the sale"], button: "Search" },
+      },
+      { text: "Choose **Refund or cancel** at the sale, and pick **What happened?**" },
+      {
+        text: "Check what the buyer gets, then choose **Save the refund**. It has no undo button. CARDLOT only records it: send the money yourself.",
+      },
+      {
+        text: "Is the card still on its way? It waits under **Refunded, waiting for the card**. When you have it, choose **Card is back**, and it is in stock again. Otherwise choose **Damaged or never came back**.",
+      },
+    ],
+    after:
+      "A card you lost before it was sold? Choose **Write off a lost or damaged card** at the top. One that got lost on its way to the buyer goes under **A card got lost in the mail**.",
+  },
+  {
+    key: "ebay-payout",
+    title: "Put an eBay payout in your books",
+    pages: ["bookkeeping/payouts"],
+    offered: () => uses("ebay"),
+    alsoFoundBy: "deposit fees csv file approve sales marketplace",
+    before: "A payout is what eBay sends to your bank: your sales, with the fees and refunds taken out.",
+    steps: [
+      {
+        text: "Open **Bookkeeping › Sales › Payouts** and choose **Get payouts from eBay**. Not connected? Download the payout file at eBay, and drop it on Bookkeeping's Dashboard.",
+        picture: { page: "All payouts", rows: ["Payout · Deposit"], button: "Get payouts from eBay" },
+      },
+      { text: "Open the payout. CARDLOT has looked up the card for each sale." },
+      {
+        text: "Does a line ask for its card? Pick it from the list, or type its serial and choose **Use this serial**.",
+      },
+      {
+        text: "Look at the amounts. If they are right, the approver chooses **Approve: post the sales and cost of goods**.",
+      },
+    ],
+    after: "When the money is on your bank statement, match that line to this payout under **Reconcile**.",
+  },
+  {
+    key: "sales-tax",
+    title: "See what sales tax you owe, and record the payment",
+    pages: ["bookkeeping/sales-tax"],
+    offered: collectsSalesTax,
+    alsoFoundBy: "state file filing return pay quarter month",
+    before: "CARDLOT adds it up. You file and pay on the state's own website.",
+    steps: [
+      {
+        text: "Open **Bookkeeping › Tax › Sales tax**. Check the **Year**, and pick the month or quarter you file for.",
+      },
+      { text: "Use **Taxable sales** and **Tax collected** for the state's form." },
+      {
+        text: "After you paid the state, the approver fills in the day and **Amount paid**, and chooses **Record the payment**.",
+        picture: {
+          page: "Sales tax",
+          rows: ["Owed at the end of the quarter", "Amount paid"],
+          button: "Record the payment",
+        },
+      },
+    ],
+    after:
+      "The rates and how often you file are in **Settings**, under your business. Not sure what your state wants? Ask your accountant.",
+  },
+  {
+    key: "backups",
+    title: "Save a backup, and keep a copy",
+    pages: ["settings/backups"],
+    needs: "account",
+    alsoFoundBy: "copy restore download disk computer broken safe zip",
+    before:
+      "CARDLOT saves a backup by itself every day while it is running. This is for one more, or for a copy of your own.",
+    steps: [
+      {
+        text: "Open **Settings › Backups** and choose **Save a backup now**.",
+        picture: { page: "Backups", rows: ["Everything in one file"], button: "Save a backup now" },
+      },
+      { text: "Choose **Download** beside the newest one under **Everything in one file**." },
+      { text: "Keep that file somewhere private. Whoever has it can read your books and your buyers' details." },
+    ],
+    after:
+      "**Restore a backup**, on the same page, puts everything back to how it was that day. Whatever you entered since is replaced, so CARDLOT saves today first.",
+  },
 ];
 
 /** The guides for jobs this person can do here, with the parts of CARDLOT their business uses. */
 export const guidesForMe = (): HelpGuide[] =>
-  GUIDES.filter(({ pages, needs }) => (!needs || can(needs)) && inMenu(...asPage(pages[0])));
+  GUIDES.filter(
+    ({ pages, needs, offered }) => (!needs || can(needs)) && (offered?.() ?? true) && inMenu(...asPage(pages[0])),
+  );
 
 /** The guides for the page in this address (app/pageAddress.ts), such as "#/events/shows/12". */
 export function guidesForPage(address: string): HelpGuide[] {

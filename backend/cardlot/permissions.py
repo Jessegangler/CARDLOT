@@ -235,6 +235,8 @@ _ROUTES: dict[Permission, str] = {
         P /auth/password-again
         G /papers/to-agree
         G /support
+        G /help
+        P /help/ask
         G /users
         G /users/me/views/{view}
         U /users/me/views/{view}

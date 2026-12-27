@@ -30,6 +30,7 @@ from .development.routes import router as development_router  # DEVELOPMENT TOOL
 from .ebay import EbayClient
 from .ebay_notices import NoticeReceiver
 from .error_answers import add_error_answers
+from .help_desk import HelpDesk
 from .leaked_passwords import is_leaked
 from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
@@ -58,6 +59,7 @@ from .routes import (
     feeds,
     front_desk,
     grading,
+    help,
     history,
     home_layout,
     import_previews,
@@ -151,6 +153,7 @@ def create_app(
     notice_receiver: NoticeReceiver | None = None,
     address: str = OWN_ADDRESS,
     mailer: Mailer | None = None,
+    help_desk: HelpDesk | None = None,
     online: bool = False,
     key_dir: Path | None = None,
     business_id: str = "",
@@ -169,6 +172,7 @@ def create_app(
     ``leaked_password_check`` says whether a new password is known from a break-in (leaked_passwords.py).
     ``notice_receiver`` is where eBay's account deletion notices are picked up.
     ``mailer`` sends the link for a forgotten password, which opens CARDLOT at ``address``.
+    ``help_desk`` gets what people ask under Help.
     ``practice_copy`` tells the browser to say "Practice copy" on every page.
     ``online`` is a CARDLOT on a server, where closing it means it is opened again at once (docs/ONLINE.md).
     ``key_dir`` is where CARDLOT keeps its own key for the saved sign-ins (not kept when it is None, as in tests), and
@@ -255,6 +259,7 @@ def create_app(
     app.state.business_id = business_id
     app.state.troubles = Troubles()
     app.state.mailer = mailer
+    app.state.help_desk = help_desk
     app.state.restart = _close_to_be_opened_again if online else None
     app.state.second_step_key = second_step.load_key(files_dir.parent if files_dir else None)
     app.state.leaked_password_check = leaked_password_check
@@ -316,6 +321,7 @@ def create_app(
     app.include_router(backups.router)
     app.include_router(download_everything.router)
     app.include_router(person_data.router)
+    app.include_router(help.router)
     app.include_router(history.router)
     app.include_router(home_layout.router)
     app.include_router(inventory.router)
@@ -401,6 +407,7 @@ app = create_app(
     notice_receiver=settings.notice_receiver,
     address=settings.address,
     mailer=settings.mailer,
+    help_desk=settings.help_desk,
     online=settings.online,
     key_dir=settings.key_dir,
     business_id=settings.business_id,
