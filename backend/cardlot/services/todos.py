@@ -17,9 +17,11 @@ from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import Notification, StickyNote, Todo, User, as_utc, utcnow
 from ..permissions import Permission, require
 from . import business, note_subjects, team
-from .notifications import STICKY_NOTE, TODO_OVERDUE
+from .notifications import SHOW_JOB, STICKY_NOTE, TODO_OVERDUE
 
 BOARD_LIMIT = 5000  # how far a note may sit on the board, either way
+# How ``made_for`` starts for a card show job (frontend: features/sabo/showDayLogic.ts).
+SHOW_JOB_KEY = "show job "
 
 
 def _todo(session: Session, todo_id: int) -> Todo:
@@ -76,7 +78,25 @@ def add_todo(
     session.add(todo)
     session.flush()
     audit.log(session, user, "todo.add", "todo", todo.id, f"{todo.owner}: {todo.text}")
+    if (made_for or "").startswith(SHOW_JOB_KEY):
+        _ring_for_show_job(session, user, todo)
     return todo
+
+
+def _ring_for_show_job(session: Session, user: User, todo: Todo) -> None:
+    """Only whoever has the job hears of it, and not when they added it themselves (#517)."""
+    to = username_for(session, todo.owner)
+    if to and to != user.username:
+        due = f" It is due {todo.due:%b} {todo.due.day}." if todo.due else ""
+        session.add(
+            Notification(
+                title=f"A card show job for you: {todo.text}"[:255],
+                body=f"It is on your list on Home.{due}",
+                screen="home",
+                kind=SHOW_JOB,
+                for_username=to,
+            )
+        )
 
 
 def change_todo(session: Session, user: User, todo_id: int, changes: dict) -> Todo:

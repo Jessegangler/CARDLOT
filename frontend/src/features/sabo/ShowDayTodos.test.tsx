@@ -111,3 +111,29 @@ it("suggests nobody in place of someone who left, also while a to-do of theirs i
   expect(who).not.toHaveTextContent("Lucas");
   expect(screen.getByRole("button", { name: "Add all" })).toBeDisabled();
 });
+
+it("says who can't be picked any more, and puts nobody else in their place", async () => {
+  setTeam({
+    members: [
+      { id: "Casey-two", name: "Casey (Casey-two)", color: "#475569", active: false },
+      { id: "Casey-one", name: "Casey (Casey-one)", color: "#475569", active: true },
+    ],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      const body =
+        path === "/api/calendar/events"
+          ? [SHOW]
+          : path === "/api/show-jobs"
+            ? [{ id: 1, job: "Cash box", owner: "Casey-two", due_after: 0 }]
+            : [];
+      return new Response(JSON.stringify(body));
+    }),
+  );
+  render(<ShowDayTodos onTodosAdded={() => undefined} canChange />);
+  expect(await screen.findByText(/Casey \(Casey-two\) can't be picked any more/)).toBeInTheDocument();
+  expect(screen.getByRole("combobox")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Add all" })).toBeDisabled();
+});
