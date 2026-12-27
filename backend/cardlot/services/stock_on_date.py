@@ -127,7 +127,8 @@ def _opened_boxes(session: Session) -> tuple[defaultdict[int, int], dict[int, in
     out_of = {card_id: box_id for card_id, box_id in session.execute(came_out)}
     box_of = {}
     for card_id, box_id in out_of.items():
-        while box_id in out_of:
+        # A box is always older than what came out of it, so this ends, also on rows that make no sense.
+        while out_of.get(box_id, box_id) < box_id:
             box_id = out_of[box_id]
         box_of[card_id] = box_id
     boxes = select(Card.id, Card.purchase_date).where(Card.id.in_(select(SealedOpening.card_id)))
