@@ -213,7 +213,7 @@ const GUIDES: HelpGuide[] = [
         text: "Read **Close checks**. A ✓ is fine. A ✗ has to be fixed first, and the line says what is wrong. A ! is only good to know.",
         picture: {
           page: "Close checks",
-          rows: ["✓ Bank statement = books at month end", "✗ No drafts dated in the month"],
+          rows: ["✓ The books agree with the bank statement", "✗ No drafts are left in the month"],
           button: "Run the checks again",
         },
       },
