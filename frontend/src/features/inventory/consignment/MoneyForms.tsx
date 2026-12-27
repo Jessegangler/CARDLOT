@@ -13,7 +13,7 @@ import {
   type Direction,
   type PaymentMethod,
 } from "./consignmentApi";
-import { feeCents, type Person } from "./consignmentLogic";
+import { feeCents, knowsFee, type Person } from "./consignmentLogic";
 import { FormEnd } from "./FormEnd";
 
 interface FormProps {
@@ -33,26 +33,37 @@ export function SoldForm({ deal, card, today, postNow, saved, close }: FormProps
   const [day, setDay] = useState(today);
   const { busy, error, run } = useAction();
   const priceCents = parseDollarsToCents(price);
+  // Left out when it isn't known here (#582): the server takes the fee of the deal.
+  const isFeeKnown = knowsFee(deal);
   const kept = fee === null ? feeCents(deal, priceCents ?? 0) : parseDollarsToCents(fee);
   const ready = Boolean(priceCents) && kept !== null && kept <= (priceCents ?? 0);
   const due = (priceCents ?? 0) - (kept ?? 0);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!ready) return;
-    const sale = { card_id: card.card_id, sale_date: day, price_cents: priceCents ?? 0, fee_cents: kept ?? 0 };
+    const sale = {
+      card_id: card.card_id,
+      sale_date: day,
+      price_cents: priceCents ?? 0,
+      fee_cents: isFeeKnown || fee?.trim() ? (kept ?? 0) : null,
+    };
     void run(
       () => soldBySeller(deal.id, sale, postNow),
-      () => saved(`${card.serial} sold by ${deal.name}. They owe us ${formatCents(due)}.${draftNote(postNow)}`),
+      () =>
+        saved(
+          `${card.serial} sold by ${deal.name}.${isFeeKnown ? ` They owe us ${formatCents(due)}.` : ""}${draftNote(postNow)}`,
+        ),
     );
   };
   return (
     <form className="consign-form" onSubmit={submit} aria-label={`${card.serial} was sold`}>
       <div className="purchase-grid">
         <MoneyBox label="Sold for *" value={price} change={setPrice} />
-        <MoneyBox label="They kept" value={fee ?? (priceCents ? typed(kept ?? 0) : "")} change={setFee} />
+        <MoneyBox label="They kept" value={fee ?? (priceCents && isFeeKnown ? typed(kept ?? 0) : "")} change={setFee} />
         <DayBox label="Sold on *" value={day} change={setDay} />
       </div>
-      {ready ? <p className="consign-note">They owe us {formatCents(due)}.</p> : null}
+      {ready && (isFeeKnown || fee?.trim()) ? <p className="consign-note">They owe us {formatCents(due)}.</p> : null}
+      {isFeeKnown ? null : <p className="consign-note">Leave “They kept” empty to go by the deal.</p>}
       <FormEnd error={error} busy={busy || !ready} save="Save the sale" close={close} />
     </form>
   );
@@ -94,7 +105,7 @@ interface PaymentFormProps extends FormProps {
 }
 
 export function PaymentForm({ person, direction, today, postNow, saved, close }: PaymentFormProps) {
-  const [amount, setAmount] = useState(typed(person.openCents));
+  const [amount, setAmount] = useState(typed(person.openCents ?? 0));
   const [method, setMethod] = useState<PaymentMethod>("bank");
   const [day, setDay] = useState(today);
   const { busy, error, run } = useAction();

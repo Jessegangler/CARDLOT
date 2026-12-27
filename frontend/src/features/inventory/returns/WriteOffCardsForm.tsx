@@ -1,6 +1,7 @@
 // Several cards of ours at once that are lost, damaged or given away (#292): picked in the card table, or one from its
 // own page. The server books one entry for all of them, and names the ones it leaves out.
 
+import { costOfCard } from "../cards/cardsApi";
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
@@ -15,7 +16,7 @@ export interface LeavingCard {
   id: number;
   serial: string;
   status: string;
-  cost_cents: number;
+  cost_cents?: number;
   group_count: number;
 }
 
@@ -47,7 +48,7 @@ export function WriteOffCardsForm({ cards, canPost, onSaved, onClose }: Props) {
   const { busy, error, run } = useAction();
   const going = cards.filter(canWriteOff);
   const leftOut = cards.filter((card) => !canWriteOff(card));
-  const cost = going.reduce((sum, card) => sum + card.cost_cents, 0);
+  const cost = going.reduce((sum, card) => sum + costOfCard(card), 0);
   const groups = going.some((card) => card.group_count > 1);
   const save = () =>
     run(async () => {

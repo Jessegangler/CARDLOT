@@ -27,7 +27,7 @@ export function BookkeepingPage({ v, show, update, back }: BookkeepingPageProps)
   const [changingId, setChangingId] = useState("");
   const { busy, error, run } = useAction();
   const made = booking.data;
-  const changing = [...show.sales, ...show.buys].find((entry) => entry.client_id === changingId);
+  const changing = [...show.sales, ...(show.buys ?? [])].find((entry) => entry.client_id === changingId);
   // Also after a refusal: something was changed on another device, and this shows it.
   const sayOk = (version: string) => run(() => bookShow(show.id, version).finally(booking.reload));
 

@@ -1,6 +1,7 @@
 // The low-value pile in the Inventory database: one row above the table that opens its own tab. It is not a card, so it
 // stays out of the table's count, its CSV and every figure per card.
 
+import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { loadLots } from "../../performance/performanceApi";
 import { formatCents } from "../purchase/purchaseLogic";
@@ -32,12 +33,14 @@ async function pileText(): Promise<string> {
   if (pile.moves.length === 0 && named.length === 0) return "None counted yet. Add them";
   const all = [pile, ...named];
   const cards = all.reduce((sum, each) => sum + each.cards, 0);
-  const cost = all.reduce((sum, each) => sum + each.cost_cents, 0);
+  // Someone who may not see costs gets the count alone (#582).
+  const cost = can("see_cost") ? `, ${formatCents(all.reduce((sum, each) => sum + (each.cost_cents ?? 0), 0))}` : "";
   const inPiles = named.length ? `, with ${named.length} named ${named.length === 1 ? "pile" : "piles"}` : "";
-  return `${cards.toLocaleString("en-US")} left, ${formatCents(cost)}${inPiles}`;
+  return `${cards.toLocaleString("en-US")} left${cost}${inPiles}`;
 }
 
 async function lotText(name: string): Promise<string> {
+  if (!can("see_cost")) return "";
   const lot = (await loadLots()).find((each) => each.lot === name);
   if (!lot?.low_value_cost_cents) return "";
   const cards = lot.low_value_cards === null ? "" : `${lot.low_value_cards.toLocaleString("en-US")} cards, `;

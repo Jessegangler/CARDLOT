@@ -14,7 +14,8 @@ export interface LowValueMove {
   move_date: string;
   /** Below zero when the cards left. The same goes for the cost. */
   cards: number;
-  cost_cents: number;
+  /** Left out for someone who may not see it (#582). */
+  cost_cents?: number;
   note: string;
   show_id: number | null;
   /** The lot they came from, when it is known. */
@@ -23,7 +24,7 @@ export interface LowValueMove {
   binder_serial: string | null;
   binder_description: string | null;
   /** The status of the move's journal entry. Null when nothing was booked. */
-  entry_status: string | null;
+  entry_status?: string | null;
 }
 
 export interface MonthSold {
@@ -41,7 +42,8 @@ export interface NamedPile {
   /** For one card. */
   asking_price_cents: number | null;
   cards: number;
-  cost_cents: number;
+  /** Left out for someone who may not see it (#582). */
+  cost_cents?: number;
   /** The deal of someone else's cards. Null, or left out: they are ours. */
   consignment?: CardConsignment | null;
 }
@@ -55,10 +57,11 @@ export interface LowValueCards {
   /** Every pile with a name, whichever this one is. */
   piles?: NamedPile[];
   cards: number;
-  cost_cents: number;
+  /** This, `no_lot_cents` and `books` are left out for someone who may not see them (#582). */
+  cost_cents?: number;
   /** How much of the cost ever added is not marked as from a lot. */
-  no_lot_cents: number;
-  books: {
+  no_lot_cents?: number;
+  books?: {
     inventory_account_cents: number;
     cards_cost_cents: number;
     /** 1290 less the cost of every card in the app. Above zero: cost in the books with no card behind it. */
@@ -197,7 +200,7 @@ export function giveTheirsBack(pileId: number, moveDate: string, cards: number):
 }
 
 /** What the pile should have held at the end of a day. */
-export function loadExpected(on: string, pileId?: PileId): Promise<{ cards: number; cost_cents: number }> {
+export function loadExpected(on: string, pileId?: PileId): Promise<{ cards: number; cost_cents?: number }> {
   const params = new URLSearchParams(pileId ? { on, pile_id: String(pileId) } : { on });
   return getJson(`${LOW_VALUE_PATH}/count?${params}`);
 }

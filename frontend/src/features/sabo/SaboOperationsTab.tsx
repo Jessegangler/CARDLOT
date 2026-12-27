@@ -15,7 +15,7 @@ import { useLoad } from "../bookkeeping/useLoad";
 import { costLabel } from "../inventory/cards/cardTableLogic";
 import { loadCards } from "../inventory/cards/cardsApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
-import { HOLD_BY_COST } from "./saboLogic";
+import { holdFirst } from "./saboLogic";
 import { ShippingWatch } from "./ShippingWatch";
 import { EbayAutoEndSwitch } from "./EbayAutoEndSwitch";
 import { EbayConnection } from "./EbayConnection";
@@ -118,8 +118,9 @@ function StillLiveSection() {
 }
 
 function RunSheet() {
+  const seesCost = can("see_cost");
   const [limit, setLimit] = useState(ROWS_PER_STEP);
-  const cards = useLoad(() => loadCards({ ...HOLD_BY_COST, limit }), String(limit));
+  const cards = useLoad(() => loadCards({ ...holdFirst(), limit }), String(limit));
   useCardSaved(cards.reload);
   const rows = cards.data?.items ?? [];
   const total = cards.data?.total ?? rows.length;
@@ -141,7 +142,7 @@ function RunSheet() {
               <tr>
                 <th>Card</th>
                 <th>Location</th>
-                <th>We paid</th>
+                {seesCost ? <th>We paid</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -156,7 +157,9 @@ function RunSheet() {
                     {card.description}
                   </td>
                   <td style={{ fontSize: "13px" }}>{card.location || "—"}</td>
-                  <td style={{ fontWeight: "700", whiteSpace: "nowrap" }}>{costLabel(card, formatCents)}</td>
+                  {seesCost ? (
+                    <td style={{ fontWeight: "700", whiteSpace: "nowrap" }}>{costLabel(card, formatCents)}</td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>

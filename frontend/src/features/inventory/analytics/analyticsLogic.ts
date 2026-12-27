@@ -4,7 +4,7 @@ import { PRICE_GROUPS } from "../../../lib/priceGroups";
 import type { Missing } from "../../performance/missingData";
 import type { Sale } from "../../performance/performanceApi";
 import { metricOf } from "../../performance/salesLogic";
-import type { CardRow } from "../cards/cardsApi";
+import { costOfCard, type CardRow } from "../cards/cardsApi";
 import { daysInStock } from "../cards/cardTableLogic";
 
 /** How far back "at the recent pace" looks. */
@@ -20,8 +20,8 @@ export const inStock = (cards: CardRow[]) =>
 
 /** A bulk group is one row that holds many cards. */
 export const countCards = (cards: CardRow[]) => cards.reduce((total, card) => total + card.group_count, 0);
-export const costOf = (cards: CardRow[]) => cards.reduce((total, card) => total + card.cost_cents, 0);
-const costEach = (card: CardRow) => card.cost_cents / card.group_count;
+export const costOf = (cards: CardRow[]) => cards.reduce((total, card) => total + costOfCard(card), 0);
+const costEach = (card: CardRow) => costOfCard(card) / card.group_count;
 
 export function percent(part: number, whole: number): number | null {
   return whole ? Math.round((100 * part) / whole) : null;
@@ -133,7 +133,7 @@ export function priceBands(stock: CardRow[], sales: Sale[]): BandRow[] {
 /** The cards on Hold that cost the most: money that nobody can buy yet. */
 export function biggestUnlisted(stock: CardRow[]): CardRow[] {
   const held = stock.filter((card) => card.status === "hold");
-  return held.sort((a, b) => b.cost_cents - a.cost_cents).slice(0, TOP_UNLISTED);
+  return held.sort((a, b) => costOfCard(b) - costOfCard(a)).slice(0, TOP_UNLISTED);
 }
 
 export interface FilledIn {

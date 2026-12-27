@@ -23,7 +23,8 @@ export interface EventRow {
   state: EventState;
   /** Buyers at a card show, cards on a stream. */
   sales: number;
-  sold_cents: number;
+  /** Left out for someone who may not see it (#582). */
+  sold_cents?: number;
   /** Buys and trades. */
   bought: number;
   /** Only on the calendar so far (#150): then `id` is 0. */

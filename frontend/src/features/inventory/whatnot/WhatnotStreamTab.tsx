@@ -143,7 +143,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
         </div>
         <Score label="Sold" value={String(stream.soldCount)} />
         <Score label="Sales" value={formatCents(stream.soldCents)} />
-        <Score label="Their cost" value={formatCents(stream.costCents)} />
+        {stream.costCents === null ? null : <Score label="Their cost" value={formatCents(stream.costCents)} />}
         <Score label="Cards left" value={String(next.length + (current ? 1 : 0))} />
       </section>
       {error ? (
@@ -255,9 +255,11 @@ function UpNow({ row, after, busy, mark }: UpNowProps) {
         <span>
           Listed <b>{formatCents(row.listed_cents)}</b>
         </span>
-        <span>
-          Cost <b>{formatCents(card.cost_cents)}</b>
-        </span>
+        {card.cost_cents === undefined ? null : (
+          <span>
+            Cost <b>{formatCents(card.cost_cents)}</b>
+          </span>
+        )}
         <span>
           Shown before <b>{card.times_shown}×</b>
         </span>

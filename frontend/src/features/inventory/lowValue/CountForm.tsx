@@ -6,7 +6,7 @@ import { todayLocal } from "../../performance/dateRange";
 import { formatCents } from "../purchase/purchaseLogic";
 import { Field, FormCard } from "./FormCard";
 import { loadExpected, saveCount, type PileId } from "./lowValueApi";
-import { checkCount } from "./lowValueLogic";
+import { checkCount, withCost } from "./lowValueLogic";
 
 interface Props {
   pileId?: PileId;
@@ -25,7 +25,10 @@ export function CountForm({ pileId, owner = "", canPost, onSaved, onClose }: Pro
   const [answer, setAnswer] = useState<"gone" | "guess" | null>(null);
   const expected = useLoad(async () => (date ? loadExpected(date, pileId) : null), date);
   const { busy, error, run } = useAction();
-  const { counted, missing, costCents } = checkCount(expected.data ?? { cards: 0, cost_cents: 0 }, typed);
+  const { counted, missing, costCents } = checkCount(
+    (expected.data && withCost(expected.data)) ?? { cards: 0, cost_cents: 0 },
+    typed,
+  );
   const known = expected.data !== null && counted !== null;
   const allGone = counted === 0 && costCents > 0;
   // With nothing left, or more than expected, there is only one thing it can be.

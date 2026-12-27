@@ -6,15 +6,17 @@ import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { describeDifference } from "../showCash/showCashLogic";
 
 interface WrapUpPanelProps {
-  /** What should be in the box. Null without one: then nothing is counted. */
-  expectedCents: number | null;
+  /** False: nothing is counted. */
+  hasCashBox: boolean;
+  /** What should be in the box. Left out for someone who may not see what was paid for the buys (#582). */
+  expectedCents?: number;
   /** What still has to be finished, each with the button that goes there. */
   unfinished: { what: string; button: string; go: () => void }[];
   busy: boolean;
   onClose: (countedCents: number | null) => void;
 }
 
-export function WrapUpPanel({ expectedCents, unfinished, busy, onClose }: WrapUpPanelProps) {
+export function WrapUpPanel({ hasCashBox, expectedCents, unfinished, busy, onClose }: WrapUpPanelProps) {
   const [counted, setCounted] = useState("");
   const cents = counted.trim() ? parseDollarsToCents(counted) : null;
   if (unfinished.length > 0) {
@@ -32,7 +34,7 @@ export function WrapUpPanel({ expectedCents, unfinished, busy, onClose }: WrapUp
       </div>
     );
   }
-  if (expectedCents === null) {
+  if (!hasCashBox) {
     return (
       <>
         <div>This event has no cash box, so there is nothing to count.</div>
@@ -44,7 +46,10 @@ export function WrapUpPanel({ expectedCents, unfinished, busy, onClose }: WrapUp
   }
   return (
     <>
-      <div>Count the cash in the box. It should be {signedCents(expectedCents)}.</div>
+      <div>
+        Count the cash in the box.
+        {expectedCents === undefined ? "" : ` It should be ${signedCents(expectedCents)}.`}
+      </div>
       <input
         className="in show-mode-total"
         value={counted}
@@ -53,7 +58,7 @@ export function WrapUpPanel({ expectedCents, unfinished, busy, onClose }: WrapUp
         inputMode="decimal"
         aria-label="Cash counted"
       />
-      {cents === null ? null : (
+      {cents === null || expectedCents === undefined ? null : (
         <div role="status">
           <b>{describeDifference(cents - expectedCents, formatCents)}</b>
         </div>

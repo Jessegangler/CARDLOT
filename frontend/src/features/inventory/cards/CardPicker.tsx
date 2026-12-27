@@ -91,7 +91,9 @@ async function findCards(
       peek: { title: card.description, sport: card.sport },
       note: [
         card.serial,
-        hideCosts ? "" : ownerNote(card) || `cost ${formatCents(card.cost_cents)}`,
+        hideCosts
+          ? ""
+          : ownerNote(card) || (card.cost_cents === undefined ? "" : `cost ${formatCents(card.cost_cents)}`),
         // Said before it is picked, so it isn't sold or traded twice (#272). A buyer at a show doesn't need the name.
         card.waiting_for ? (hideCosts ? "waiting for payment" : `waiting for payment from ${card.waiting_for}`) : "",
       ]

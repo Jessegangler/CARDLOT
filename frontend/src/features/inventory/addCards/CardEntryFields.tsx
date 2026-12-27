@@ -46,7 +46,8 @@ interface Props {
 
 interface BasicsProps extends Props {
   askCount: boolean;
-  priceLabel: string;
+  /** Left out: nobody is asked (#582). */
+  priceLabel?: string;
 }
 
 export function CardBasics({ entry, name, change, askCount, priceLabel }: BasicsProps) {
@@ -82,16 +83,18 @@ export function CardBasics({ entry, name, change, askCount, priceLabel }: Basics
         />
       </Box>
       <TextFactBox field={TEAM_FIELD} {...{ entry, name, change }} />
-      <Box label={isGroup ? `${priceLabel} for the group *` : `${priceLabel} *`}>
-        <input
-          className="in"
-          inputMode="decimal"
-          value={entry.price}
-          placeholder="$0.00"
-          aria-label={`${name} price`}
-          onChange={(e) => change((card) => ({ ...card, price: e.target.value }))}
-        />
-      </Box>
+      {priceLabel ? (
+        <Box label={isGroup ? `${priceLabel} for the group *` : `${priceLabel} *`}>
+          <input
+            className="in"
+            inputMode="decimal"
+            value={entry.price}
+            placeholder="$0.00"
+            aria-label={`${name} price`}
+            onChange={(e) => change((card) => ({ ...card, price: e.target.value }))}
+          />
+        </Box>
+      ) : null}
       {askCount ? (
         <Box label="How many cards">
           <input

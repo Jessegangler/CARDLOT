@@ -1,6 +1,7 @@
 // One buyer's sale: find the cards, type what the buyer pays for all of them, pick how, and "Sold". Everything works from
 // the keyboard: Enter adds a card, Enter in the empty search box goes to the price, and Enter there sells.
 
+import { can } from "../../../lib/whoIsIn";
 import { useEffect, useRef } from "react";
 import { cardLinkAtShow } from "../cards/cardLink";
 import { CardPicker } from "../cards/CardPicker";
@@ -26,6 +27,12 @@ interface SellPanelProps {
   /** Correcting a sale that is in the books. */
   changing?: boolean;
   busy?: boolean;
+}
+
+/** Whose card it is and what they get. Nothing for our own. */
+function ownerText(card: Draft["cards"][number], shareCents: number | undefined): string {
+  const note = splitNote(card, shareCents === undefined ? null : shareCents - taxInsideCents(shareCents));
+  return note ? ` · ${note}` : "";
 }
 
 export function SellPanel(props: SellPanelProps) {
@@ -80,7 +87,7 @@ export function SellPanel(props: SellPanelProps) {
         <div>
           <div className="show-mode-row show-mode-between">
             <span className="lbl">This buyer&apos;s cards ({draft.cards.length})</span>
-            {setHideCosts ? (
+            {setHideCosts && can("see_cost") ? (
               <button className="btn2" onClick={() => setHideCosts(!hideCosts)}>
                 {hideCosts ? "Show costs" : "Hide costs"}
               </button>
@@ -98,8 +105,8 @@ export function SellPanel(props: SellPanelProps) {
                 </span>
                 <small>
                   {card.serial || "From the low-value pile"}
-                  {hideCosts ? null : ownerNote(card) ? (
-                    ` · ${splitNote(card, shares.length ? shares[index] - taxInsideCents(shares[index]) : null)}`
+                  {hideCosts ? null : ownerNote(card) || card.cost_cents === undefined ? (
+                    ownerText(card, shares[index])
                   ) : (
                     <span className={shares.length && isBelowCost(card, shares[index]) ? "show-mode-loss" : undefined}>
                       {` · cost ${formatCents(card.cost_cents)}`}

@@ -2,6 +2,7 @@
 // cost comes out of the pile and out of its lot's part, so the lot still costs the same. When it is sold already, the
 // sale is saved with it.
 
+import { can } from "../../../lib/whoIsIn";
 import { useState } from "react";
 import { Overlay } from "../../../lib/Overlay";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -62,11 +63,13 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
   // One from the pile can have cost less than a cent. With a buyer waiting, the player and sport can come later.
   const canWait = sold ? ["price", "player", "sport"] : ["price"];
   const missing = entryProblems(entry).filter((each) => !canWait.includes(each));
-  if (cost === null) missing.push("cost");
+  // Someone who may not see costs isn't asked for one: the server gives the card the average (#582).
+  const asksCost = can("see_cost");
+  if (asksCost && cost === null) missing.push("cost");
   const where = lot ? "in low-value cards from this lot" : pool.pile_id ? "in this pile" : "without a lot";
   const problems = [
     ...(missing.length ? [`Still needs: ${missing.join(", ")}.`] : []),
-    ...(cost !== null && cost > most ? [`Only ${formatCents(most)} is left ${where}.`] : []),
+    ...(asksCost && cost !== null && cost > most ? [`Only ${formatCents(most)} is left ${where}.`] : []),
     ...(sold ? sale.problems : []),
   ];
 
@@ -127,9 +130,15 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
         </div>
         <ScanNote entry={entry} />
         <div className="entry-grid">
-          <CardBasics entry={entry} name="Card" change={setEntry} askCount={false} priceLabel="Its cost" />
+          <CardBasics
+            entry={entry}
+            name="Card"
+            change={setEntry}
+            askCount={false}
+            priceLabel={asksCost ? "Its cost" : undefined}
+          />
         </div>
-        <div className="low-value-intro">
+        <div className="low-value-intro" hidden={!asksCost}>
           {lot && startingCost(pool, lot) === null
             ? "Nobody counted this lot's low-value cards, so type what this one cost."
             : "The cost starts at the average per card. You can change it."}{" "}
@@ -137,7 +146,7 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
         </div>
         <CardMore entry={entry} name="Card" change={setEntry} startOpen={false} />
 
-        <label className="purchase-check">
+        <label className="purchase-check" hidden={!can("sell")}>
           <input type="checkbox" checked={sold} onChange={(e) => setSold(e.target.checked)} />
           <span>It's sold already. Save the sale too</span>
         </label>

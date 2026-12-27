@@ -23,7 +23,10 @@ const TYPES = { card_show: "Card show", whatnot: "Whatnot stream" };
 function figures({ type, state, sales, sold_cents, bought }: EventRow): string {
   if (state === "planned") return "";
   const sold = type === "whatnot" ? `${sales} sold` : `${sales} ${sales === 1 ? "sale" : "sales"}`;
-  return [`${sold}, ${formatCents(sold_cents)}`, bought ? `${bought} bought or traded` : ""]
+  return [
+    sold_cents === undefined ? sold : `${sold}, ${formatCents(sold_cents)}`,
+    bought ? `${bought} bought or traded` : "",
+  ]
     .filter(Boolean)
     .join(" · ");
 }

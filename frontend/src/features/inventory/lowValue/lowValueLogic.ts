@@ -6,7 +6,12 @@ import type { Lot } from "../../performance/performanceApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { LowValueCards, LowValueMove } from "./lowValueApi";
 
-type Pool = Pick<LowValueCards, "cards" | "cost_cents">;
+/** With their cost: only for someone who may see it (#582). */
+type Pool = { cards: number; cost_cents: number };
+
+/** Null when the cost isn't sent. */
+export const withCost = ({ cards, cost_cents }: Pick<LowValueCards, "cards" | "cost_cents">): Pool | null =>
+  cost_cents === undefined ? null : { cards, cost_cents };
 
 /** Reads a typed number of cards ("10,000"). Null when it is not a whole number above zero. */
 export function parseCards(text: string): number | null {
@@ -28,14 +33,19 @@ export function averageCost(pool: Pool): string {
 }
 
 /** Shown before taking cards out: what they cost, or why they cannot leave. */
-export function takeOutNote(pool: Pool, cards: number | null): { ok: boolean; text: string } {
+export function takeOutNote(
+  pool: Pick<LowValueCards, "cards" | "cost_cents">,
+  cards: number | null,
+): { ok: boolean; text: string } {
   if (cards === null) return { ok: false, text: "" };
   if (cards > pool.cards) return { ok: false, text: `Only ${pool.cards.toLocaleString("en-US")} are left.` };
-  return { ok: true, text: `Their cost: ${formatCents(costOf(pool, cards))}` };
+  const known = withCost(pool);
+  return { ok: true, text: known ? `Their cost: ${formatCents(costOf(known, cards))}` : "" };
 }
 
 /** Warns when a cost said to be in the books already is more than the books have room for. */
 export function alreadyInBooksWarning(books: LowValueCards["books"], costCents: number): string {
+  if (!books) return ""; // not for this person to see (#582)
   const room = Math.max(0, books.difference_cents);
   if (costCents <= room) return "";
   return (
@@ -110,15 +120,17 @@ export function checkLotCost(lot: Lot | null, share: string, count: string): { s
  * counted the lot's cards, so a person types it. The last card takes everything that is left.
  */
 export function startingCost(pool: LowValueCards, lot: Lot | null): number | null {
-  if (pool.cards === 1) return pool.cost_cents;
-  if (!lot) return Math.min(costOf(pool, 1), pool.no_lot_cents);
+  const known = withCost(pool);
+  if (known === null) return null;
+  if (known.cards === 1) return known.cost_cents;
+  if (!lot) return Math.min(costOf(known, 1), pool.no_lot_cents ?? 0);
   if (!lot.low_value_cards) return null;
   return costOf({ cards: lot.low_value_cards, cost_cents: lot.low_value_cost_cents }, 1);
 }
 
 /** The most a card pulled out can cost: what is left of its lot, or of the part of the pile without a lot. */
 export function mostItCanCost(pool: LowValueCards, lot: Lot | null): number {
-  return Math.min(pool.cost_cents, lot ? lot.low_value_cost_cents : pool.no_lot_cents);
+  return Math.min(pool.cost_cents ?? 0, lot ? lot.low_value_cost_cents : (pool.no_lot_cents ?? 0));
 }
 
 export function signedCards(cards: number): string {
@@ -135,7 +147,7 @@ export function giveawayTotals(moves: LowValueMove[]): GiveawayTotals {
   const given = moves.filter((move) => move.kind === "giveaway");
   return {
     cards: given.reduce((sum, move) => sum - move.cards, 0),
-    costCents: given.reduce((sum, move) => sum - move.cost_cents, 0),
+    costCents: given.reduce((sum, move) => sum - (move.cost_cents ?? 0), 0),
     streams: new Set(given.filter((move) => move.show_id !== null).map((move) => move.show_id)).size,
   };
 }

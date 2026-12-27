@@ -13,7 +13,8 @@ import { newClientId, taxInsideCents, type ShowPayment, type ShowSale } from "./
 /** How many low-value cards there are, and what they cost together. */
 export interface Pile {
   cards: number;
-  cost_cents: number;
+  /** Left out for someone who may not see costs (#582). */
+  cost_cents?: number;
 }
 
 /** One line of the sale: a card, or `count` cards from the low-value pile (then without an `id`). */
@@ -23,8 +24,9 @@ export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_ce
   serial: string;
   description: string;
   listed: boolean;
-  /** What it cost (all of them, from the pile), and how much it counts when one price is split. */
-  cost_cents: number;
+  /** What it cost (all of them, from the pile), when this person may see that. */
+  cost_cents?: number;
+  /** How much it counts when one price is split. */
   weight: number;
   group_count: number;
   /** What the buyer pays for this one, as typed. Empty: it shares what is left of the total. */
@@ -53,13 +55,17 @@ const PRICE_RANGES = [
   [5000, 3000],
 ];
 
+/** What a card counts for when nobody gave it a price and its cost isn't known here, and one low-value card then. */
+const UNKNOWN_WORTH = 1000;
+const LOW_VALUE_WORTH = 100;
+
 export function emptyDraft(): Draft {
   return { id: newClientId(), cards: [], total: "", payment: "show_cash", handed: "", buyer: "" };
 }
 
 export function saleCard(card: CardRow, paidCents: number | null = null): SaleCard {
-  const cost = Math.floor(card.cost_cents / card.group_count);
-  const worth = card.listed_price_cents || card.seen_sold_price_cents || cost;
+  const cost = card.cost_cents === undefined ? undefined : Math.floor(card.cost_cents / card.group_count);
+  const worth = card.listed_price_cents || card.seen_sold_price_cents || (cost ?? UNKNOWN_WORTH);
   return {
     id: card.id,
     count: 1,
@@ -79,14 +85,16 @@ export const typedPrice = (cents: number | null) => (cents === null ? "" : (cent
 
 /** Cards from the low-value pile. `name` is for one that isn't in CARDLOT, if someone types it. */
 export function pileCard(pile: Pile, count: number, name: string, paidCents: number | null = null): SaleCard {
+  const { cards, cost_cents: cost } = pile;
+  const averageWeight = cards && cost !== undefined ? Math.floor((cost * count) / cards) : 0;
   return {
     id: null,
     count,
     serial: "",
     description: name.trim() || PILE_NAME,
     listed: false,
-    cost_cents: costOf(pile, Math.min(count, pile.cards)),
-    weight: pile.cards ? Math.floor((pile.cost_cents * count) / pile.cards) : 0,
+    cost_cents: cost === undefined ? undefined : costOf({ cards, cost_cents: cost }, Math.min(count, cards)),
+    weight: cost === undefined ? LOW_VALUE_WORTH * count : averageWeight,
     group_count: count,
     paid: typedPrice(paidCents),
   };
@@ -166,7 +174,7 @@ export function checkSale(draft: Draft): CheckedPrices {
 
 /** Sold for less than it cost, once the tax is out? */
 export function isBelowCost(card: SaleCard, shareCents: number): boolean {
-  return shareCents - taxInsideCents(shareCents) < card.cost_cents;
+  return card.cost_cents !== undefined && shareCents - taxInsideCents(shareCents) < card.cost_cents;
 }
 
 export function toSend(draft: Draft): SaleIn {

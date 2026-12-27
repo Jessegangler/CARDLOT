@@ -23,10 +23,12 @@ export function TotalsBar({ show }: { show: OpenShow }) {
         <dt className="lbl">Tax in it</dt>
         <dd>{formatCents(taxCents)}</dd>
       </div>
-      <div>
-        <dt className="lbl">Spent on buys</dt>
-        <dd>{formatCents(spentCents)}</dd>
-      </div>
+      {show.buys ? (
+        <div>
+          <dt className="lbl">Spent on buys</dt>
+          <dd>{formatCents(spentCents)}</dd>
+        </div>
+      ) : null}
       {tradedAway > 0 ? (
         <>
           <div>
@@ -45,7 +47,7 @@ export function TotalsBar({ show }: { show: OpenShow }) {
           </div>
         </>
       ) : null}
-      {show.has_cash_box ? (
+      {show.has_cash_box && show.expected_cash_cents !== undefined ? (
         <div className="show-totals-box">
           <dt className="lbl">{show.closed ? "Should have been in the box" : "Should be in the box"}</dt>
           <dd>{signedCents(show.expected_cash_cents)}</dd>

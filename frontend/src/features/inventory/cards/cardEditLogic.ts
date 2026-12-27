@@ -14,14 +14,15 @@ import {
   type TextFact,
 } from "./cardFacts";
 
-/** How a sold card did. `net_cents` is the price after fees, or the price itself when `fees_known` is false. */
+/** How a sold card did. Someone who may not see costs only gets the day and the price, and no price when it was split by
+ * what the cards cost (#582). `net_cents` is the price after fees, or the price itself when `fees_known` is false. */
 export interface CardSale {
   sold_date: string;
-  price_cents: number;
-  net_cents: number;
-  fees_known: boolean;
-  profit_before_fees_cents: number;
-  profit_cents: number;
+  price_cents: number | null;
+  net_cents?: number;
+  fees_known?: boolean;
+  profit_before_fees_cents?: number;
+  profit_cents?: number;
 }
 
 /** A card as GET /api/inventory/cards/:id sends it (`CardDetailsOut` in backend/cardlot/routes/inventory.py). */
@@ -41,9 +42,10 @@ export interface CardRecord extends CardFacts {
   extra_fields?: Record<string, string>;
   /** That eBay order, while the card waits for its payout. */
   ebay_order_id?: string;
-  cost_cents: number;
+  /** Left out for someone who may not see it (#582). */
+  cost_cents?: number;
   /** Paid on top of the cost for shipping, tax and fees. Null when not known. */
-  purchase_fees_cents: number | null;
+  purchase_fees_cents?: number | null;
   group_count: number;
   lot: string;
   purchase_date: string | null;

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { NotConnected } from "../../lib/NotConnected";
 import { useLoad } from "../bookkeeping/useLoad";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
-import { loadCards, type CardRow } from "../inventory/cards/cardsApi";
+import { costOfCard, loadCards, type CardRow } from "../inventory/cards/cardsApi";
 import { NO_FILTERS } from "../inventory/cards/cardTableLogic";
 import { dayLabel, type DateRange } from "../performance/dateRange";
 import type { Missing } from "../performance/missingData";
@@ -229,11 +229,11 @@ function ListingRow({ card, today }: { card: CardRow; today: string }) {
           <i>asking</i>
         </span>
         <span>
-          {money(card.cost_cents, true)}
+          {money(costOfCard(card), true)}
           <i>cost</i>
         </span>
-        <span className={price !== null && price < card.cost_cents ? "loss" : ""}>
-          {price === null ? "—" : money(price - card.cost_cents, true)}
+        <span className={price !== null && price < costOfCard(card) ? "loss" : ""}>
+          {price === null ? "—" : money(price - costOfCard(card), true)}
           <i>difference before fees</i>
         </span>
         <span className={days !== null && days >= LONG_LISTED_DAYS ? "long" : ""}>
