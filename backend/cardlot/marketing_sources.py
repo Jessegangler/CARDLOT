@@ -25,7 +25,9 @@ WHATNOT_PAUSE_SECONDS = 0.1
 WHATNOT_PAGE_SIZE = 50
 
 
+HTTP_TOO_MANY_REQUESTS = 429
 HTTP_SERVER_ERROR = 500
+LIMIT_USED_UP = {"RATE_LIMIT_EXCEEDED", "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"}
 # What to do for each of Google's own names for a problem (https://cloud.google.com/apis/design/errors, and the YouTube
 # Data API's older names). Any other problem is shown in Google's words.
 YOUTUBE_PROBLEMS: tuple[tuple[set[str], str], ...] = (
@@ -54,18 +56,20 @@ YOUTUBE_PROBLEMS: tuple[tuple[set[str], str], ...] = (
         "restrictions” to “None”.",
     ),
     (
-        {"RATE_LIMIT_EXCEEDED", "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"},
+        LIMIT_USED_UP,
         "YouTube's daily limit for this key is used up. The key is fine: try again tomorrow.",
     ),
 )
 
 
 class SourceError(BookkeepingError):
-    """YouTube or Whatnot refused a request or could not be reached. ``reasons`` are Google's names for why."""
+    """YouTube or Whatnot refused a request or could not be reached. ``reasons`` are Google's names for why.
+    ``passes_by_itself``: nobody has to do anything, such as when the service is down for a while."""
 
-    def __init__(self, message: str, reasons: frozenset[str] = frozenset()) -> None:
+    def __init__(self, message: str, reasons: frozenset[str] = frozenset(), passes_by_itself: bool = False) -> None:
         super().__init__(message)
         self.reasons = reasons
+        self.passes_by_itself = passes_by_itself or bool(reasons & LIMIT_USED_UP)
 
 
 class YouTubeClient:
@@ -132,12 +136,16 @@ def _get_json(source: str, url: str, headers: dict[str, str]) -> dict[str, Any]:
         if error.code >= HTTP_SERVER_ERROR:
             raise SourceError(
                 f"{source} isn't answering right now (error {error.code}). Your key is fine. Try again in a few "
-                "minutes."
+                "minutes.",
+                passes_by_itself=True,
             ) from error
         message, reasons = _reason(error)
-        raise SourceError(f"{source} refused: {message}", reasons) from error
+        too_many = error.code == HTTP_TOO_MANY_REQUESTS
+        raise SourceError(f"{source} refused: {message}", reasons, passes_by_itself=too_many) from error
     except (OSError, ValueError) as error:
-        raise SourceError(f"Could not reach {source}. Check the internet and try again.") from error
+        raise SourceError(
+            f"Could not reach {source}. Check the internet and try again.", passes_by_itself=True
+        ) from error
 
 
 def _reason(error: urllib.error.HTTPError) -> tuple[str, frozenset[str]]:

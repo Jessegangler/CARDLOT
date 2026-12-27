@@ -5,10 +5,11 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import Select, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
+from ..db import start_transaction
 from ..errors import BookkeepingError
 from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, User
 from ..money import dollars
@@ -36,6 +37,7 @@ EBAY_SOLD_TWICE = "ebay_sold_twice"
 EBAY_PAYOUT = "ebay_payout"
 EBAY_NOT_RECEIVED = "ebay_not_received"
 EBAY_ACCOUNT_CLOSED = "ebay_account_closed"
+CONNECTION_BROKE = "connection_broke"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -56,6 +58,7 @@ KINDS = {
     EBAY_PAYOUT: "An eBay payout came in",
     EBAY_NOT_RECEIVED: "An eBay buyer says a card never arrived",
     EBAY_ACCOUNT_CLOSED: "Your eBay account was closed",
+    CONNECTION_BROKE: "The connection to Whatnot or YouTube needs you",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -83,6 +86,7 @@ WHO_GETS = {
     EBAY_PAYOUT: Permission.SEE_BOOKS,
     EBAY_ACCOUNT_CLOSED: Permission.SEE_CARDS,
     EBAY_NOT_RECEIVED: Permission.SEE_CARDS,
+    CONNECTION_BROKE: Permission.CONNECT,
     "sabo_sales": Permission.SEE_COST,
     "sabo_acquisitions": Permission.SEE_COST,
     "sabo_bookkeeping": Permission.SEE_BOOKS,
@@ -286,6 +290,33 @@ def ebay_account_closed(session: Session) -> None:
         "and its Listed cards are on Hold again. Your books stay. Sell on eBay again? Connect another account."
     )
     session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_ACCOUNT_CLOSED))
+
+
+def keep_connection_broke(session: Session, name: str, problem: str) -> None:
+    """One notice while the connection to ``name`` needs a person, with what is wrong now; none when ``problem`` is
+    empty. Saves by itself, because it is also called when a page only reads."""
+    title = f"The connection to {name} needs you"
+    if _says(session, title) == ([problem] if problem else []):
+        return
+    start_transaction(session)  # two pages can find the same problem at once: the second one looks again
+    said = session.scalars(_connection_notices(title)).all()
+    if problem and said:
+        said[0].body = problem
+    elif problem:
+        session.add(Notification(title=title, body=problem, screen="connections", kind=CONNECTION_BROKE))
+    else:
+        ids = [notice.id for notice in said]
+        session.execute(delete(NotificationRead).where(NotificationRead.notification_id.in_(ids)))
+        session.execute(delete(Notification).where(Notification.id.in_(ids)))
+    session.commit()
+
+
+def _connection_notices(title: str) -> Select[tuple[Notification]]:
+    return select(Notification).where(Notification.kind == CONNECTION_BROKE, Notification.title == title)
+
+
+def _says(session: Session, title: str) -> list[str]:
+    return [notice.body for notice in session.scalars(_connection_notices(title))]
 
 
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:

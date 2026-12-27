@@ -66,7 +66,7 @@ class OwnKeys:
     def _write(self, saved: dict[str, dict[str, str]]) -> None:
         try:
             write_whole(self._file, _locked(json.dumps(saved)))
-        except OSError as error:
+        except (OSError, ValueError) as error:  # ValueError: Windows wouldn't encrypt it
             raise BookkeepingError(f"CARDLOT can't save its keys to other services in {self._file}.") from error
 
 

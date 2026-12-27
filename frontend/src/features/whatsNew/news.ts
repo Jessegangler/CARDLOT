@@ -12,6 +12,7 @@ export const NEWS: News[] = [
   {
     day: "2026-12-26",
     lines: [
+      "The bell tells you when the connection to Whatnot or YouTube needs you, and what to do.",
       "Give someone the role Manager, Seller, Lister or Helper. What they may not see, such as costs, profit and the bank, stays hidden from them everywhere.",
       "Choose which boxes and figures are on your Home, and their order. The owner can set it for each role.",
       "Home has a board for everyone who works with you, in a color each of you picks under My account.",
