@@ -74,6 +74,13 @@ To let people ask for the link themselves, get an account at a mail service that
 settings below: `CARDLOT_MAIL_HOST`, `CARDLOT_MAIL_USERNAME`, `CARDLOT_MAIL_PASSWORD` and `CARDLOT_MAIL_FROM`. Check
 that `CARDLOT_ADDRESS` is your web address there too: the link starts with it. Until this is set, no email is sent. From then on a changed email address counts once its owner opens the link that is sent there.
 
+## Questions from Help
+
+Add `CARDLOT_HELP_EMAIL`, the mailbox you read, next to the mail service above. Help then has "Ask us", and an idea or a
+question comes there by email, with the page, the version and which request failed last. Nothing from the books is in it.
+Answer with Reply. `CARDLOT_HELP_ANSWER_TIME`, such as `2 business days`, makes Help say "We answer within 2 business
+days". Set it only once you know you can keep it.
+
 ## A lost phone
 
 Signing in takes a code from an authenticator app too, for owners and anyone who sees the bank. A recovery code gets

@@ -461,7 +461,7 @@ def _reading(shop: Business) -> list[Call]:
         /sabo/ebay-auto-end /sabo/shipping /sabo/watches /sabo/suggestions /purchase-draft /card-shows/{show_id}/results
         /performance/avoidable-costs /performance/data-check /performance/lots /performance/goals
         /performance/goals/history /performance/outside-analytics/{source} /sabo/listed-prices /mileage/legs
-        /mileage/shows-without-drive /mileage/shows/{show_id}/legs /home /papers/to-agree /support /business/bundle-box
+        /mileage/shows-without-drive /mileage/shows/{show_id}/legs /home /papers/to-agree /support /help /business/bundle-box
         /bookkeeping/expense-kinds /business/sales-tax /business/owners /workers/names /inventory/lost-cards/not-received
         /team /roles /home/roles /users/{user_id}/permissions /people /business/features /business/owners/shares
     """.split()
@@ -825,6 +825,7 @@ def _own(shop: Business) -> list[Call]:
         Call("POST /notifications/read", body={"notification_ids": [1, 2, 3], "read": True}),
         Call("PUT /users/me/notification-settings", body={"kinds": [{"kind": "ebay_sold", "shown": False}]}),
         Call("PUT /users/me/views/{view}", {"view": "inventory"}, body={"columns": ["serial"]}),
+        Call("POST /help/ask", body={"kind": "idea", "text": "TEST", "page": "home"}, fails=(400,)),
         Call("PATCH /users/me", body={"display_name": "TEST me"}),
         Call("PUT /users/me/picture", files=receipt, fails=(400,)),
         Call("DELETE /users/me/picture"),

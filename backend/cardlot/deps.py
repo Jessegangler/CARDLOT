@@ -41,6 +41,7 @@ SAVES_IN_ITS_OWN_TIME = (
     "/api/bookkeeping/bank-connections",
     "/api/bookkeeping/payouts/from-ebay",
     "/api/connections/",
+    "/api/help/",
     "/api/person-data/find",
     "/api/sabo/cards/{card_id}/sold-on-ebay",
     "/api/sabo/double-sales/",

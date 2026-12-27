@@ -21,6 +21,11 @@ CARDLOT_ADDRESS     where people open CARDLOT, such as https://cards.example.com
 CARDLOT_MAIL_HOST, CARDLOT_MAIL_PORT, CARDLOT_MAIL_USERNAME, CARDLOT_MAIL_PASSWORD, CARDLOT_MAIL_FROM
                     the SMTP details of a mail service, for "Forgot your password?". Port 587 is the default. Without
                     all of the others no email is sent. Never commit them.
+CARDLOT_HELP_EMAIL  where questions from Help › "Ask us" go. It takes the mail service above too. Without both,
+                    Help doesn't offer it.
+CARDLOT_HELP_ANSWER_TIME
+                    how soon you answer those, in words that follow "We answer within", such as "2 business days". It
+                    is a promise to customers. Unset: Help promises nothing.
 CARDLOT_WATCH_PASSWORD
                     on a server with a front desk: what the watcher at another company asks with whether everything
                     works (watcher/README.md), 32 characters or more. Unset: nobody can ask. Never commit it.
@@ -56,6 +61,7 @@ from pathlib import Path
 
 from .ebay import EbayClient
 from .ebay_notices import NoticeReceiver
+from .help_desk import HelpDesk
 from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
@@ -81,6 +87,7 @@ class Settings:
     practice_copy: bool = False
     address: str = OWN_ADDRESS
     mailer: Mailer | None = None
+    help_desk: HelpDesk | None = None
     online: bool = False
     business_id: str = ""
 
@@ -104,6 +111,7 @@ def load_settings() -> Settings:
         return Settings(data_dir=data_dir, db_url=own_db_url, sign_in_required=sign_in_required, practice_copy=True)
     business_id = os.environ.get("CARDLOT_BUSINESS", "").strip()
     second_backup_dir = _load_second_backup_dir(data_dir, business_id)
+    mailer = _load_mailer()
     return Settings(
         data_dir=data_dir,
         db_url=os.environ.get("CARDLOT_DB_URL") or own_db_url,
@@ -117,7 +125,8 @@ def load_settings() -> Settings:
         whatnot=_load_whatnot(),
         youtube=_load_youtube(),
         address=_load_address(),
-        mailer=_load_mailer(),
+        mailer=mailer,
+        help_desk=_load_help_desk(mailer),
         online=online,
         business_id=business_id,
     )
@@ -190,6 +199,13 @@ def _load_mailer() -> Mailer | None:
         return None
     port = int(os.environ.get("CARDLOT_MAIL_PORT", "").strip() or DEFAULT_MAIL_PORT)
     return Mailer(host, port, username, password, sender)
+
+
+def _load_help_desk(mailer: Mailer | None) -> HelpDesk | None:
+    email = os.environ.get("CARDLOT_HELP_EMAIL", "").strip()
+    if mailer is None or not email:
+        return None
+    return HelpDesk(mailer, email, os.environ.get("CARDLOT_HELP_ANSWER_TIME", "").strip())
 
 
 def _load_plaid() -> PlaidClient | None:

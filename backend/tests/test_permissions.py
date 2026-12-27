@@ -201,6 +201,7 @@ FOR_ALL_THREE = """
     PUT /users/me/views/{view}
     PUT /home
     DELETE /home
+    POST /help/ask
     PATCH /users/me
     PUT /users/me/picture
     DELETE /users/me/picture
