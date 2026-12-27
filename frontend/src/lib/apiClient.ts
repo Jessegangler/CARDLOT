@@ -7,6 +7,7 @@
  */
 
 import { currentAccount } from "./account";
+import { noteFailure } from "./lastFailure";
 import { noteVersion } from "./version";
 
 const SERVER_RETRY_MS = 1000;
@@ -95,6 +96,7 @@ async function request(path: string, init: RequestInit, beforeAsking?: () => voi
   const method = init.method ?? ONLY_READS;
   const ask = () =>
     fetch(path, { ...init, headers }).catch(() => {
+      noteFailure(method, path, 0);
       const next = method === ONLY_READS ? "Try again" : LOOK_FIRST;
       throw new ApiError(`Could not reach the server. Check the connection. ${next}.`, 0);
     });
@@ -105,7 +107,10 @@ async function request(path: string, init: RequestInit, beforeAsking?: () => voi
   }
   noteVersion(response);
   if ([REFUSED, SOMEONE_ELSE_NOW].includes(response.status)) refused?.();
-  if (!response.ok) throw new ApiError(await errorMessage(response, method), response.status);
+  if (!response.ok) {
+    noteFailure(method, path, response.status);
+    throw new ApiError(await errorMessage(response, method), response.status);
+  }
   return response;
 }
 
