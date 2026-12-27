@@ -29,7 +29,9 @@ def sign_in_page(session: Session) -> SignInPage:
     if row is None or not row.value["shows_business"]:
         return SignInPage(shows_business=False)
     profile = business.profile(session)
-    return SignInPage(True, name=profile.display_name, has_logo=bool(profile.logo_name))
+    # Saved without a name to show, the profile has the legal name there too (business.save). Nobody chose to show that.
+    is_legal_name = profile.display_name.casefold() == profile.legal_name.casefold()
+    return SignInPage(True, name="" if is_legal_name else profile.display_name, has_logo=bool(profile.logo_name))
 
 
 def save(session: Session, user: User | None, shows_business: bool) -> SignInPage:

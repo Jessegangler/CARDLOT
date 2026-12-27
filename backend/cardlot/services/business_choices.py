@@ -31,6 +31,11 @@ PRICE_GROUPS = "price_groups"
 STARTING_PRICE_GROUP_TOPS = [500, 2000, 7000]
 MOST_PRICE_GROUP_TOPS = 6
 
+MAIN_COLOR = "main_color"
+# How each looks is in frontend/src/lib/mainColor.ts.
+MAIN_COLORS = ("red", "orange", "green", "teal", "blue", "purple", "pink", "gray")
+STARTING_MAIN_COLOR = "red"
+
 
 def home_links(session: Session) -> list[dict[str, str]]:
     row = session.get(BusinessChoice, HOME_LINKS)
@@ -100,6 +105,20 @@ def save_price_group_tops(session: Session, user: User | None, tops: list[int]) 
     said = "price groups, now ending at " + ", ".join(dollars(top) for top in tops)
     save(session, user, PRICE_GROUPS, tops, said)
     return tops
+
+
+def main_color(session: Session) -> str:
+    row = session.get(BusinessChoice, MAIN_COLOR)
+    return row.value["color"] if row else STARTING_MAIN_COLOR
+
+
+def save_main_color(session: Session, user: User | None, color: str) -> str:
+    """The color of the buttons and the lines that mark where someone is."""
+    require(user, "change the main color", Permission.BUSINESS)
+    if color not in MAIN_COLORS:
+        raise BookkeepingError(f"Pick one of these colors: {', '.join(MAIN_COLORS)}.")
+    save(session, user, MAIN_COLOR, {"color": color}, f"main color: {color}")
+    return color
 
 
 def save(session: Session, user: User | None, key: str, value: list | dict, said: str) -> None:

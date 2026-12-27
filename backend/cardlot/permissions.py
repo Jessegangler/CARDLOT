@@ -624,6 +624,8 @@ _ROUTES: dict[Permission, str] = {
         D /business/logo
         U /business/sign-in-page
         U /business/bundle-box
+        G /business/ebay-listing-text
+        U /business/ebay-listing-text
         U /business/sports
         U /business/home-links
         U /business/usual-fees
@@ -631,6 +633,7 @@ _ROUTES: dict[Permission, str] = {
         U /business/selling-places/{place_id}
         U /business/selling-places/{place_id}/on
         U /business/price-groups
+        U /business/main-color
         U /business/sales-tax
         G /business/features
         U /business/tax-changes/{from_day}

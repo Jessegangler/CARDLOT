@@ -12,6 +12,7 @@ export const NEWS: News[] = [
   {
     day: "2026-12-26",
     lines: [
+      "Adding a card show job for someone else now rings their bell.",
       "Set the goals for a month, quarter or year under Settings, My business, too.",
       "Give someone the role Manager, Seller, Lister or Helper. What they may not see, such as costs, profit and the bank, stays hidden from them everywhere.",
       "Choose which boxes and figures are on your Home, and their order. The owner can set it for each role.",
@@ -21,9 +22,11 @@ export const NEWS: News[] = [
       "Type in your sales tax rates by state, and see what each state is owed for each period.",
       "Keep a list of the owners and their shares. When a share changes, say from which day.",
       "Add your own kinds of expenses.",
+      "Pick the main color of CARDLOT, in Settings under My business.",
       "Look at a bank statement before you bring it in.",
       "Put your own name and logo on the sign-in page, in Settings under My business.",
       "Bring in every past entry from QuickBooks.",
+      "Write your own text for under every eBay listing, in Settings under My business.",
     ],
   },
   {

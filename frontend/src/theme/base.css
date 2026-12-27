@@ -1,5 +1,9 @@
 /* base.css: ported from the mockup. */
 /* Global styles and the four partner themes, ported from the mockup. */
+/* The business's main color, until it picks another (lib/mainColor.ts). */
+:root {
+  --main: #d7263d;
+}
 /* What a person may not use is hidden (lib/whoIsIn.ts), whatever else a class says about its display. */
 [hidden] {
   display: none !important;
@@ -42,7 +46,7 @@ a:hover {
 .nbOn {
   background: #16346e;
   color: #fff;
-  box-shadow: inset 0 -4px 0 #d7263d;
+  box-shadow: inset 0 -4px 0 var(--main);
 }
 .sp {
   display: block;
@@ -66,7 +70,7 @@ a:hover {
   background: var(--sel, #e3eaff);
   color: var(--selText, #1f4fd1);
   font-weight: 700;
-  box-shadow: inset 4px 0 0 #d7263d;
+  box-shadow: inset 4px 0 0 var(--main);
 }
 .card {
   background: var(--card, #fff);
@@ -75,7 +79,7 @@ a:hover {
   padding: 18px;
 }
 .btn {
-  background: #d7263d;
+  background: var(--main);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: #fff;

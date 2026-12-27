@@ -46,3 +46,18 @@ def test_nobody_without_a_login_sees_the_name_or_logo_until_the_owner_shows_them
     client.cookies.clear()
     assert client.get(page).json() == {"shows_business": True, "name": "TEST Shop", "has_logo": True}
     assert client.get(f"{page}/logo").status_code == 200
+
+    # Without a name to show, saving fills in the legal name. That one never shows here.
+    client.put("/api/business", headers=owner, json={"legal_name": "TEST Legal LLC", "display_name": ""})
+    client.cookies.clear()
+    assert client.get(page).json() == {"shows_business": True, "name": "", "has_logo": True}
+
+
+def test_only_the_owner_changes_the_main_color_and_everyone_sees_it(client):
+    owner, accountant = sign_in(client, "test-approver"), sign_in(client, "test-accountant")
+    color = "/api/business/main-color"
+    assert client.get("/api/business", headers=accountant).json()["main_color"] == "red"
+    assert client.put(color, headers=accountant, json={"color": "blue"}).status_code == 403
+    assert client.put(color, headers=owner, json={"color": "url(x)"}).status_code == 400
+    assert client.put(color, headers=owner, json={"color": "blue"}).status_code == 200
+    assert client.get("/api/business", headers=accountant).json()["main_color"] == "blue"
