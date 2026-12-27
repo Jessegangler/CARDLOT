@@ -20,21 +20,10 @@ describe("Not connected yet (#211)", () => {
     expect(went).toHaveBeenLastCalledWith({ screen: "settings", settings: "connections" });
   });
 
-  it("opens the plan of something still to be built", () => {
-    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
-    render(<NotConnected kind="build" what="TEST to-dos will show here." plan={149} />);
-    fireEvent.click(screen.getByRole("link"));
-    expect(opened).toHaveBeenCalledWith("https://github.com/Jessegangler/CARDLOT/issues/149", "_blank", "noreferrer");
-  });
-
-  it("has a place to go in every note on the site, so none is a dead end", () => {
-    const sources = import.meta.glob<string>("../**/*.tsx", { query: "?raw", import: "default", eager: true });
-    const notes = Object.entries(sources)
-      .filter(([file]) => !file.includes(".test."))
-      .flatMap(([file, code]) => (code.match(/<NotConnected\b[\s\S]*?\/>/g) ?? []).map((note) => ({ file, note })));
-    expect(notes.length).toBeGreaterThan(5); // the search works; each note that gets built leaves
-    const goesTo = (note: string) => (note.includes('kind="connect"') ? /\bneeds=\{/ : /\bplan=\{\d+\}/);
-    expect(notes.filter(({ note }) => !goesTo(note).test(note))).toEqual([]);
+  it("says what is still to be built, without a link only we can open (#452)", () => {
+    render(<NotConnected kind="build" what="TEST to-dos will show here." />);
+    expect(screen.getByRole("note")).toHaveTextContent("Still to be built. TEST to-dos will show here.");
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("has a place to go for every connection, so no note is a dead end", () => {

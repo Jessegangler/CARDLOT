@@ -74,7 +74,7 @@ export function BankRulesScreen({ isApprover }: ScreenProps) {
   );
 
   return (
-    <Card title="Bank rules" flow="B7 B">
+    <Card title="Bank rules">
       {isApprover && editing === null ? (
         <button className="btn" onClick={() => open(null)}>
           New rule

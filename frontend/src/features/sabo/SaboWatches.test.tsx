@@ -121,10 +121,7 @@ describe("Sabo's box and what it watches (#202)", () => {
 
     const notYet = screen.getByRole("region", { name: "Not yet" });
     expect(within(notYet).queryByRole("switch")).not.toBeInTheDocument();
-    expect(within(notYet).getByRole("link", { name: "See the plan" })).toHaveAttribute(
-      "href",
-      "https://github.com/Jessegangler/CARDLOT/issues/153",
-    );
+    expect(within(notYet).queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("sends a number once when Enter is pressed", async () => {
