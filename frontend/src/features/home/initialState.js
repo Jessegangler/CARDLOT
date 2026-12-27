@@ -9,6 +9,8 @@ export function homeInitialState(_logic) {
     thrownNote: null,
     noteSubjects: [],
     noteFilter: "all",
+    /** Which boxes are on Home and in what order (homeLayoutApi.ts). Null until the server has said. */
+    homeSettings: null,
     /** The recap whose sticky note was clicked and who is watching it ({period, viewer}), until Performance has opened it. */
     recapToOpen: null,
   };

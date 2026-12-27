@@ -11,7 +11,7 @@ import { ThrownNote } from "./ThrownNote";
 import type { BoardProps } from "./TodoCard";
 import "./home.css";
 
-export function NotesPart({ member, recaps, lost, openRecap }: BoardProps) {
+export function NotesPart({ member, recaps, lost, openRecap }: Omit<BoardProps, "shows">) {
   const writeButton = useRef<HTMLButtonElement>(null);
   const active = member.notes.find((note) => note.isActive);
   const closed = member.notes.filter((note) => note !== active);

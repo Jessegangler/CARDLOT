@@ -59,6 +59,7 @@ from .routes import (
     front_desk,
     grading,
     history,
+    home_layout,
     import_previews,
     inventory,
     journals,
@@ -314,6 +315,7 @@ def create_app(
     app.include_router(download_everything.router)
     app.include_router(person_data.router)
     app.include_router(history.router)
+    app.include_router(home_layout.router)
     app.include_router(inventory.router)
     app.include_router(import_previews.router)
     app.include_router(low_value_cards.router)

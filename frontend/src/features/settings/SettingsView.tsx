@@ -13,6 +13,7 @@ import { BackupsTab } from "./BackupsTab";
 import { BusinessTab } from "./BusinessTab";
 import { CardlotVersion } from "./CardlotVersion";
 import { ConnectionsTab } from "./ConnectionsTab";
+import { HomeByRole } from "./HomeByRole";
 import { NotificationsTab } from "./NotificationsTab";
 import "./settings.css";
 import { UsersTab } from "./UsersTab";
@@ -65,6 +66,7 @@ export function SettingsView({ v }: ViewProps) {
       ) : null}
       {tab === "account" ? <BoardColors me={String(v.me ?? "")} say={say} /> : null}
       {tab === "users" ? <UsersTab me={v.meId} say={say} /> : null}
+      {tab === "users" && can("people") ? <HomeByRole say={say} /> : null}
       {tab === "users" && can("account") ? <LetSupportIn /> : null}
       {tab === "business" ? <BusinessTab isApprover={can("business")} say={say} /> : null}
 

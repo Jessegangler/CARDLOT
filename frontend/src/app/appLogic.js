@@ -106,6 +106,7 @@ export class AppLogic {
     onRefused(() => this.refreshAccess());
     this.startServerNotifications();
     this.loadHomeBoard();
+    this.loadHomeSettings();
     this.loadCalendar();
     loadMe().then(
       (me) =>
@@ -249,6 +250,7 @@ export class AppLogic {
       loginPassword: "",
       loginStep: "",
       loginCode: "",
+      homeSettings: null,
     });
     await this.resumeSession();
   }
