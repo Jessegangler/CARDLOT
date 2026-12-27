@@ -15,6 +15,7 @@ from cardlot.api import create_app
 from cardlot.db import session_scope
 from cardlot.ebay import EbayClient
 from cardlot.ebay_notices import NoticeReceiver
+from cardlot.errors import BookkeepingError
 from cardlot.marketing_sources import WhatnotClient, YouTubeClient
 from cardlot.models import EbayConnection, EbayHealth, Role
 from cardlot.own_keys import OwnKeys
@@ -185,6 +186,78 @@ def test_a_key_that_stops_working_shows_and_try_again_asks_again(youtube, server
     assert broken["state"] == "broken" and "doesn't know this YouTube key" in broken["problem"]
     server.answers["/channels"] = works
     assert youtube.post("/api/connections/youtube/check").json()["state"] == "connected"
+
+
+def test_the_bell_rings_once_when_the_key_stops_and_stops_when_it_works(youtube, server):  # noqa: F811
+    figures = "/api/performance/outside-analytics/youtube"
+    check = "/api/connections/youtube/check"
+
+    def bell():
+        told = youtube.get("/api/notifications").json()
+        return [(each["title"], each["screen"]) for each in told if each["kind"] == "connection_broke"]
+
+    connect(youtube)
+    works = server.answers["/channels"]
+    forget_answer = youtube.app.state.youtube_connection._use_saved
+    server.answers["/channels"] = (503, {})
+    forget_answer()
+    youtube.get(figures)
+    assert bell() == []  # passes by itself
+
+    server.answers["/channels"] = (400, {"error": {"message": "TEST", "details": [{"reason": "API_KEY_INVALID"}]}})
+    youtube.post(check)
+    youtube.post(check)
+    assert youtube.get(figures).json()["state"] == "error"
+    assert bell() == [("The connection to YouTube needs you", "connections")]
+
+    server.answers["/channels"] = (503, {})
+    youtube.post(check)
+    assert len(bell()) == 1  # nobody fixed the key yet
+    server.answers["/channels"] = works
+    youtube.post(check)
+    assert bell() == []
+
+    server.answers["/channels"] = (400, {"error": {"message": "TEST", "details": [{"reason": "API_KEY_INVALID"}]}})
+    forget_answer()
+    youtube.get(figures)
+    assert len(bell()) == 1
+    youtube.delete("/api/connections/youtube")
+    assert bell() == []
+
+
+def test_a_key_in_what_the_service_says_is_never_shown_or_saved(youtube, server):  # noqa: F811
+    connect(youtube)
+    sentence = f"Permission denied: Consumer 'api_key:{KEY}' can't do this."
+    server.answers["/channels"] = (403, {"error": {"message": sentence, "details": [{"reason": "TEST_NEW_REASON"}]}})
+    youtube.app.state.youtube_connection._use_saved()
+    youtube.get("/api/performance/outside-analytics/youtube")
+    page = youtube.post("/api/connections/youtube/check")
+    told = youtube.get("/api/notifications")
+    assert "Consumer 'api_key:(your key)' can't do this." in page.text
+    assert "Consumer 'api_key:(your key)' can't do this." in told.text
+    assert KEY not in page.text + told.text
+
+    server.answers["/shows"] = (401, {"detail": f"TEST token {KEY} is not valid"})
+    with pytest.raises(BookkeepingError) as refused:
+        list(WhatnotClient(KEY, api=server.base).ended_shows())
+    assert "is not valid" in str(refused.value) and KEY not in str(refused.value)
+
+
+def test_a_key_without_a_channel_can_be_removed(youtube, tmp_path):
+    assert youtube.post(KEY_PATH, json={"key": KEY}).json()["unfinished"] is True
+    assert youtube.delete("/api/connections/youtube").json()["unfinished"] is False
+    assert OwnKeys(tmp_path / "keys").of("youtube") == {}
+
+
+def test_a_key_that_cannot_be_encrypted_is_not_saved(tmp_path, monkeypatch):
+    def refuse(plain):
+        raise ValueError("TEST: Windows refuses")
+
+    monkeypatch.setattr("cardlot.own_keys._locked", refuse)
+    keys = OwnKeys(tmp_path)
+    with pytest.raises(BookkeepingError, match="can't save its keys"):
+        keys.save("youtube", key=KEY)
+    assert keys.of("youtube") == {}
 
 
 def test_who_may_enter_a_key_and_from_where(youtube, server):  # noqa: F811

@@ -35,12 +35,12 @@ export function ErrorNote({ text }: { text: string }) {
   );
 }
 
-export function Card({ title, flow, children }: { title: ReactNode; flow?: string; children: ReactNode }) {
+export function Card({ title, aside, children }: { title: ReactNode; aside?: string; children: ReactNode }) {
   return (
     <section className="card">
       <div className="acctHead">
         <b>{title}</b>
-        {flow ? <span className="fc">{flow}</span> : null}
+        {aside ? <span className="fc">{aside}</span> : null}
       </div>
       {children}
     </section>

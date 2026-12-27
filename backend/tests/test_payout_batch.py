@@ -1,6 +1,7 @@
 """Several eBay payout files dropped on Reconcile at once (services/payout_batch.py)."""
 
 import json
+from datetime import date
 
 import pytest
 from conftest import get_user, sign_in
@@ -9,7 +10,7 @@ from test_ebay_payouts import CASE_1, payout_file, stock_card
 
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import FeedLine, FeedLineStatus, JournalEntry, Payout, PayoutStatus
-from cardlot.services import feeds
+from cardlot.services import ebay_payouts, feeds
 from cardlot.services.payout_batch import ApprovedPayout, BatchStatus, PayoutFile, approve_payouts, review_files
 
 HEADER = '"Date","Description","Comments","Check Number","Amount","Balance"'
@@ -198,3 +199,37 @@ def test_over_http_nothing_is_saved_until_everything_approved_is_done(client):
     (result,) = client.post(approve, headers=headers, files=upload, data={"approved": choices}).json()
     (payout,) = client.get("/api/bookkeeping/payouts", headers=headers).json()
     assert result["payout_id"] == payout["id"] and payout["status"] == "draft"
+
+
+def days_booked(session, payout):
+    return {session.get(JournalEntry, each).entry_date for each in (payout.entry_id, payout.cogs_entry_id)}
+
+
+def test_the_entries_get_the_day_the_bank_shows_also_when_it_is_picked(session, approver, tmp_path):
+    cards = [stock_card(session, approver) for _ in range(2)]
+    rows = [("12/18/2026", "EBAY COM ONE", "$20.00"), ("12/21/2026", "EBAY COM TWO", "$20.00")]
+    bank_lines(session, approver, *rows)
+    files = [as_file(f"{ref}.csv", order_file(ref, card.serial)) for ref, card in zip("AB", cards, strict=True)]
+    lines = {line.line_date.day: line.id for line in feeds.unmatched_lines(session)}
+    picked = [ApprovedPayout("A", lines[21]), ApprovedPayout("B", lines[18])]
+
+    booked = [result.payout for result in approve_payouts(session, approver, files, picked, tmp_path)]
+
+    assert [days_booked(session, payout) for payout in booked] == [{date(2026, 12, 21)}, {date(2026, 12, 18)}]
+
+
+def test_a_draft_follows_the_bank_and_a_posted_payout_keeps_its_day(session, approver):
+    first, second = stock_card(session, approver), stock_card(session, approver)
+    drafts = [
+        ebay_payouts.import_ebay_file(session, None, order_file(ref, card.serial), by_itself=True)[0]
+        for ref, card in (("TEST-EARLY", first), ("TEST-LATE", second))
+    ]
+    ebay_payouts.approve_payout(session, approver, drafts[0])
+    named = [("12/18/2026", f"EBAY COM {payout.payout_ref}", "$20.00") for payout in drafts]
+    bank_lines(session, approver, *named)
+    assert drafts[0].status == PayoutStatus.RECONCILED
+
+    ebay_payouts.approve_payout(session, approver, drafts[1])
+
+    assert days_booked(session, drafts[0]) == {date(2026, 12, 16)}
+    assert days_booked(session, drafts[1]) == {date(2026, 12, 18)}

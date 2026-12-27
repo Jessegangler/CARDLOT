@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
 from ..models import Document, User
-from ..services import business, document_expiry, documents, expense_kinds, renewal_costs
+from ..services import business, document_expiry, document_folders, documents, expense_kinds, renewal_costs
 from ..services.chart_admin import account_label
 from ..services.document_expiry import Expiry
 
@@ -75,6 +75,7 @@ class DocumentListOut(BaseModel):
     """``folders`` are the ones this login may see, in the order to show them."""
 
     folders: list[str]
+    hidden_folders: list[str] = []  # of those: they still hold papers, but take no new ones (#494)
     documents: list[DocumentOut]
 
 
@@ -147,8 +148,11 @@ def list_documents(
 ) -> DocumentListOut:
     """The newest version of each, with the earlier ones under it. ``deleted`` lists the deleted ones instead."""
     found = documents.documents(session, user, folder=folder, search=search, deleted=deleted)
+    folders = document_folders.folders_for(session, user)
+    hidden = document_folders.hidden_folders(session)
     return DocumentListOut(
-        folders=list(documents.folders_for(user)),
+        folders=list(folders),
+        hidden_folders=[name for name in folders if name in hidden],
         documents=[DocumentOut.of(each, business.today(session)) for each in found],
     )
 

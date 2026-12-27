@@ -20,7 +20,7 @@ export function SalesScreen({ go }: ScreenProps) {
   const total = Object.values(sales.data?.by_channel ?? {}).reduce((sum, cents) => sum + cents, 0);
 
   return (
-    <Card title="Sales by channel" flow="B11">
+    <Card title="Sales by channel">
       <div className="bkRow" style={{ margin: "8px 0" }}>
         <input
           className="in"

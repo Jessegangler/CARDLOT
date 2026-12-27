@@ -58,7 +58,7 @@ export function SaboOverviewTab({ openTab, openBooks, goTo }: Props) {
               onOpen={() => openTab("buy")}
               today={{
                 works: "part",
-                text: "The buy check works. Finding auctions waits for eBay's written yes (#153).",
+                text: "The buy check works. Finding auctions waits for eBay's written yes.",
               }}
             >
               Checks an asking price at the table: buy, counter or pass. Will find eBay auctions ending soon.

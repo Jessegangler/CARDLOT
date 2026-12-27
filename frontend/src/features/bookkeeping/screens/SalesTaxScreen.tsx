@@ -69,7 +69,7 @@ function SalesTaxCard(props: { state: string; files: FilingPeriod; year: number;
   const cents = parseMoney(amount);
 
   return (
-    <Card title={`${state} sales tax`} flow="B8 B">
+    <Card title={`${state} sales tax`}>
       <div className="bkRow" style={{ margin: "8px 0", flexWrap: "wrap" }}>
         {PARTS[files].map((each) => (
           <button key={each} className={each === part ? "acctTab acctTabOn" : "acctTab"} onClick={() => setPart(each)}>

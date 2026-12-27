@@ -80,7 +80,7 @@ export function ImportsExportsScreen({ isApprover, go }: ScreenProps) {
         <StartingBalancesCard isApprover={isApprover} onChanged={status.reload} />
       </div>
       <ImportForm isApprover={isApprover} onImported={status.reload} />
-      <Card title="Bringing the books over" flow="B10 D">
+      <Card title="Bringing the books over">
         <LoadState loading={status.loading} error={status.error} empty={!s}>
           {s ? (
             <ol className="bkSteps">
@@ -146,13 +146,13 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
 
   if (!isApprover) {
     return (
-      <Card title="Import a file" flow="B10 D">
+      <Card title="Import a file">
         <p className="bkMuted">The approver imports past data.</p>
       </Card>
     );
   }
   return (
-    <Card title="Import a file" flow="B10 D">
+    <Card title="Import a file">
       <div className="recCreate">
         <label className="recField recFieldWide">
           <span>What are you importing?</span>
@@ -246,7 +246,7 @@ function Exports() {
   const download = useAction();
   const thisYear = { date_from: yearStart(businessYear(today)), date_to: today };
   return (
-    <Card title="Exports" flow="B8 C">
+    <Card title="Exports">
       <div className="bkSteps">
         <div className="bkRow">
           <b>Chart of accounts</b>
