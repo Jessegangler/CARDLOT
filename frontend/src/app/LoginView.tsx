@@ -2,10 +2,10 @@
 // Sign-in screen (one login per partner).
 // Signing in comes from the view model (v); a forgotten password is handled here (#438).
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AuthenticatorSetup } from "../features/settings/AuthenticatorSetup";
 import { CodeInput } from "../features/settings/ProofInputs";
-import { getJson } from "../lib/apiClient";
+import { useSignInByEmail } from "../lib/useSignInByEmail";
 import { AcceptInvitation } from "./AcceptInvitation";
 import { ForgotPassword } from "./ForgotPassword";
 import { NewEmail } from "./NewEmail";
@@ -13,6 +13,7 @@ import { NewPassword } from "./NewPassword";
 import { PickBusiness } from "./PickBusiness";
 import { forgetLink, invitationToken, newEmailToken, passwordLinkToken } from "./passwordLink";
 import type { ViewProps } from "./types";
+import { WhoseSignIn } from "./WhoseSignIn";
 
 const STEP_TITLE: Record<string, string> = {
   code: "One more step",
@@ -117,9 +118,7 @@ export function LoginView({ v }: ViewProps) {
               style={{ display: "block", width: "350px", height: "182px" }}
             ></span>
           </div>
-          <div style={{ textAlign: "center", font: "700 12px Inter", letterSpacing: ".2em", color: "var(--accent)" }}>
-            SPORTS CARDS · HQ
-          </div>
+          <WhoseSignIn ask={byEmail === false} />
           <div style={{ textAlign: "center", fontSize: "14px", color: "var(--muted)" }}>
             {token
               ? "Pick a new password"
@@ -190,7 +189,7 @@ export function LoginView({ v }: ViewProps) {
                   <span className="lbl">{byEmail ? "Email address" : "Username"}</span>
                   <input
                     className="in"
-                    placeholder={byEmail ? "you@example.com" : "jesse"}
+                    placeholder={byEmail ? "you@example.com" : "your username"}
                     type={byEmail ? "email" : "text"}
                     autoComplete="username"
                     value={v.loginName ?? ""}
@@ -235,16 +234,4 @@ export function LoginView({ v }: ViewProps) {
       </main>
     </>
   );
-}
-
-/** On a server with several businesses someone has one login for all of them, with their email address (#443). */
-function useSignInByEmail(): boolean {
-  const [byEmail, setByEmail] = useState(false);
-  useEffect(() => {
-    getJson<{ sign_in_by_email?: boolean }>("/api/health").then(
-      (health) => setByEmail(!!health.sign_in_by_email),
-      () => undefined, // Without an answer nobody can sign in either.
-    );
-  }, []);
-  return byEmail;
 }

@@ -13,6 +13,7 @@ import { BusinessLogo } from "./BusinessLogo";
 import { ExpenseKinds } from "./ExpenseKinds";
 import { HomeLinks } from "./HomeLinks";
 import { NoteSubjects } from "./NoteSubjects";
+import { OnSignInPage } from "./OnSignInPage";
 import { Owners } from "./Owners";
 import { PriceGroups } from "./PriceGroups";
 import { SalesTaxCard } from "./SalesTaxCard";
@@ -101,6 +102,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
         <TaxChanges changes={business.data.tax_changes ?? []} say={say} reload={business.reload} />
       ) : null}
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
+      {isApprover ? <OnSignInPage say={say} /> : null}
       {isApprover && uses("whatnot") ? <BundleBoxCard say={say} /> : null}
       {isApprover ? <SellingPlaces say={say} reload={business.reload} /> : null}
       {isApprover ? <UsualFees say={say} reload={business.reload} /> : null}

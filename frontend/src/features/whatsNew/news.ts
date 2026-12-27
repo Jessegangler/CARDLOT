@@ -22,6 +22,7 @@ export const NEWS: News[] = [
       "Keep a list of the owners and their shares. When a share changes, say from which day.",
       "Add your own kinds of expenses.",
       "Look at a bank statement before you bring it in.",
+      "Put your own name and logo on the sign-in page, in Settings under My business.",
       "Bring in every past entry from QuickBooks.",
     ],
   },
