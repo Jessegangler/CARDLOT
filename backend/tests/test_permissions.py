@@ -74,6 +74,8 @@ APPROVER_ONLY = """
     PUT /business/logo
     DELETE /business/logo
     PUT /business/bundle-box
+    GET /business/ebay-listing-text
+    PUT /business/ebay-listing-text
     PUT /business/sports
     PUT /business/kinds
     PUT /business/home-links
@@ -82,6 +84,7 @@ APPROVER_ONLY = """
     PUT /business/selling-places/{place_id}
     PUT /business/selling-places/{place_id}/on
     PUT /business/price-groups
+    PUT /business/main-color
     PUT /business/sales-tax
     GET /business/features
     PUT /business/features/{key}
