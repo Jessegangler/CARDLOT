@@ -62,7 +62,7 @@ export function StatementReport({ reportKey, isApprover }: { reportKey: Statemen
   }
 
   return (
-    <Card title={statement?.title ?? "Report"} flow="B9 C">
+    <Card title={statement?.title ?? "Report"}>
       <div className="bkRow rptToolbar">
         <DatePicker range={range} oneDay={oneDay} onChange={setRange} />
         <ComparisonPicker comparison={comparison} onChange={setComparison} />

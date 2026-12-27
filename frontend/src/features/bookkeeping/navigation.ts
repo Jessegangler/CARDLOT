@@ -32,16 +32,14 @@ export type BooksTab =
   | "imports";
 
 /** The heading shown above each screen. */
-export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; flow: string }> = {
+export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string }> = {
   home: {
     title: "Dashboard",
     subtitle: "What is waiting on you, the bank accounts, and how the business is doing.",
-    flow: "B11",
   },
   sales: {
     title: "Sales overview",
     subtitle: "What sold where: income per channel for any dates. Check the yearly totals against the 1099-Ks.",
-    flow: "B11",
   },
   payouts: {
     title: "Payouts",
@@ -50,49 +48,40 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; 
       const from = payoutPlatforms().join(" and ");
       return `${from ? `${from} payouts` : "Payouts"}, filled in from the payout file. Check each one, then approve.`;
     },
-    flow: "B2",
   },
   reports: {
     title: "Reports",
     subtitle: "Any dates, side by side with earlier periods. Click a number to see what is behind it.",
-    flow: "B9 C",
   },
   "bank-accounts": {
     title: "Bank accounts",
     subtitle: "Every money account: the statement balance next to the balance in CARDLOT.",
-    flow: "B7",
   },
   reconcile: {
     title: "Reconcile",
     subtitle: "Each statement line is matched to the books, or coded to an account.",
-    flow: "B7",
   },
   "bank-rules": {
     title: "Bank rules",
     subtitle: "Text on a statement line and the account it goes to. Reconcile suggests it; nothing books on its own.",
-    flow: "B7 B",
   },
-  coa: { title: "Chart of accounts", subtitle: "Every account the books post to.", flow: "B9 B" },
+  coa: { title: "Chart of accounts", subtitle: "Every account the books post to." },
   journals: {
     title: "Manual journals",
     subtitle: "Every journal, the cost of goods sold ones included. Click one to see its debits and credits.",
-    flow: "B0",
   },
-  month: { title: "Month-end close", subtitle: "The app runs the checks. The approver locks the month.", flow: "B8 A" },
+  month: { title: "Month-end close", subtitle: "The app runs the checks. The approver locks the month." },
   year: {
     title: "Tax time",
     subtitle: "Everything the accountant needs for the year, in one download, and the profit split.",
-    flow: "B8 C",
   },
   "sales-tax": {
     title: "Sales tax",
     subtitle: "What to file for each state, and the payment to the state.",
-    flow: "B8 B",
   },
   imports: {
     title: "Imports and exports",
     subtitle: "Start your books, bring past data in, and take the books out for the accountant.",
-    flow: "B10 D",
   },
 };
 
