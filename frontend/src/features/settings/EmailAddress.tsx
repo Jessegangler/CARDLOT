@@ -3,6 +3,12 @@
 import { useEffect, useState } from "react";
 import { ApiError, getJson, putJson } from "../../lib/apiClient";
 
+interface Saved {
+  email: string;
+  /** On a server with several businesses it changes once they open the link that went here. */
+  sent_to?: string;
+}
+
 export function EmailAddress({ say }: { say: (text: string) => void }) {
   const [saved, setSaved] = useState<string | null>(null);
   const [email, setEmail] = useState("");
@@ -25,9 +31,10 @@ export function EmailAddress({ say }: { say: (text: string) => void }) {
     setBusy(true);
     setError(null);
     try {
-      show(await putJson<{ email: string }>("/api/auth/email", { email, current_password: password }));
+      const answer = await putJson<Saved>("/api/auth/email", { email, current_password: password });
+      show(answer);
       setPassword("");
-      say("Email address saved.");
+      say(answer.sent_to ? `Open the link we sent to ${answer.sent_to}. Then it changes.` : "Email address saved.");
     } catch (problem) {
       explain(problem);
     }

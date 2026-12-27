@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from ..errors import BookkeepingError
 from ..imports.wallet import FEE, GROSS, LineRole
 from ..models import (
+    HISTORY_SOURCES,
     Account,
     Channel,
     EntrySource,
@@ -68,7 +69,7 @@ def half_in_same_entry(session: Session, line: FeedLine, entry: JournalEntry) ->
 def may_suggest(session: Session, line: FeedLine, entry: JournalEntry) -> bool:
     """The same amount is not enough for a line the statement says more about. One click books what is suggested."""
     if line.role == LineRole.TRANSFER:
-        return all(booked.account.is_bank for booked in entry.lines)
+        return all(booked.account.is_money_account for booked in entry.lines)
     if line.role == LineRole.FEE:
         half = other_half(session, line)
         if half is not None and half.status == FeedLineStatus.UNMATCHED:
@@ -149,8 +150,8 @@ def require_right_accounts(session: Session, line: FeedLine, account_ids: Iterab
 
 
 def require_transfer_entries(session: Session, line: FeedLine, entries: Sequence[JournalEntry]) -> None:
-    """The Xero history stays as it was booked, so its journals can be matched whatever they are."""
-    booked_here = [entry for entry in entries if entry.source != EntrySource.XERO_HISTORY]
+    """The history from another program stays as it was booked, so its journals can be matched whatever they are."""
+    booked_here = [entry for entry in entries if entry.source not in HISTORY_SOURCES]
     if line.role == LineRole.TRANSFER:
         require_right_accounts(session, line, {booked.account_id for entry in booked_here for booked in entry.lines})
 

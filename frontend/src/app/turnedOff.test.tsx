@@ -24,6 +24,8 @@ beforeEach(() => {
     vi.fn(async (input: string, init: RequestInit = {}) => {
       if (input === "/api/auth/me") return new Response("{}", { status: 401 });
       if (input === "/api/auth/auto-sign-in") return reply({ user: { id: 1, username: "test", display_name: "" } });
+      if (input === "/api/business/owners" || input === "/api/workers/names") return reply([]);
+      if (input === "/api/team") return reply({ members: [], colors: [] });
       if (input === "/api/business") return reply({ features_off: off });
       if (input.startsWith("/api/business/features")) {
         if (init.method === "PUT") off = [input.split("/").pop()!];
@@ -96,15 +98,15 @@ it("says what is still open before it turns something off", async () => {
   await waitFor(() => expect(off).toEqual(["grading"]));
 });
 
-it("shows no word on any page about what is off", async () => {
-  off = FEATURES;
+/** What each page says that matches, with a little around it. History keeps what was done, and the switches are on My
+ * business. */
+async function pagesSaying(names: RegExp): Promise<string[]> {
+  cleanup();
+  window.location.hash = "";
   render(<App />);
   await screen.findByText(/game day/i);
-  const names =
-    /ebay|whatnot|card shows?|streams?\b|youtube|sell to a buyer|unpaid|trade cards|grading|at grader|consign|low-value|mileage|to-do|sticky/i;
   const found: string[] = [];
-  // History keeps what was done, the switches are on My business, and Bookkeeping has its own menu.
-  const pages = everyPage().filter((page) => !/^bookkeeping|history$|business$/.test(page));
+  const pages = everyPage().filter((page) => !/history$|business$/.test(page));
   for (const page of ["", "calendar", ...pages]) {
     await act(async () => {
       window.history.pushState(null, "", `#/${page}`);
@@ -114,5 +116,18 @@ it("shows no word on any page about what is off", async () => {
     if (said)
       found.push(`${page}: …${document.body.textContent!.slice(Math.max(0, said.index! - 40), said.index! + 40)}…`);
   }
-  expect(found).toEqual([]);
+  return found;
+}
+
+it("shows no word on any page about what is off", async () => {
+  off = FEATURES;
+  const names =
+    /ebay|whatnot|card shows?|streams?\b|youtube|sell to a buyer|unpaid|trade cards|grading|at grader|consign|low-value|mileage|to-do|sticky/i;
+  expect(await pagesSaying(names)).toEqual([]);
+});
+
+it("never shows Whatnot, card shows or consignment to one person who only sells on eBay", async () => {
+  off = FEATURES.filter((key) => key !== "ebay");
+  expect(await pagesSaying(/whatnot|card shows?|streams?\b|consign/i)).toEqual([]);
+  expect(await pagesSaying(/ebay/i)).not.toEqual([]);
 });

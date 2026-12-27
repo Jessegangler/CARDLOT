@@ -18,13 +18,13 @@ import { formatCents } from "../purchase/purchaseLogic";
 import { canWriteOff } from "../returns/refundLogic";
 import { PlayerBox, TitleBox } from "../suggest/FormBoxes";
 import {
-  ASSIGNED_TO,
+  placesToAssign,
   FIELD_LABELS,
   MULTI_SPORT,
-  SPORTS,
   YES,
   changedFields,
   sportIcon,
+  offeredSports,
   draftOf,
   draftProblems,
   updateBody,
@@ -40,6 +40,7 @@ import { TeamBox } from "./TeamBox";
 import { loadTeams, wrongSport } from "./teams";
 import { EbayListing } from "./EbayListing";
 import { SeeOnEbay } from "./SeeOnEbay";
+import { dayLabel } from "../../performance/dateRange";
 import { SoldOnEbay } from "./SoldOnEbay";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { statusLabel } from "./cardTableLogic";
@@ -208,7 +209,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
               </button>
               {editing && pickingSport ? (
                 <div className="card-sport-pick">
-                  {SPORTS.map((sport) => (
+                  {offeredSports(values.sport).map((sport) => (
                     <button
                       key={sport.name}
                       className={sport.name === values.sport ? "card-sport-option on" : "card-sport-option"}
@@ -263,7 +264,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             "sport",
             pick(
               "sport",
-              SPORTS.map((sport) => sport.name),
+              offeredSports().map((sport) => sport.name),
             ),
             card.sport ? `${sportIcon(card.sport)} ${card.sport}` : "",
           )}
@@ -291,7 +292,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             textInput("listed_price"),
             card.listed_price_cents === null ? "" : formatCents(card.listed_price_cents),
           )}
-          {field("assigned_to", pick("assigned_to", ASSIGNED_TO), card.assigned_to)}
+          {field("assigned_to", pick("assigned_to", placesToAssign()), card.assigned_to)}
           {TEXT_FACT_FIELDS.filter((fact) => fact.name !== "team").map((fact) =>
             field(fact.name, factInput(fact), values[fact.name]),
           )}
@@ -304,6 +305,14 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             </span>
           </div>
           <CardMoney card={card} />
+          {card.not_received_on ? (
+            <div className="card-field">
+              <span className="lbl">Buyer says it hasn't arrived</span>
+              <span className="card-field-value">
+                Told eBay on {dayLabel(card.not_received_on, true)}. See Returns and lost cards.
+              </span>
+            </div>
+          ) : null}
           {editing ? null : (
             <>
               <EbayListing card={card} onListed={showChange} />

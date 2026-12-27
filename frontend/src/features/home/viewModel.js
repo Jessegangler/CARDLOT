@@ -3,9 +3,9 @@
 
 import { cardsFor } from "../../lib/goTo";
 import { serverTime } from "../../lib/serverTime";
+import { canBePicked, homeTeam, loadTeam, nameOf } from "../../lib/team";
 import { can } from "../../lib/whoIsIn";
 import { addDays, todayLocal } from "../performance/dateRange";
-import { homeTeam } from "./homeTeam";
 import { filterSubjects, loadSubjects, matchesSubject } from "./noteSubjectsApi";
 import { loadHomeSettings } from "./homeLayoutApi";
 import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, taskOf } from "./todosApi";
@@ -25,9 +25,6 @@ function failed(logic, what) {
   };
 }
 
-/** The name shown for someone; notes and to-dos are saved under their id. */
-const nameOf = (id) => homeTeam().find((person) => person.id === id)?.name ?? id;
-
 const isOnTeam = (id) => homeTeam().some((person) => person.id === id);
 
 const wordsOf = (error) => (error instanceof Error ? error.message : "Something went wrong.");
@@ -39,16 +36,16 @@ const contentOf = (note) => note.text.trim() + "\n" + (note.subjectId ?? "");
 const saved = (id) => typeof id === "number";
 
 export const homeMethods = {
-  /** Every partner's to-dos and sticky notes, from the server (#149). Notes still being written or saved are only on
-   * this screen, so they stay. */
+  /** The team, and everyone's to-dos and sticky notes, from the server (#149). Notes still being written or saved are
+   * only on this screen, so they stay. */
   loadHomeBoard() {
     // The board works without the subjects, so failing to read them doesn't stop it.
     loadSubjects().then(
       (noteSubjects) => this.setState({ noteSubjects }),
       () => {},
     );
-    return loadBoard().then(
-      (board) => {
+    return Promise.all([loadBoard(), loadTeam()]).then(
+      ([board]) => {
         const { notes, thrownNote } = this.state;
         // What is being written here is newer than what the server has.
         const newest = (kept) => notes.find((n) => n.id === kept.id && n.editing) ?? kept;
@@ -305,6 +302,10 @@ export const homeMethods = {
       this.say("This note is for " + nameOf(note.to) + ". Click it to change who it's for.");
       return false;
     }
+    if (!canBePicked(partner)) {
+      this.say(nameOf(partner) + " can't be given notes any more. Pick someone else.");
+      return false;
+    }
     if (!text) {
       this.say("Write something on the note first.");
       return false;
@@ -486,6 +487,7 @@ export const homeMethods = {
     // until the server has answered.
     const canSwitchPartner = s.signInOn === false;
     const nobodyPicked = !isOnTeam(s.me);
+    const team = homeTeam();
     return {
       goTo: (link) => this.goToLink(link),
       refreshTodos: () => this.loadHomeBoard(),
@@ -494,7 +496,7 @@ export const homeMethods = {
       homeSettings: s.homeSettings,
       changeHomeSettings: (homeSettings) => this.setState({ homeSettings }),
       trashBump: s.trashBump || 0,
-      meBtns: (canSwitchPartner ? homeTeam() : []).map(({ id: n, name, color }) => ({
+      meBtns: (canSwitchPartner && (team.length > 1 || nobodyPicked) ? team : []).map(({ id: n, name, color }) => ({
         name,
         on: s.me === n ? "true" : "false",
         go: () => this.setState({ me: n, tryingAs: n }),
@@ -504,7 +506,7 @@ export const homeMethods = {
             ? `border: 2px solid ${color}; background: ${color}; color: #fff; box-shadow: 0 0 12px ${color}`
             : "border: 2px solid var(--ink); background: var(--card); color: var(--ink)"),
       })),
-      members: homeTeam().map(({ id: who, name, color }) => {
+      members: team.map(({ id: who, name, color, active }) => {
         const today = todayLocal(),
           MS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         const setTask = (tid, o) => {
@@ -573,7 +575,8 @@ export const homeMethods = {
             },
             canCrossOff: can("team"),
             done: () => {
-              if (s.me !== who) {
+              // What someone left behind can be crossed off by the others.
+              if (s.me !== who && active) {
                 this.say("Only " + name + " can cross off " + name + "'s tasks.");
                 return;
               }
@@ -599,7 +602,7 @@ export const homeMethods = {
               isMine: s.me === who,
               isFromOther: n.from !== who,
               fromName: nameOf(n.from),
-              fromColor: homeTeam().find((person) => person.id === n.from)?.color,
+              fromColor: team.find((person) => person.id === n.from)?.color,
               openIt: () => this.openNote(n.id),
               save: () => this.saveNote(n.id),
               close: () => this.closeNotes(),
@@ -618,7 +621,8 @@ export const homeMethods = {
                       pick: () => this.setNote(n.id, { subjectId: each.id }),
                     }))
                 : [],
-              forChoices: [...homeTeam()]
+              forChoices: team
+                .filter((person) => person.active || person.id === who)
                 .sort((one, other) => Number(other.id === who) - Number(one.id === who))
                 .map((person) => ({
                   id: person.id,

@@ -11,6 +11,8 @@ import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { LookOnly } from "../../../lib/LookOnly";
+import { isPlace, placeOf, placesToSell } from "../../../lib/places";
+import { collectsSalesTax } from "../../../lib/salesTax";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { can } from "../../../lib/whoIsIn";
 import { feeCents, splitNote } from "../consignment/consignmentLogic";
@@ -20,6 +22,7 @@ import { NameBox } from "../suggest/FormBoxes";
 import { money } from "../../bookkeeping/format";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { loadBusiness, NO_NAME } from "../../settings/businessApi";
+import { useSalesTaxOn } from "../../settings/useSalesTaxOn";
 import { BusinessLogo } from "../../settings/BusinessLogo";
 import { CardPicker } from "../cards/CardPicker";
 import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
@@ -28,6 +31,7 @@ import { FrontPicture } from "../cards/FrontPicture";
 import { loadLowValueCards } from "../lowValue/lowValueApi";
 import { costOf, parseCards } from "../lowValue/lowValueLogic";
 import { todayLocal } from "../../performance/dateRange";
+import { FeeBox } from "./FeeBox";
 import { FeesToAdd } from "./FeesToAdd";
 import {
   buildDirectSaleRequest,
@@ -39,22 +43,22 @@ import {
   type WaitingSale,
 } from "./saleApi";
 import {
-  SALE_PAYMENT_LABELS,
   buildSalePreview,
   fromPileOf,
   howToPay,
   invoiceText,
+  feeText,
   keepsFee,
   saleCardOf,
   saleProfit,
   sellableCards,
   type PileCards,
   type SaleCard,
-  type SalePayment,
+  type SoldThrough,
   type SaleStep,
+  taxThrough,
+  waysToBePaid,
 } from "./saleLogic";
-
-const PAYMENTS: SalePayment[] = ["show_cash", "paypal", "venmo", "zelle"];
 
 /** "today", "1 day", "3 days": how long a sale has waited. */
 function daysSince(created: string, now: number): string {
@@ -71,14 +75,17 @@ export function NewSaleModal({ v }: ViewProps) {
   // Without "sell" this window is only to look at the sales that wait for payment or for their fee.
   const mayOnlyLook = !can("sell");
   const [buyerName, setBuyerName] = useState("");
-  const [buyerState, setBuyerState] = useState("MI");
   const [date, setDate] = useState(todayLocal);
+  const taxOn = useSalesTaxOn(date);
+  // Our own state until someone types another.
+  const [typedState, setBuyerState] = useState<string | null>(null);
+  const buyerState = typedState ?? taxOn.homeState;
   // Cards ticked in the inventory table come in filled in; the ones that can't be sold are named once.
   const [ticked] = useState(() => sellableCards((v.saleCards ?? []) as CardRow[]));
   const [cards, setCards] = useState<SaleCard[]>(ticked.cards);
   const [fromPile, setFromPile] = useState<PileCards | null>(null);
   const [shipping, setShipping] = useState("");
-  const [payment, setPayment] = useState<SalePayment>("paypal");
+  const [payment, setPayment] = useState<SoldThrough>("paypal");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The sale waiting for payment that is open here, if any (#272, part 4).
@@ -88,11 +95,13 @@ export function NewSaleModal({ v }: ViewProps) {
   const seller = business?.display_name || NO_NAME;
   const [now] = useState(() => Date.now());
 
-  const [fee, setFee] = useState("");
+  const [fee, setFee] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
   const pile = useLoad(async () => (fromPile ? loadLowValueCards() : null), fromPile ? "pile" : "");
 
-  const input = { buyerName, buyerState, cards, fromPile, shipping };
+  const place = placeOf(payment);
+  const tax = taxThrough(payment, taxOn.ruleFor(buyerState));
+  const input = { buyerName, buyerState, cards, fromPile, shipping, tax };
   const preview = buildSalePreview(input);
   const namedPiles = pile.data?.piles ?? [];
   const namedPile = namedPiles.find((each) => each.id === fromPile?.pileId) ?? null;
@@ -103,7 +112,7 @@ export function NewSaleModal({ v }: ViewProps) {
   const ourCost = soldPile ? costOf(soldPile, pileCount) : 0;
   // Of what someone else's cards sell for, only our fee is ours.
   const pileCost = theirDeal ? pilePrice - feeCents(theirDeal, pilePrice, pileCount) : ourCost;
-  const profit = saleProfit(input, payment, fee, preview.totalCents, pileCost);
+  const profit = saleProfit(input, payment, feeText(payment, fee, preview.totalCents), preview.totalCents, pileCost);
   const missing = (step: SaleStep) =>
     preview.missing[step].map((problem) => (
       <div key={problem} role="alert" className="purchase-error">
@@ -140,13 +149,15 @@ export function NewSaleModal({ v }: ViewProps) {
   const save = () =>
     run(async () => {
       // An opened waiting sale is saved as it is on screen first, so what is booked is what was shown.
-      if (opened) await markWaitingPaid((await saveWaiting(input, payment, opened)).id, date, profit.feeCents);
+      if (opened && !isPlace(payment))
+        await markWaitingPaid((await saveWaiting(input, payment, opened)).id, date, profit.feeCents);
       else await postDirectSale(buildDirectSaleRequest(input, payment, date, v.canPost, profit.feeCents));
       v.saveSale(buyerName.trim(), formatCents(preview.totalCents));
     });
 
   const saveAsWaiting = () =>
     run(async () => {
+      if (isPlace(payment)) return; // paid there already
       setOpened(await saveWaiting(input, payment, opened));
       waitingList.reload();
     });
@@ -176,7 +187,7 @@ export function NewSaleModal({ v }: ViewProps) {
             }
           : null,
       );
-      setFee("");
+      setFee(null);
       setOpened(sale);
     });
 
@@ -187,7 +198,7 @@ export function NewSaleModal({ v }: ViewProps) {
       setOpened(null);
       setCards([]);
       setFromPile(null);
-      setFee("");
+      setFee(null);
       setBuyerName("");
       waitingList.reload();
     });
@@ -247,7 +258,7 @@ export function NewSaleModal({ v }: ViewProps) {
                       value={buyerState}
                       onChange={(e) => setBuyerState(e.target.value)}
                       maxLength={2}
-                      placeholder="MI"
+                      placeholder="Two letters"
                     />
                   </label>
                 </div>
@@ -374,22 +385,46 @@ export function NewSaleModal({ v }: ViewProps) {
 
               <Step title="4. How they pay">
                 <div className="purchase-grid narrow">
-                  <label>
-                    <span className="lbl">Buyer pays with *</span>
-                    <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as SalePayment)}>
-                      {PAYMENTS.map((each) => (
-                        <option key={each} value={each}>
-                          {SALE_PAYMENT_LABELS[each]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {keepsFee(payment) ? (
+                  {placesToSell().length && !opened ? (
                     <label>
-                      <span className="lbl">Fee they kept (leave empty if not known yet)</span>
-                      <input className="in" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="$0.00" />
+                      <span className="lbl">Where it sold *</span>
+                      <select
+                        className="in"
+                        value={place?.channel ?? ""}
+                        onChange={(e) => {
+                          setPayment((e.target.value || "paypal") as SoldThrough);
+                          setFee(null);
+                        }}
+                      >
+                        <option value="">Direct: they pay us</option>
+                        {placesToSell().map((each) => (
+                          <option key={each.id} value={each.channel}>
+                            {each.name}
+                          </option>
+                        ))}
+                      </select>
                     </label>
                   ) : null}
+                  {place ? null : (
+                    <label>
+                      <span className="lbl">Buyer pays with *</span>
+                      <select
+                        className="in"
+                        value={payment}
+                        onChange={(e) => {
+                          setPayment(e.target.value as SoldThrough);
+                          setFee(null);
+                        }}
+                      >
+                        {waysToBePaid().map(([each, label]) => (
+                          <option key={each} value={each}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <FeeBox payment={payment} totalCents={preview.totalCents} typed={fee} setTyped={setFee} />
                 </div>
                 {profit.feeProblem ? (
                   <div role="alert" className="purchase-error">
@@ -438,7 +473,7 @@ export function NewSaleModal({ v }: ViewProps) {
                 </button>
                 <button
                   className="btn2"
-                  hidden={mayOnlyLook}
+                  hidden={mayOnlyLook || Boolean(place)}
                   disabled={!preview.canSave || busy}
                   onClick={saveAsWaiting}
                 >
@@ -458,6 +493,11 @@ export function NewSaleModal({ v }: ViewProps) {
             )}
           </>
         )}
+        {taxOn.error ? (
+          <div role="alert" className="purchase-error">
+            {taxOn.error}
+          </div>
+        ) : null}
         {error ? (
           <div role="alert" className="purchase-error">
             {error}
@@ -469,7 +509,7 @@ export function NewSaleModal({ v }: ViewProps) {
             <span>
               Buyer pays <b>{formatCents(preview.totalCents)}</b>
             </span>
-            <span>Michigan tax in it {formatCents(preview.taxCents)}</span>
+            {collectsSalesTax() ? <span>Sales tax in it {formatCents(preview.taxCents)}</span> : null}
             {keepsFee(payment) ? (
               <span>{profit.feeCents === null ? "Fee not entered yet" : `Fee ${formatCents(profit.feeCents)}`}</span>
             ) : null}

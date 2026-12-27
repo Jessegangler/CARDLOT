@@ -20,6 +20,7 @@ export type Permission =
   | "buy"
   | "goals"
   | "see_books"
+  | "see_owners"
   | "keep_books"
   | "set_up_books"
   | "post"
@@ -40,6 +41,16 @@ let allowed: ReadonlySet<string> | null = null;
 export function setPermissions(permissions: readonly string[] | undefined): void {
   allowed = permissions ? new Set(permissions) : null;
 }
+
+/** Whose CARDLOT they look at, while they see it as someone else (backend/cardlot/services/see_as.py). Else "". What
+ * goes by whose login it is isn't asked for then: the server refuses it (deps.GOES_BY_LOGIN). */
+let seeingAs = "";
+
+export function setSeeingAs(name: string): void {
+  seeingAs = name;
+}
+
+export const whoIsSeen = (): string => seeingAs;
 
 export const can = (permission: Permission): boolean => allowed === null || allowed.has(permission);
 

@@ -300,7 +300,7 @@ function History({ moves, onChange, onUndone }: HistoryProps) {
           {error}
         </div>
       ) : null}
-      <div className="wide-table">
+      <div className="wide-table low-value-history">
         <table className="purchase-lines">
           <tbody>
             {moves.map((move) => (

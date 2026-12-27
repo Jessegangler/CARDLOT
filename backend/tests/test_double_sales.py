@@ -295,7 +295,11 @@ def test_a_group_with_copies_left_is_no_double_sale(session, card, ebay):
 
 def test_ebay_is_watched_for_30_minutes_after_a_listed_card_sells_elsewhere(session, card):
     assert ebay_orders.sold_elsewhere_lately(session)
-    session.scalars(select(StillLiveOnEbay)).one().left_at = utcnow() - timedelta(minutes=31)
+    left = session.scalars(select(StillLiveOnEbay)).one()
+    left.how = "place:1"  # one of the business's own places to sell (#493)
+    session.flush()
+    assert ebay_orders.sold_elsewhere_lately(session)
+    left.left_at = utcnow() - timedelta(minutes=31)
     session.flush()
     assert not ebay_orders.sold_elsewhere_lately(session)
     session.add(Card(serial="CL-000900", description="TEST never listed", cost_cents=1, status=CardStatus.SOLD))

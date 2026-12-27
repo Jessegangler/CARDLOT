@@ -16,6 +16,7 @@ from ..permissions import Permission, may
 
 LATEST_SHOWN = 50
 LINES_LISTED = 5
+MOST_SERIALS = 10
 
 BANK_LINES = "bank_lines"
 BANK_FEED_STOPPED = "bank_feed_stopped"
@@ -33,6 +34,7 @@ EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
 EBAY_SOLD = "ebay_sold"
 EBAY_SOLD_TWICE = "ebay_sold_twice"
 EBAY_PAYOUT = "ebay_payout"
+EBAY_NOT_RECEIVED = "ebay_not_received"
 EBAY_ACCOUNT_CLOSED = "ebay_account_closed"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
@@ -47,11 +49,12 @@ KINDS = {
     TODO_OVERDUE: "A to-do went overdue",
     SHOW_MONEY: "Money from a card show never came",
     SHOW_DRIVE: "Log the drive to a card show",
-    PAPER_EXPIRES: "A company paper runs out",
+    PAPER_EXPIRES: "A company paper runs out, or its renewal wasn't paid yet",
     EBAY_LISTING_NOT_ENDED: "CARDLOT can't end eBay listings",
     EBAY_SOLD: "A card sold on eBay",
     EBAY_SOLD_TWICE: "A card sold twice",
     EBAY_PAYOUT: "An eBay payout came in",
+    EBAY_NOT_RECEIVED: "An eBay buyer says a card never arrived",
     EBAY_ACCOUNT_CLOSED: "Your eBay account was closed",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
@@ -103,10 +106,10 @@ def backup_failed(session: Session, title: str, body: str, last_worked: datetime
         session.add(Notification(title=title, body=body, screen="backups", kind=BACKUP_FAILED))
 
 
-def low_value_pile_short(session: Session, sold: int, had: int) -> None:
+def low_value_pile_short(session: Session, sold: int, had: int, pile_name: str = "") -> None:
     session.add(
         Notification(
-            title=f"{sold:,} low-value cards sold, but the pile had {had:,}",
+            title=f"{sold:,} low-value cards sold, but {pile_name or 'the pile'} had {had:,}",
             body="The pile is at zero now, and the extra cards have no cost. Correct its count under Low-value cards.",
             screen="inventory",
             kind=LOW_VALUE_COUNT,
@@ -162,6 +165,20 @@ def paper_expires(session: Session, title: str, folder: str) -> None:
     )
 
 
+def renewal_unpaid(session: Session, name: str, cost: str, folder: str) -> None:
+    session.add(
+        Notification(
+            title=f"Was {name} paid another way?",
+            body=(
+                f"It was renewed 30 days ago, and no payment of {cost} was found. Say how it was paid under "
+                f"Operations, Documents, in {folder}."
+            ),
+            screen="documents",
+            kind=PAPER_EXPIRES,
+        )
+    )
+
+
 def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
     """eBay sold these cards (#231, step 3). ``gone`` had already left another way: they sold twice."""
     if serials:
@@ -174,6 +191,45 @@ def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
             "eBay sold a card that had already left another way. Cancel the eBay order today: see the red bar on top."
         )
         session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
+
+
+def not_received(session: Session, order_id: str, what: str) -> None:
+    title = f"A buyer says {what or 'an eBay order'} hasn't arrived"
+    body = f"eBay order {order_id}. Answer on eBay in time: send the tracking, or refund. CARDLOT follows how it ends."
+    session.add(Notification(title=title, body=body, screen="returns", kind=EBAY_NOT_RECEIVED))
+
+
+def lost_in_the_mail(session: Session, order_id: str, serial: str) -> None:
+    """``serial`` empty: refunded too, but a person has to say which card it is."""
+    title = (
+        f"{serial} was refunded and is marked Lost" if serial else f"eBay order {order_id} was refunded: which card?"
+    )
+    body = (
+        f"The buyer of eBay order {order_id} never got it. The claim to file is on Home."
+        if serial
+        else "The buyer never got it. Mark the card that is lost under Inventory, Returns and lost cards."
+    )
+    session.add(Notification(title=title, body=body, screen="returns", kind=EBAY_NOT_RECEIVED))
+
+
+def sold_on_ebay_too_many(session: Session, serial: str, sold: int, missing: int) -> None:
+    """eBay sold more cards of a group than are left (#476). Said once: the order is kept from then on."""
+    title = f"eBay sold {sold} of {serial}, but {sold - missing} {'is' if sold - missing == 1 else 'are'} left"
+    body = "Count the cards. If they aren't there, cancel the order on eBay today, or send the buyer what you have."
+    session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
+
+
+def sold_on_ebay_which(session: Session, order_id: str, serials: list[str]) -> None:
+    """An order for a listing with several cards (#476), said once though the order is seen many times."""
+    title = f"eBay order {order_id}: which cards were sold?"
+    if session.scalars(select(Notification.id).where(Notification.title == title)).first() is not None:
+        return
+    more = " and more" if len(serials) > MOST_SERIALS else ""
+    body = (
+        f"CARDLOT can't tell which of {', '.join(serials[:MOST_SERIALS])}{more}. Put them aside, and pick them when "
+        "the payout comes. To lock one until then, open the card and type the order's number."
+    )
+    session.add(Notification(title=title, body=body, screen="payouts", kind=EBAY_SOLD))
 
 
 def ebay_payout_came_in(session: Session, payout_ref: str, net_cents: int, needs_a_look: bool) -> None:

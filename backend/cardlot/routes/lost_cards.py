@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..models import LostCardClaim
-from ..services import lost_cards
+from ..services import ebay_health, lost_cards, not_received
 
 router = APIRouter(prefix="/api/inventory/lost-cards", tags=["inventory"])
 
@@ -18,6 +18,27 @@ router = APIRouter(prefix="/api/inventory/lost-cards", tags=["inventory"])
 @router.get("")
 def get_lost_cards(session: DbSession, _user: CurrentUser) -> list[dict]:
     return [asdict(row) for row in lost_cards.lost_cards(session)]
+
+
+class NotReceivedOut(BaseModel):
+    """``problem``: why eBay can't be asked for these, or empty."""
+
+    requests: list[not_received.Shown]
+    problem: str
+
+
+@router.get("/not-received")
+def get_not_received(session: DbSession, _user: CurrentUser) -> NotReceivedOut:
+    """Orders whose eBay buyers say they never arrived, until that has ended (#318)."""
+    return NotReceivedOut(requests=not_received.shown(session), problem=ebay_health.not_received_problem(session))
+
+
+@router.post("/not-received/{inquiry_id}/done")
+def post_not_received_done(inquiry_id: str, session: DbSession, user: CurrentUser) -> dict:
+    """A person looked at a refunded order that CARDLOT couldn't place."""
+    not_received.done(session, user, inquiry_id)
+    session.commit()
+    return {"saved": True}
 
 
 class LostInMail(BaseModel):

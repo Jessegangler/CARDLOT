@@ -35,6 +35,7 @@ TABLE = """
     buy                 x   x   -   x   -   -   -
     goals               x   x   -   x   -   -   -
     see_books           x   x   x   -   -   -   -
+    see_owners          x   x   x   -   -   -   -
     keep_books          x   x   -   -   -   -   -
     set_up_books        x   -   -   -   -   -   -
     post                x   -   -   -   -   -   -
@@ -60,6 +61,9 @@ MAY = {
 # was before permissions counted. Everything that isn't named here was for the approver and the partner, and reading
 # was for all three. A new route that only the approver may use is added to this list.
 APPROVER_ONLY = """
+    POST /connections/youtube/key
+    POST /connections/youtube/channel
+    DELETE /connections/youtube
     POST /papers/agree
     GET /papers/agreements
     PATCH /users/{user_id}
@@ -69,10 +73,21 @@ APPROVER_ONLY = """
     DELETE /home/roles/{role_key}
     PUT /business/logo
     DELETE /business/logo
+    PUT /business/bundle-box
+    PUT /business/sports
     PUT /business/home-links
+    PUT /business/usual-fees
+    POST /business/selling-places
+    PUT /business/selling-places/{place_id}
+    PUT /business/selling-places/{place_id}/on
+    PUT /business/price-groups
+    PUT /business/sales-tax
     GET /business/features
     PUT /business/features/{key}
+    PUT /performance/owners/who-sees
+    PUT /performance/owners/log-hours
     POST /bookkeeping/accounts/recommended
+    PUT /bookkeeping/accounts/uses
     POST /bookkeeping/accounts
     PUT /bookkeeping/accounts/{account_id}
     POST /bookkeeping/accounts/archive
@@ -80,9 +95,14 @@ APPROVER_ONLY = """
     POST /bookkeeping/accounts/delete
     POST /bookkeeping/accounts/tax-rate
     POST /bookkeeping/accounts/import
+    GET /bookkeeping/expense-kinds/accounts
+    POST /bookkeeping/expense-kinds
+    PATCH /bookkeeping/expense-kinds/{key}
     POST /bookkeeping/starting-balances
     POST /bookkeeping/starting-balances/preview
     POST /bookkeeping/starting-balances/undo
+    POST /bookkeeping/quickbooks-history
+    POST /bookkeeping/quickbooks-history/preview
     POST /note-subjects
     PUT /note-subjects/order
     PATCH /note-subjects/{subject_id}
@@ -109,7 +129,7 @@ APPROVER_ONLY = """
     DELETE /bookkeeping/bank-connections/{connection_id}
     POST /bookkeeping/periods/{month}/lock
     POST /bookkeeping/periods/{month}/unlock
-    POST /bookkeeping/tax-quarters/{quarter}/payment
+    POST /bookkeeping/sales-tax/{state}/{period}/payment
     POST /bookkeeping/year-end/{year}/profit-split
     GET /backups
     PUT /backups/second-folder
@@ -125,9 +145,13 @@ APPROVER_ONLY = """
     GET /backups/restore
     POST /backups/restore/cards/{row_id}/settle
     DELETE /backups/restore/ebay-hold
+    POST /support
+    DELETE /support
     GET /download-everything
     POST /download-everything
     GET /download-everything/{name}
+    POST /person-data/find
+    POST /person-data/delete
     POST /inventory/imports
     PATCH /inventory/imports/{import_id}
     POST /inventory/imports/{import_id}/undo
@@ -140,23 +164,40 @@ APPROVER_ONLY = """
     PUT /sabo/ebay-auto-end
     POST /bookkeeping/xero-comparison
     GET /connections/ebay-notices
+    PUT /business/tax-changes/{from_day}
+    DELETE /business/tax-changes/{from_day}
+    GET /business/owners/shares
+    PUT /business/owners/shares
+    DELETE /business/owners/shares
+    PUT /business/owners/{owner_id}
     GET /roles
     POST /roles
     PUT /roles/{role_id}
     DELETE /roles/{role_id}
     GET /users/{user_id}/permissions
     PUT /users/{user_id}/permissions
+    POST /users/{user_id}/see-as
+    GET /people
+    POST /people/invitations
+    POST /people/invitations/{invitation_id}/send-again
+    DELETE /people/invitations/{invitation_id}
+    POST /people/{user_id}/switch-off
+    POST /people/{user_id}/switch-on
+    PUT /people/{user_id}/last-day
+    POST /people/{user_id}/hand-over
 """
 # Not reading, and the accountant could do it too.
 FOR_ALL_THREE = """
     POST /auth/change-password
     POST /auth/sign-out-others
+    DELETE /auth/see-as
     PUT /auth/email
     POST /auth/second-step/start
     POST /auth/second-step/confirm
     POST /auth/second-step/recovery-codes
     POST /auth/second-step/off
     POST /auth/password-again
+    POST /connections/{service}/check
     PUT /users/me/views/{view}
     PUT /home
     DELETE /home
@@ -167,6 +208,7 @@ FOR_ALL_THREE = """
     POST /notifications/read
     DELETE /purchase-draft/{client_id}
     POST /sabo/price-checks
+    POST /sabo/table-prices
 """
 
 
@@ -187,7 +229,9 @@ def _routes(routes):
 
 
 def _needs_sign_in(dependant) -> bool:
-    return dependant.call is deps.current_user or any(_needs_sign_in(each) for each in dependant.dependencies)
+    return dependant.call in (deps.current_user, deps.person_signed_in) or any(
+        _needs_sign_in(each) for each in dependant.dependencies
+    )
 
 
 def test_every_route_is_in_the_list_and_nothing_else_is(tmp_path):

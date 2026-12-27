@@ -1,5 +1,6 @@
 /** Bulk add: many cards bought together, one price each, saved as one purchase. Pure functions. */
 
+import { firstPick } from "../../lib/owners";
 import { todayLocal } from "../performance/dateRange";
 import {
   NOTHING_SHARED,
@@ -17,6 +18,7 @@ import {
   type PaymentMethod,
   type PersonalPaymentChoice,
   type PurchaseChannel,
+  pickPersonalChoice,
 } from "./purchase/purchaseLogic";
 import { newClientId } from "./showMode/showModeLogic";
 
@@ -51,7 +53,7 @@ export function emptyBatch(): Batch {
     salesTax: "",
     channel: "none",
     method: "bank",
-    partner: "lucas",
+    partner: firstPick(),
     personalChoice: null,
     shared: NOTHING_SHARED,
     rows: [],
@@ -113,7 +115,7 @@ export function checkBatch(batch: Batch): BatchCheck {
       return `Card prices (${formatCents(sumCents)}) must add up to the total paid (${formatCents(paidCents)}).`;
     }
     if (batch.method === "partner_personal" && !batch.personalChoice) {
-      return "A partner paid personally: pick pay back or add to capital.";
+      return pickPersonalChoice();
     }
     return null;
   }

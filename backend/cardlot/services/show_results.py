@@ -85,7 +85,7 @@ def profit(session: Session, show: CardShow) -> Profit:
     # A trade sells our card for what it counted for. A plain buy has neither account.
     for traded in standing_buys(show):
         for line in traded.entry.lines:
-            if line.account.code in (SALE_OF_GOODS, COST_OF_GOODS_SOLD):
+            if line.account.books_as in (SALE_OF_GOODS, COST_OF_GOODS_SOLD):
                 made += line.credit_cents - line.debit_cents
     return Profit(made, left_out)
 
@@ -279,7 +279,7 @@ def _trade_totals(trades: list[CardShowBuy]) -> TradeTotals:
 
 
 def _credited(row: CardShowBuy, account_code: str) -> int:
-    return sum(line.credit_cents for line in row.entry.lines if line.account.code == account_code)
+    return sum(line.credit_cents for line in row.entry.lines if line.account.books_as == account_code)
 
 
 def _by_way_of_paying(amounts: Iterable[tuple[str, int]]) -> list[Paid]:
@@ -289,7 +289,9 @@ def _by_way_of_paying(amounts: Iterable[tuple[str, int]]) -> list[Paid]:
         counts[method] += 1
         cents[method] += amount
     order = [PaymentMethod.SHOW_CASH, *PaymentMethod]
-    return [Paid(method, counts[method], cents[method]) for method in sorted(counts, key=order.index)]
+    place = {method.value: number for number, method in enumerate(order)}
+    ordered = sorted(counts, key=lambda method: (place.get(method, len(order)), method))
+    return [Paid(method, counts[method], cents[method]) for method in ordered]
 
 
 def _best_sale(session: Session, sales: list[CardShowSale]) -> BestSale | None:

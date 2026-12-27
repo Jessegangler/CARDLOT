@@ -15,7 +15,7 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, StillLiveOnEbay, User, utcnow
 from ..permissions import Permission, require
-from . import ebay_health
+from . import ebay_health, selling_places
 from .ebay_ending import can_end, on_open_whatnot_show
 
 EBAY_ITEM_PAGE = "https://www.ebay.com/itm/"
@@ -48,14 +48,14 @@ class StillLive:
     end_problem: str  # why CARDLOT's last try to end it by itself failed, or ""
 
 
-def _shown(row: StillLiveOnEbay, connected: bool) -> StillLive:
+def _shown(session: Session, row: StillLiveOnEbay, connected: bool) -> StillLive:
     link, say = _link(row.ebay_item_id)
     return StillLive(
         id=row.id,
         card_id=row.card_id,
         serial=row.card.serial,
         description=row.card.description,
-        how=HOW_WORDS.get(row.how, row.how),
+        how=HOW_WORDS.get(row.how) or selling_places.sold_at(session, row.how),
         left_at=row.left_at,
         ebay_item_id=row.ebay_item_id,
         link=link,
@@ -78,7 +78,7 @@ def _waiting():
 
 def still_live(session: Session, ebay_connected: bool = False) -> list[StillLive]:
     """Every card still waiting for its eBay listing to be ended, oldest first."""
-    return [_shown(row, ebay_connected) for row in session.scalars(_waiting().order_by(StillLiveOnEbay.id))]
+    return [_shown(session, row, ebay_connected) for row in session.scalars(_waiting().order_by(StillLiveOnEbay.id))]
 
 
 def count_still_live(session: Session) -> int:
@@ -122,7 +122,9 @@ def listed_among(session: Session, card_ids: list[int]) -> list[LiveCard]:
 def to_list_again(session: Session) -> list[StillLiveOnEbay]:
     """Cards whose listing CARDLOT made was ended because they left, and that came back unsold: from a Whatnot show, or
     because the sale was undone. A person says whether to list them again. Not the bundle box: it never goes to eBay."""
-    from .whatnot import BUNDLE_BOX  # here, so the two modules never import each other
+    from .whatnot import bundle_box  # here, so the two modules never import each other
+
+    box_name = bundle_box(session)["name"]
 
     latest: dict[int, StillLiveOnEbay] = {}
     for row in session.scalars(select(StillLiveOnEbay).order_by(StillLiveOnEbay.id)):
@@ -137,7 +139,7 @@ def to_list_again(session: Session) -> list[StillLiveOnEbay]:
         and row.card.status == CardStatus.HOLD
         and row.card.group_count == 1
         and not row.card.ebay_order_id
-        and row.card.location != BUNDLE_BOX
+        and row.card.location != box_name
         and not on_open_whatnot_show(session, row.card)
     ]
 

@@ -243,6 +243,13 @@ def test_the_account_number_picks_the_account_by_itself(session, plaid, connect)
     assert connect().plaid_account_id == "TEST-savings"
 
 
+def test_a_business_that_leaves_ends_every_connection_at_plaid(session, plaid, connect):
+    connect()
+    assert bank_connections.end_all(session, plaid) == 1
+    assert plaid.removed == ["TEST-access-token"]
+    assert bank_connections.end_all(session, plaid) == 0
+
+
 def test_only_the_approver_connects_and_only_bank_accounts(session, plaid, approver):
     with pytest.raises(PermissionDenied):
         bank_connections.start_link(session, plaid, get_user(session, "test-partner"), account_id(session, BANK))

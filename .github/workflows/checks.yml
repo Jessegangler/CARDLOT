@@ -15,6 +15,7 @@ jobs:
       frontend: ${{ steps.pick.outputs.frontend }}
       backend: ${{ steps.pick.outputs.backend }}
       receiver: ${{ steps.pick.outputs.receiver }}
+      watcher: ${{ steps.pick.outputs.watcher }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,6 +64,21 @@ jobs:
           node-version: 22
       - run: npm test
 
+  # The same.
+  watcher:
+    needs: changes
+    if: needs.changes.outputs.watcher == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: watcher
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
   backend:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
@@ -78,6 +94,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e ".[dev]"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq restic # tests/test_offsite.py
       - run: ruff format --check .
       - run: ruff check .
       - run: pytest -q

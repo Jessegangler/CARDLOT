@@ -8,6 +8,7 @@ import { SlidingRow } from "../../lib/SlidingRow";
 import { usePracticeCopy } from "../../lib/usePracticeCopy"; // DEVELOPMENT TOOLS
 import { can } from "../../lib/whoIsIn";
 import { AccountTab } from "./AccountTab";
+import { BoardColors } from "./BoardColors";
 import { BackupsTab } from "./BackupsTab";
 import { BusinessTab } from "./BusinessTab";
 import { CardlotVersion } from "./CardlotVersion";
@@ -16,6 +17,7 @@ import { HomeByRole } from "./HomeByRole";
 import { NotificationsTab } from "./NotificationsTab";
 import "./settings.css";
 import { UsersTab } from "./UsersTab";
+import { LetSupportIn } from "../support/LetSupportIn";
 
 export const SETTINGS_TABS = [
   ["notifications", "Notification settings"],
@@ -62,8 +64,10 @@ export function SettingsView({ v }: ViewProps) {
       {tab === "account" ? (
         <AccountTab me={String(v.meName ?? "")} say={say} renamed={v.setMeName} signInOn={!!v.signInOn} />
       ) : null}
+      {tab === "account" ? <BoardColors me={String(v.me ?? "")} say={say} /> : null}
       {tab === "users" ? <UsersTab me={v.meId} say={say} /> : null}
       {tab === "users" && can("people") ? <HomeByRole say={say} /> : null}
+      {tab === "users" && can("account") ? <LetSupportIn /> : null}
       {tab === "business" ? <BusinessTab isApprover={can("business")} say={say} /> : null}
 
       {tab === "backups" ? <CardlotVersion canUpdate={can("update")} /> : null}

@@ -1,14 +1,19 @@
 /**
- * One buyer's sale at a show (#233): the cards, and one price for all of them with the sales tax inside. The price is
+ * One buyer's sale at a show (#233): the cards, and one price for all of them. The sales tax is inside it or comes
+ * on top, as the state of the show has it. The price is
  * split over the cards by what each is roughly worth, as services/show_prices.py does when it books the sale. Pure
  * functions in whole cents.
  */
 
+import { showTax, type TaxRule } from "../../../lib/salesTax";
+import { hasUsualFee } from "../../../lib/usualFees";
+import { feeText, readSaleFee } from "../sale/saleLogic";
 import type { CardRow } from "../cards/cardsApi";
+import type { NamedPile } from "../lowValue/lowValueApi";
 import { costOf } from "../lowValue/lowValueLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { SaleIn } from "./showModeApi";
-import { newClientId, taxInsideCents, type ShowPayment, type ShowSale } from "./showModeLogic";
+import { newClientId, type ShowPayment, type ShowSale } from "./showModeLogic";
 
 /** How many low-value cards there are, and what they cost together. */
 export interface Pile {
@@ -16,9 +21,11 @@ export interface Pile {
   cost_cents: number;
 }
 
-/** One line of the sale: a card, or `count` cards from the low-value pile (then without an `id`). */
+/** One line of the sale: a card, or `count` cards from a low-value pile (then without an `id`). */
 export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_cents"> {
   id: number | null;
+  /** The pile with a name they come from. */
+  pile?: Pick<NamedPile, "id" | "name" | "consignment"> | null;
   count: number;
   serial: string;
   description: string;
@@ -39,6 +46,8 @@ export interface Draft {
   total: string;
   payment: ShowPayment;
   handed: string;
+  /** What the card reader or app keeps, as typed. Null or left out: the usual fee. */
+  fee?: string | null;
   /** Only if someone types it. */
   buyer: string;
 }
@@ -77,13 +86,20 @@ export function saleCard(card: CardRow, paidCents: number | null = null): SaleCa
 
 export const typedPrice = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2));
 
-/** Cards from the low-value pile. `name` is for one that isn't in CARDLOT, if someone types it. */
-export function pileCard(pile: Pile, count: number, name: string, paidCents: number | null = null): SaleCard {
+/** Cards from a low-value pile. `name` is for one that isn't in CARDLOT, if someone types it. */
+export function pileCard(
+  pile: Pile,
+  count: number,
+  name: string,
+  paidCents: number | null = null,
+  named: SaleCard["pile"] = null,
+): SaleCard {
   return {
     id: null,
+    pile: named,
     count,
     serial: "",
-    description: name.trim() || PILE_NAME,
+    description: name.trim() || named?.name || PILE_NAME,
     listed: false,
     cost_cents: costOf(pile, Math.min(count, pile.cards)),
     weight: pile.cards ? Math.floor((pile.cost_cents * count) / pile.cards) : 0,
@@ -99,13 +115,15 @@ export function lineName(line: { count: number; description: string }): string {
 }
 
 /** A sale in the books, ready to correct. It gets an id of its own. */
-export function draftOf(sale: ShowSale, cards: SaleCard[]): Draft {
+export function draftOf(sale: ShowSale, cards: SaleCard[], tax: TaxRule): Draft {
+  const isOnTop = tax.shows_include_tax === false;
   return {
     ...emptyDraft(),
     cards,
-    total: typedPrice(sale.total_cents),
+    total: typedPrice(sale.total_cents - (isOnTop ? sale.tax_cents : 0)),
     payment: sale.payment_method,
     buyer: sale.buyer,
+    fee: sale.fee_cents == null ? null : typedPrice(sale.fee_cents),
   };
 }
 
@@ -127,7 +145,7 @@ export function splitByWeight(total: number, weights: number[]): number[] {
 
 export interface CheckedPrices {
   totalCents: number;
-  /** What each card goes for: in a sale, tax included. */
+  /** What each card goes for, as typed: in a sale, with the tax still inside if it is. */
   shares: number[];
   /** What is in the way of saving, or empty. */
   problem: string;
@@ -158,28 +176,56 @@ export function checkPrices(total: string, cards: { price: string; weight: numbe
   return { totalCents, shares: own.map((one) => one ?? rest[next++]), problem: "" };
 }
 
-/** Works out what the buyer pays for each card. */
-export function checkSale(draft: Draft): CheckedPrices {
+/** The fee on the sale. Only a way to pay with a usual fee asks for one at a show. */
+export function feeAtShow(draft: Draft, buyerPaysCents: number) {
+  if (!hasUsualFee(draft.payment)) return { text: "", cents: null, problem: "" };
+  const text = feeText(draft.payment, draft.fee ?? null, buyerPaysCents);
+  const { cents, problem } = readSaleFee(draft.payment, text, buyerPaysCents);
+  return { text, cents, problem: problem || (cents === null ? "Type the fee, or 0." : "") };
+}
+
+export interface CheckedSale extends CheckedPrices {
+  /** What they hand over: `totalCents`, and the tax if it comes on top. */
+  buyerPaysCents: number;
+}
+
+/** Works out what the buyer pays for each card, and in all. */
+export function checkSale(draft: Draft, tax: TaxRule): CheckedSale {
   const cards = draft.cards.map((card) => ({ price: card.paid, weight: card.weight }));
-  return checkPrices(draft.total, cards, "Type what the buyer pays.");
+  const prices = checkPrices(draft.total, cards, "Type what the buyer pays.");
+  const { paysCents, problem } = showTax(tax, prices.totalCents);
+  return {
+    ...prices,
+    problem: prices.problem || needsPrice(draft) || problem || feeAtShow(draft, paysCents).problem,
+    buyerPaysCents: paysCents,
+  };
+}
+
+/** Someone else's cards cost us nothing, so nothing says how much of one price is theirs. */
+function needsPrice({ cards }: Draft): string {
+  const open = cards.length > 1 && cards.find((card) => card.pile?.consignment && !card.paid.trim());
+  return open ? `Type what the buyer pays for the cards from ${open.pile?.name}: they are someone else's.` : "";
 }
 
 /** Sold for less than it cost, once the tax is out? */
-export function isBelowCost(card: SaleCard, shareCents: number): boolean {
-  return shareCents - taxInsideCents(shareCents) < card.cost_cents;
+export function isBelowCost(card: SaleCard, shareCents: number, tax: TaxRule): boolean {
+  return showTax(tax, shareCents).priceCents < card.cost_cents;
 }
 
-export function toSend(draft: Draft): SaleIn {
+export function toSend(draft: Draft, tax: TaxRule): SaleIn {
   const cards = draft.cards.map((card) => ({
     card_id: card.id,
+    pile_id: card.pile?.id ?? null,
     count: card.count,
     description: card.id === null && card.description !== PILE_NAME ? card.description : "",
     paid_cents: card.paid.trim() ? parseDollarsToCents(card.paid) : null,
   }));
+  const { totalCents, buyerPaysCents } = checkSale(draft, tax);
   return {
     client_id: draft.id,
     payment_method: draft.payment,
-    total_cents: checkSale(draft).totalCents,
+    total_cents: totalCents,
+    fee_cents: feeAtShow(draft, buyerPaysCents).cents,
     cards,
     buyer: draft.buyer.trim(),
   };

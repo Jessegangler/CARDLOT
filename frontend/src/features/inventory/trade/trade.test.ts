@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MICHIGAN } from "../../../test/michiganTax";
 import { buildTradeRequest } from "./tradeApi";
 import { buildTradePreview, costLeavingCents, describeTrade, withKnownValue, type TradeInput } from "./tradeLogic";
 
@@ -24,7 +25,7 @@ const trade: TradeInput = {
 
 describe("buildTradePreview", () => {
   it("shows the whole entry, and it balances", () => {
-    const preview = buildTradePreview(trade);
+    const preview = buildTradePreview(trade, MICHIGAN);
     expect(preview.canSave).toBe(true);
     expect(preview.creditTotalCents).toBe(5000);
     expect(preview.lines.map((line) => [line.account, line.debitCents - line.creditCents])).toEqual([
@@ -40,7 +41,7 @@ describe("buildTradePreview", () => {
   });
 
   it("blocks Save when the new cards do not match credit plus cash", () => {
-    const preview = buildTradePreview({ ...trade, direction: "none", cash: "" });
+    const preview = buildTradePreview({ ...trade, direction: "none", cash: "" }, MICHIGAN);
     expect(preview.canSave).toBe(false);
     expect(preview.problems).toContain("The new cards add up to $65.00, but our cards and the cash come to $50.00.");
   });
@@ -68,7 +69,7 @@ describe("buildTradePreview", () => {
       ...{ direction, cash, cashMethod: "show_cash", toReseller: false },
     };
     const known = { ...typed, cardsIn: withKnownValue(typed) };
-    const preview = buildTradePreview(known);
+    const preview = buildTradePreview(known, MICHIGAN);
     expect(preview.problems).toEqual([]);
     expect([preview.newCardsTotalCents, preview.taxCents, preview.profitCents]).toEqual([value, 566, 5434]);
     expect(preview.lines.reduce((sum, line) => sum + line.debitCents - line.creditCents, 0)).toBe(0);
@@ -77,16 +78,16 @@ describe("buildTradePreview", () => {
   });
 
   it("calls it a sale when they pay as much as our cards are worth, and asks who it was with", () => {
-    const { problems } = buildTradePreview({ ...trade, direction: "they_pay", cash: "50", toReseller: null });
+    const { problems } = buildTradePreview({ ...trade, direction: "they_pay", cash: "50", toReseller: null }, MICHIGAN);
     expect(problems).toContain("They pay as much as our cards are worth, or more. That is a sale, not a trade.");
     expect(problems).toContain("Say who you traded with: a collector, or a store or dealer.");
   });
 
   it("asks for the credit of each card, and for a card", () => {
-    expect(buildTradePreview({ ...trade, cardsOut: [ours(7, "")] }).problems).toContain(
+    expect(buildTradePreview({ ...trade, cardsOut: [ours(7, "")] }, MICHIGAN).problems).toContain(
       "CL-000007 needs what it counts for.",
     );
-    expect(buildTradePreview({ ...trade, cardsOut: [] }).canSave).toBe(false);
+    expect(buildTradePreview({ ...trade, cardsOut: [] }, MICHIGAN).canSave).toBe(false);
   });
 
   it("takes one card's share of the cost out of a group", () => {

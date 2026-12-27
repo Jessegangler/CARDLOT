@@ -16,7 +16,7 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import Notification, StickyNote, Todo, User, as_utc, utcnow
 from ..permissions import Permission, require
-from . import business, note_subjects
+from . import business, note_subjects, team
 from .notifications import STICKY_NOTE, TODO_OVERDUE
 
 BOARD_LIMIT = 5000  # how far a note may sit on the board, either way
@@ -109,6 +109,24 @@ def delete_todo(session: Session, user: User, todo_id: int) -> None:
     session.flush()
 
 
+def open_by_username(session: Session) -> dict[str, list[Todo]]:
+    """The to-dos that still have to be done, under the username of whose they are."""
+    still_open = select(Todo).where(Todo.deleted_at.is_(None), Todo.done_at.is_(None)).order_by(Todo.id)
+    by_owner: dict[str, list[Todo]] = {}
+    for todo in session.scalars(still_open):
+        by_owner.setdefault(todo.owner, []).append(todo)
+    by_username: dict[str, list[Todo]] = {}
+    for owner, theirs in by_owner.items():
+        by_username.setdefault(username_for(session, owner), []).extend(theirs)
+    return by_username
+
+
+def hand_on(session: Session, user: User, person: User, to: User) -> None:
+    """Someone leaves, and ``to`` takes over what they still had to do. ``user`` decides it."""
+    for todo in open_by_username(session).get(person.username, []):
+        change_todo(session, user, todo.id, {"owner": team.id_of(to)})
+
+
 def notes(session: Session) -> list[StickyNote]:
     return list(session.scalars(select(StickyNote).where(StickyNote.deleted_at.is_(None)).order_by(StickyNote.id)))
 
@@ -119,15 +137,11 @@ def _place(value: int) -> int:
     return value
 
 
-def _signed_name(user: User) -> str:
-    return (user.display_name or user.username).strip()
-
-
 def _only_on_own_board(session: Session, user: User, note: StickyNote, action: str) -> None:
     """With real sign-in, only the partner a note is for may move, take on or throw away the notes on their board
     (Jaren's rules on #149). While sign-in is off one login stands for everyone, so nothing is checked."""
     if username_for(session, note.to_name) != user.username:
-        raise PermissionDenied(f"Only {note.to_name} can {action} the notes on their board.")
+        raise PermissionDenied(f"Only {team.name_of(session, note.to_name)} can {action} the notes on their board.")
 
 
 def add_note(
@@ -152,7 +166,7 @@ def add_note(
             note_subjects.pickable(session, subject_id)
     note = StickyNote(
         to_name=_name(to_name, "who the note is for"),
-        from_name=_signed_name(user) if signed_in else from_name.strip(),
+        from_name=team.id_of(user) if signed_in else from_name.strip(),
         text=text.strip(),
         x=_place(x),
         y=_place(y),
@@ -167,7 +181,7 @@ def add_note(
     if to and to != user.username:
         session.add(
             Notification(
-                title=f"{note.from_name or user.display_name or user.username} left you a sticky note",
+                title=f"{team.name_of(session, note.from_name or team.id_of(user))} left you a sticky note",
                 body=f'"{note.text}" It is on your board on Home.'[:500],
                 screen="home",
                 kind=STICKY_NOTE,
@@ -178,16 +192,22 @@ def add_note(
 
 
 def username_for(session: Session, name: str) -> str:
-    """The partner Home calls ``name`` ("Lucas"): by display name, its first word, or username. Empty if none."""
+    """The login a note or to-do is saved for: the one with that username. One from before they were saved that way
+    has a display name or its first word, which counts only when it is one person's. Empty if nobody's, and for an
+    owner without a login: that board is their own, whoever else has the same first name."""
     wanted = name.strip().lower()
     if not wanted:
         return ""
-    for found in session.scalars(select(User).order_by(User.id)):
-        names = {found.username.lower(), found.display_name.strip().lower()}
-        names.add(found.display_name.strip().lower().split(" ")[0] if found.display_name.strip() else "")
-        if wanted in names:
-            return found.username
-    return ""
+    found = []
+    for user in session.scalars(select(User).order_by(User.id)):
+        if user.username.lower() == wanted:
+            return user.username
+        shown = user.display_name.strip().lower()
+        if shown and wanted in (shown, shown.split(" ")[0]):
+            found.append(user.username)
+    if wanted in team.owners_without_login(session):
+        return ""
+    return found[0] if len(found) == 1 else ""
 
 
 def announce_overdue(session: Session, today: date) -> int:
@@ -205,7 +225,7 @@ def announce_overdue(session: Session, today: date) -> int:
         todo.overdue_told_for = todo.due
         session.add(
             Notification(
-                title=f"{todo.owner}'s to-do is overdue: {todo.text}"[:255],
+                title=f"{team.name_of(session, todo.owner)}'s to-do is overdue: {todo.text}"[:255],
                 body=f"It was due {todo.due:%b} {todo.due.day}.",
                 screen="home",
                 kind=TODO_OVERDUE,

@@ -1,11 +1,11 @@
 // "Change my Home": which boxes you see and in what order, saved for you on every computer (#439). Not there when the
-// owner decides it for your role.
+// owner decides it for your role, nor while you only look at someone else's CARDLOT (#583): that is their Home.
 
 import { useState } from "react";
 import { Overlay } from "../../lib/Overlay";
 import { useEscape } from "../../lib/useEscape";
 import { useScreenSize } from "../../lib/useScreenSize";
-import { can } from "../../lib/whoIsIn";
+import { can, whoIsSeen } from "../../lib/whoIsIn";
 import { useAction } from "../bookkeeping/useLoad";
 import { BoxList } from "./BoxList";
 import { kindOf } from "./homeBoxes";
@@ -19,7 +19,7 @@ interface ChangeHomeProps {
 
 export function ChangeHome({ home, changed }: ChangeHomeProps) {
   const [isOpen, setOpen] = useState(false);
-  if (!home || home.is_locked) return null;
+  if (!home || home.is_locked || whoIsSeen()) return null;
   return (
     <>
       <button className="btn2 home-change" onClick={() => setOpen(true)}>

@@ -10,12 +10,26 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Integer, String
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Integer, String, update
 
 import cardlot
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.errors import BookkeepingError
-from cardlot.models import AuditLog, AuthToken, Base, Card, PasswordLink, Role, SignInTry, User
+from cardlot.models import (
+    AuditLog,
+    AuthToken,
+    Base,
+    Card,
+    Channel,
+    ChannelColumn,
+    EbaySignIn,
+    Invitation,
+    PasswordLink,
+    Role,
+    SignInTry,
+    SupportVisit,
+    User,
+)
 from cardlot.services import backup_zip
 from cardlot.services.backups import BackupPlan
 from cardlot.services.restore import restore
@@ -121,6 +135,8 @@ def test_a_damaged_zip_is_not_a_backup(plan, tmp_path):
 def sample(column):
     """A made-up value for one column. Every number is 1, so each link points at the one row of the other table."""
     kind = column.type
+    if isinstance(kind, ChannelColumn):
+        return Channel.EBAY
     if isinstance(kind, Enum):  # before String: an Enum is one too
         return next(iter(kind.enum_class))
     for types, value in (
@@ -150,6 +166,7 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
         for table in Base.metadata.tables.values():
             connection.execute(table.delete())  # some start with rows in them, such as the show jobs
             connection.execute(table.insert().values({column.name: sample(column) for column in table.columns}))
+        connection.execute(update(User).values(desk_key=None))  # who gets in never comes from a backup (#443)
         connection.commit()
     engine.dispose()
     before = rows_of_every_table(old_pc.db_url)
@@ -161,7 +178,7 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
     fresh_install.dispose()
     restore(new_pc, backup_zip.make_zip(old_pc).path)
     after = rows_of_every_table(new_pc.db_url)
-    for left_out in (AuthToken, PasswordLink, SignInTry):
+    for left_out in (AuthToken, PasswordLink, Invitation, SignInTry, EbaySignIn, SupportVisit):
         assert after.pop(left_out.__tablename__) == []
         del before[left_out.__tablename__]
     del after[AuditLog.__tablename__][1:]  # the restore itself is noted there
@@ -174,6 +191,7 @@ WRITES_FILES = {
     "services/card_photos.py": "files_dir",
     "services/closed_ebay_accounts.py": "files_dir",
     "services/documents.py": "files_dir",
+    "services/person_data.py": "files_dir",
     "services/profile_pictures.py": "files_dir",
     "services/receipts.py": "files_dir",
     "services/uploads.py": "files_dir",
@@ -184,12 +202,15 @@ WRITES_FILES = {
     "services/restore_pending.py": "a restore that waits for the next start",
     "routes/backups.py": "a backup dropped on the page to restore",
     "services/update_steps.py": "how far an update got",
+    "server_updater.py": "which backups an update made, for as long as it runs (#443)",
     "services/update_note.py": "what the page says about an update (#257)",
+    "own_keys.py": "the keys to outside services, which no backup may hold (#440)",
     "data/made_up_businesses/new_york_big/inventory.py": "a dummy file, made in a temporary folder (#475)",
     "whole_files.py": "how the two below are written",
     "sign_in_keys.py": "the key for the saved sign-ins, in no backup on purpose (#584)",
     "ebay_limits.py": "how often eBay was asked today, which a restore must not turn back (#584)",
     "practice_copy.py": "the mark that says a folder is the practice copy",
+    "offsite.py": "the state of the copy, and businesses brought back",
 }
 
 

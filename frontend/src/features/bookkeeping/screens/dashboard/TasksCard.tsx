@@ -9,7 +9,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { booksApi, type DashboardFigures } from "../../api";
 import { bankAccountLabel, money, shortDate } from "../../format";
-import type { GoTo } from "../../navigation";
+import { payoutPlatforms, type GoTo } from "../../navigation";
 import { ErrorNote } from "../../ui";
 import { useAction, useLoad } from "../../useLoad";
 
@@ -98,7 +98,8 @@ export function TasksCard({ reconcileTasks, payoutsWaiting, draftsToPost, go }: 
         <TaskGroup title="Payouts">
           <TaskLine
             label={`Review ${countOf(payoutsWaiting, "payout", "payouts")}`}
-            detail="eBay and Whatnot"
+            // With one of the two turned off (#492), these can still be its payouts, so neither is named.
+            detail={payoutPlatforms().length === 2 ? payoutPlatforms().join(" and ") : "Waiting to be checked"}
             onOpen={() => go("payouts")}
           />
         </TaskGroup>

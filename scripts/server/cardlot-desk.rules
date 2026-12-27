@@ -1,0 +1,11 @@
+// Lets the front desk open, close and make businesses, and nothing else on the server (docs/ONLINE.md). setup.sh copies
+// this to /etc/polkit-1/rules.d.
+polkit.addRule(function (action, subject) {
+  if (
+    action.id === "org.freedesktop.systemd1.manage-units" &&
+    subject.user === "cardlot-desk" &&
+    /^cardlot(-throw-away)?@[0-9]+\.service$/.test(action.lookup("unit"))
+  ) {
+    return polkit.Result.YES;
+  }
+});

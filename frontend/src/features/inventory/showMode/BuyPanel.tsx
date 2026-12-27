@@ -1,14 +1,11 @@
 // Everything bought from one person: the cards, one price for all of them, and how we pay. Enter in a title adds the next
 // card, Enter in an empty one goes to the price, and Enter there books it.
 
+import { accountsToPayWith, paymentName } from "../../../lib/moneyAccounts";
 import { useEffect, useRef } from "react";
-import {
-  formatCents,
-  PARTNER_LABELS,
-  type PartnerName,
-  type PaymentMethod,
-  type PersonalPaymentChoice,
-} from "../purchase/purchaseLogic";
+import { currentOwners, ownerWord } from "../../../lib/owners";
+import { OwnerSelect } from "../purchase/WhichOwner";
+import { formatCents, type PaymentMethod, type PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import { BUY_PAYMENT_LABELS, checkBuy, type BuyCard, type BuyDraft } from "./buyLogic";
 
@@ -131,31 +128,26 @@ export function BuyPanel({ draft, setDraft, suggestedLot, busy, onBook, changing
       </label>
 
       <div className="show-mode-tabs show-mode-pay" role="group" aria-label="How we pay">
-        {PAYMENTS.map((each) => (
+        {[...PAYMENTS, ...accountsToPayWith()].map((each) => (
           <button
             key={each}
             className={draft.payment === each ? "btn show-mode-big" : "btn2 show-mode-big"}
             aria-pressed={draft.payment === each}
             onClick={() => setDraft({ payment: each })}
           >
-            {BUY_PAYMENT_LABELS[each]}
+            {paymentName(each, BUY_PAYMENT_LABELS)}
           </button>
         ))}
       </div>
       {draft.payment === "partner_personal" ? (
         <div className="show-mode-row">
-          <select
-            className="in"
-            aria-label="Which partner paid"
-            value={draft.partner}
-            onChange={(e) => setDraft({ partner: e.target.value as PartnerName })}
-          >
-            {Object.entries(PARTNER_LABELS).map(([partner, name]) => (
-              <option key={partner} value={partner}>
-                {name}
-              </option>
-            ))}
-          </select>
+          {currentOwners().length === 1 ? null : (
+            <OwnerSelect
+              label={`Which ${ownerWord()} paid`}
+              value={draft.partner}
+              onChange={(partner) => setDraft({ partner })}
+            />
+          )}
           <select
             className="in"
             aria-label="Pay back, or add to capital?"

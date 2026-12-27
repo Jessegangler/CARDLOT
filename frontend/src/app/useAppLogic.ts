@@ -11,6 +11,8 @@ export function useAppLogic(): ViewModel {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [logic] = useState(() => new AppLogic(() => rerender()));
   useEffect(() => logic.followBrowser(), [logic]);
+  // The message at the bottom goes away after a while, but not once the app itself is gone.
+  useEffect(() => () => clearTimeout((logic as unknown as { _toast?: number })._toast), [logic]);
   useEffect(() => {
     // goToLink comes from the home view model, mixed into AppLogic (features/home/viewModel.js).
     const app = logic as unknown as { goToLink: (link: AppLink) => void };

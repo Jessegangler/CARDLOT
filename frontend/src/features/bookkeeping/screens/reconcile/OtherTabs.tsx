@@ -19,7 +19,7 @@ export function BankStatementsTab({ accountId }: { accountId: number }) {
       empty={lines.data?.length === 0}
       emptyText="No statement lines yet. Import a bank statement CSV to start."
     >
-      <table className="bkTable">
+      <table className="bkTable bkStack">
         <thead>
           <tr>
             <th>Date</th>
@@ -33,9 +33,13 @@ export function BankStatementsTab({ accountId }: { accountId: number }) {
           {(lines.data ?? []).map((line) => (
             <tr key={line.id}>
               <td>{shortDate(line.line_date)}</td>
-              <td>{line.description}</td>
-              <td className="num">{line.amount_cents < 0 ? money(-line.amount_cents) : ""}</td>
-              <td className="num">{line.amount_cents > 0 ? money(line.amount_cents) : ""}</td>
+              <td className="bkStackName">{line.description}</td>
+              <td className="num" data-label="Spent">
+                {line.amount_cents < 0 ? money(-line.amount_cents) : ""}
+              </td>
+              <td className="num" data-label="Received">
+                {line.amount_cents > 0 ? money(line.amount_cents) : ""}
+              </td>
               <td>{line.status === "reconciled" ? "Reconciled" : "To reconcile"}</td>
             </tr>
           ))}
@@ -68,7 +72,7 @@ export function AccountTransactionsTab({ accountId }: { accountId: number }) {
           <p className="bkMuted">
             {shortDate(from)} to {shortDate(today)}. Opening balance {money(t.opening_balance_cents)}.
           </p>
-          <table className="bkTable">
+          <table className="bkTable bkStack">
             <thead>
               <tr>
                 <th>Date</th>
@@ -82,10 +86,16 @@ export function AccountTransactionsTab({ accountId }: { accountId: number }) {
               {t.rows.map((row, index) => (
                 <tr key={`${row.entry_id}-${index}`}>
                   <td>{shortDate(row.entry_date)}</td>
-                  <td>{row.reference || row.description}</td>
-                  <td className="num">{row.credit_cents ? money(row.credit_cents) : ""}</td>
-                  <td className="num">{row.debit_cents ? money(row.debit_cents) : ""}</td>
-                  <td className="num">{money(row.running_balance_cents)}</td>
+                  <td className="bkStackName">{row.reference || row.description}</td>
+                  <td className="num" data-label="Spent">
+                    {row.credit_cents ? money(row.credit_cents) : ""}
+                  </td>
+                  <td className="num" data-label="Received">
+                    {row.debit_cents ? money(row.debit_cents) : ""}
+                  </td>
+                  <td className="num" data-label="Balance">
+                    {money(row.running_balance_cents)}
+                  </td>
                 </tr>
               ))}
             </tbody>

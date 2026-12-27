@@ -1,4 +1,5 @@
-"""Several eBay payout files at once in Reconcile: each payout finds its deposit, and one OK books them all (B2, B7).
+"""Several payout files at once in Reconcile: each payout finds its deposit, and one OK books them all (B2, B7).
+An eBay file stands alone. Whatnot's Ledger and its weekly reports are read together (services/whatnot_payouts.py).
 
 Two steps. ``review_files`` does the whole job on trial and then undoes it, so what the review shows is exactly what
 OK will do: the sales entry, the cost of goods entry and the deposit. ``approve_payouts`` takes the same files again
@@ -10,24 +11,25 @@ from __future__ import annotations
 import enum
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from pathlib import Path
+from typing import Protocol
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import start_transaction
 from ..errors import BookkeepingError, ImportRefused
-from ..imports import ebay_payout
+from ..imports import ebay_payout, whatnot_payout
 from ..imports.common import decode
-from ..models import Account, FeedLine, FeedLineStatus, JournalEntry, JournalLine, Payout, PayoutStatus, User
+from ..models import Account, Channel, FeedLine, FeedLineStatus, JournalEntry, JournalLine, Payout, PayoutStatus, User
 from ..money import dollars
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import ebay_payouts, feeds, uploads
+from . import ebay_payouts, feeds, uploads, whatnot_payouts
 
-# eBay sends the money on the payout date; weekends and holidays can hold it back at the bank.
+# The money goes out on the payout date; weekends and holidays can hold it back at the bank.
 DEPOSIT_WINDOW = timedelta(days=7)
 EBAY_IN_BANK_TEXT = "EBAY"
 
@@ -52,6 +54,79 @@ class BatchStatus(enum.StrEnum):
 class PayoutFile:
     name: str
     data: bytes
+
+
+class Source(Protocol):
+    """Where payouts come from: one eBay file, or the files of Whatnot together."""
+
+    name: str
+
+    def refs(self) -> list[str]: ...
+
+    def book(self, session: Session, user: User | None, ref: str, kept: bool) -> Payout:
+        """Make the payout, or say why not. ``kept``: the files will be kept, so the payout names its copy."""
+
+    def keep(self, ref: str, files_dir: Path | None) -> None: ...
+
+
+@dataclass
+class EbaySource:
+    file: PayoutFile
+    stored_names: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def name(self) -> str:
+        return self.file.name
+
+    def refs(self) -> list[str]:
+        if not ebay_payout.looks_like(decode(self.file.data)):
+            raise ImportRefused("Not an eBay payout CSV, and not a Whatnot Ledger or weekly report.")
+        return ebay_payouts.payout_refs(self.file.data)
+
+    def book(self, session: Session, user: User | None, ref: str, kept: bool) -> Payout:
+        name = self.name
+        if kept:
+            name = self.stored_names[ref] = uploads.stored_name_for(f"{ref}-{self.name}")
+        (payout,) = ebay_payouts.import_ebay_file(session, user, self.file.data, name, only_payout=ref)
+        return payout
+
+    def keep(self, ref: str, files_dir: Path | None) -> None:
+        uploads.keep_copy(self.file.data, self.stored_names[ref], files_dir)
+
+
+@dataclass
+class WhatnotSource:
+    files: list[PayoutFile]
+    stored_names: list[str] = field(default_factory=list)
+    payouts: dict[str, whatnot_payouts.WhatnotPayout] | None = None
+
+    @property
+    def name(self) -> str:
+        return ", ".join(file.name for file in self.files)
+
+    def refs(self) -> list[str]:
+        if self.payouts is None:
+            self.payouts = whatnot_payouts.read_payouts([(file.name, file.data) for file in self.files])
+        return list(self.payouts)
+
+    def book(self, session: Session, user: User | None, ref: str, kept: bool) -> Payout:
+        self.refs()
+        if kept and not self.stored_names:
+            self.stored_names = [uploads.stored_name_for(f"Whatnot-{file.name}") for file in self.files]
+        ledger = next(i for i, file in enumerate(self.files) if whatnot_payout.is_ledger(file.data))
+        name = self.stored_names[ledger] if kept else self.files[ledger].name
+        return whatnot_payouts.import_payout(session, user, self.payouts[ref], name)
+
+    def keep(self, ref: str, files_dir: Path | None) -> None:
+        """All the files are kept, once, whichever of their payouts is booked."""
+        for file, stored_name in zip(self.files, self.stored_names, strict=True):
+            uploads.keep_copy(file.data, stored_name, files_dir)
+
+
+def _sources(files: Sequence[PayoutFile]) -> list[Source]:
+    whatnot = [file for file in files if whatnot_payout.file_kind(file.data) is not None]
+    sources: list[Source] = [EbaySource(file) for file in files if file not in whatnot]
+    return [*sources, WhatnotSource(whatnot)] if whatnot else sources
 
 
 @dataclass(frozen=True)
@@ -94,8 +169,8 @@ def review_files(session: Session, user: User | None, files: Sequence[PayoutFile
     trial = session.begin_nested()
     try:
         rows: list[ReviewedPayout] = []
-        for file in files:
-            rows += _review_file(session, user, file, seen={row.payout_ref for row in rows})
+        for source in _sources(files):
+            rows += _review_source(session, user, source, seen={row.payout_ref for row in rows})
         return _split_shared_deposits(rows)
     finally:
         trial.rollback()
@@ -113,57 +188,56 @@ def approve_payouts(
     if not approved:
         raise BookkeepingError("Tick at least one payout.")
     start_transaction(session)
-    file_by_ref = _files_by_payout(files)
+    source_by_ref = _sources_by_payout(_sources(files))
     results = []
     for item in approved:
-        file = file_by_ref.get(item.payout_ref)
-        if file is None:
+        source = source_by_ref.get(item.payout_ref)
+        if source is None:
             raise BookkeepingError(f"Payout {item.payout_ref} is not in these files.")
-        stored_name = uploads.stored_name_for(f"{item.payout_ref}-{file.name}")
         try:
             with session.begin_nested():
-                results.append(_book(session, user, file, item, stored_name))
+                results.append(_book(session, user, source, item))
         except BookkeepingError as problem:
             results.append(BatchResult(item.payout_ref, reconciled=False, problem=str(problem)))
         else:
-            uploads.keep_copy(file.data, stored_name, files_dir)
+            source.keep(item.payout_ref, files_dir)
     return results
 
 
-def _review_file(session: Session, user: User | None, file: PayoutFile, seen: set[str]) -> list[ReviewedPayout]:
+def _review_source(session: Session, user: User | None, source: Source, seen: set[str]) -> list[ReviewedPayout]:
     try:
-        refs = _payout_refs(file)
+        refs = source.refs()
     except BookkeepingError as problem:
-        return [ReviewedPayout(file.name, BatchStatus.BLOCKED, str(problem))]
+        return [ReviewedPayout(source.name, BatchStatus.BLOCKED, str(problem))]
     rows = []
     for ref in refs:
         if ref in seen:
-            row = ReviewedPayout(file.name, BatchStatus.BLOCKED, "This payout is in the batch twice.")
+            row = ReviewedPayout(source.name, BatchStatus.BLOCKED, "This payout is in the batch twice.")
         else:
             try:
                 with session.begin_nested():
-                    row = _review_payout(session, user, file, ref)
+                    row = _review_payout(session, user, source, ref)
             except BookkeepingError as problem:
-                row = ReviewedPayout(file.name, BatchStatus.BLOCKED, str(problem))
+                row = ReviewedPayout(source.name, BatchStatus.BLOCKED, str(problem))
         rows.append(replace(row, payout_ref=ref))
     return rows
 
 
-def _review_payout(session: Session, user: User | None, file: PayoutFile, ref: str) -> ReviewedPayout:
-    (payout,) = ebay_payouts.import_ebay_file(session, user, file.data, file.name, only_payout=ref)
+def _review_payout(session: Session, user: User | None, source: Source, ref: str) -> ReviewedPayout:
+    payout = source.book(session, user, ref, kept=False)
     _require_amounts_to_add_up(payout)
     entries = _entries_to_show(session, payout)
     if payout.status != PayoutStatus.POSTED:
         reasons = [payout.failed_checks, *(line.review_reason for line in payout.lines), NEEDS_A_LOOK]
         reason = " ".join(dict.fromkeys(filter(None, reasons)))
-        return ReviewedPayout(file.name, BatchStatus.NEEDS_A_LOOK, reason, payout, entries=entries)
+        return ReviewedPayout(source.name, BatchStatus.NEEDS_A_LOOK, reason, payout, entries=entries)
     deposits, reason = _find_deposits(session, payout)
     if not deposits:
         status = BatchStatus.BLOCKED
     else:
         status = BatchStatus.PICK_DEPOSIT if reason else BatchStatus.READY
     return ReviewedPayout(
-        file.name,
+        source.name,
         status,
         reason,
         payout,
@@ -190,6 +264,7 @@ def _entries_to_show(session: Session, payout: Payout) -> tuple[JournalEntry, ..
 def _find_deposits(session: Session, payout: Payout) -> tuple[tuple[FeedLine, ...], str]:
     """The open bank lines that could be this payout, and why Jesse must pick; no reason when it is certain."""
     first, last = payout.payout_date, payout.payout_date + DEPOSIT_WINDOW
+    no_deposit = NO_DEPOSIT.format(amount=dollars(payout.net_cents), first=first, last=last)
     lines = session.scalars(
         select(FeedLine)
         .join(Account)
@@ -204,12 +279,14 @@ def _find_deposits(session: Session, payout: Payout) -> tuple[tuple[FeedLine, ..
     if len(named) == 1:
         return named, ""
     in_time = tuple(line for line in lines if first <= line.line_date <= last)
+    if payout.channel == Channel.WHATNOT:  # how a bank words these isn't known, so only the amount and the date count
+        return in_time, "" if len(in_time) == 1 else PICK_DEPOSIT if in_time else no_deposit
     from_ebay = tuple(line for line in in_time if EBAY_IN_BANK_TEXT in line.description.upper())
     if from_ebay:
         return from_ebay, "" if len(from_ebay) == 1 else PICK_DEPOSIT
     if in_time:
         return in_time, NOT_FROM_EBAY
-    return (), NO_DEPOSIT.format(amount=dollars(payout.net_cents), first=first, last=last)
+    return (), no_deposit
 
 
 def _split_shared_deposits(rows: list[ReviewedPayout]) -> list[ReviewedPayout]:
@@ -223,8 +300,8 @@ def _split_shared_deposits(rows: list[ReviewedPayout]) -> list[ReviewedPayout]:
     ]
 
 
-def _book(session: Session, user: User | None, file: PayoutFile, item: ApprovedPayout, stored_name: str) -> BatchResult:
-    (payout,) = ebay_payouts.import_ebay_file(session, user, file.data, stored_name, only_payout=item.payout_ref)
+def _book(session: Session, user: User | None, source: Source, item: ApprovedPayout) -> BatchResult:
+    payout = source.book(session, user, item.payout_ref, kept=True)
     _require_amounts_to_add_up(payout)
     if payout.status != PayoutStatus.POSTED:
         return BatchResult(payout.payout_ref, reconciled=False, payout=payout)
@@ -235,23 +312,17 @@ def _book(session: Session, user: User | None, file: PayoutFile, item: ApprovedP
     return BatchResult(payout.payout_ref, reconciled=True, payout=payout)
 
 
-def _files_by_payout(files: Sequence[PayoutFile]) -> dict[str, PayoutFile]:
-    """The file each payout is in. A file that can't be read is passed over: the review already said so."""
-    file_by_ref: dict[str, PayoutFile] = {}
-    for file in files:
+def _sources_by_payout(sources: Sequence[Source]) -> dict[str, Source]:
+    """Where each payout comes from. A file that can't be read is passed over: the review already said so."""
+    source_by_ref: dict[str, Source] = {}
+    for source in sources:
         try:
-            refs = _payout_refs(file)
+            refs = source.refs()
         except BookkeepingError:
             continue
         for ref in refs:
-            file_by_ref.setdefault(ref, file)
-    return file_by_ref
-
-
-def _payout_refs(file: PayoutFile) -> list[str]:
-    if not ebay_payout.looks_like(decode(file.data)):
-        raise ImportRefused("Not an eBay payout CSV. Whatnot payout files come later.")
-    return ebay_payouts.payout_refs(file.data)
+            source_by_ref.setdefault(ref, source)
+    return source_by_ref
 
 
 def _require_amounts_to_add_up(payout: Payout) -> None:
@@ -259,5 +330,5 @@ def _require_amounts_to_add_up(payout: Payout) -> None:
     if payout.file_amount_cents is not None and payout.file_amount_cents != payout.net_cents:
         raise BookkeepingError(
             f"The rows add up to {dollars(payout.net_cents)}, but the file says {dollars(payout.file_amount_cents)}. "
-            "Download it from eBay again."
+            f"Download it from {ebay_payouts.PLATFORMS[payout.channel].name} again."
         )

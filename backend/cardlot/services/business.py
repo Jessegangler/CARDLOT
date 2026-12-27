@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit, us_time
-from ..errors import BookkeepingError
+from ..errors import BookkeepingError, NotFound
 from ..models import (
     Account,
     BusinessProfile,
@@ -19,6 +19,7 @@ from ..models import (
     JournalEntry,
     JournalLine,
     PeriodLock,
+    TaxChange,
     User,
     utcnow,
 )
@@ -31,6 +32,15 @@ STATES = frozenset(
     "AK AL AR AZ CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY "
     "OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY".split()
 )
+# What the business is, and how it files its federal income taxes. Neither answer follows from the other: a one-owner
+# LLC files on the owner's own return unless it chose to be taxed as a corporation (#514).
+LEGAL_STRUCTURES = ("individual", "llc", "partnership", "corporation", "other", "not_sure")
+OWNERS_RETURN = "owners_return"
+PARTNERSHIP = "partnership"
+CORPORATIONS = ("s_corporation", "c_corporation")
+UNSURE = ("other", "not_sure")
+TAX_TREATMENTS = (OWNERS_RETURN, PARTNERSHIP, *CORPORATIONS, *UNSURE)
+TYPE_CHOICES = {"legal_structure": LEGAL_STRUCTURES, "tax_treatment": TAX_TREATMENTS}
 # Shown until the owner has typed a name.
 NO_NAME = "Your business"
 ROW_ID = 1
@@ -43,12 +53,24 @@ PROFIT_SPLIT_REFERENCE = "Profit split "
 def profile(session: Session) -> BusinessProfile:
     """The saved details, or an empty set that is not saved."""
     return session.get(BusinessProfile, ROW_ID) or BusinessProfile(
-        id=ROW_ID, logo_name="", first_month=1, bank_account_id=0, **dict.fromkeys(FIELDS, "")
+        id=ROW_ID,
+        logo_name="",
+        first_month=1,
+        bank_account_id=0,
+        legal_structure="",
+        tax_treatment="",
+        **dict.fromkeys(FIELDS, ""),
     )
 
 
 def report_name(session: Session) -> str:
     return profile(session).legal_name or NO_NAME
+
+
+def known_as(session: Session) -> str:
+    """For someone who is asked to join: a new business has a name before it has a legal one."""
+    found = profile(session)
+    return found.legal_name or found.display_name or NO_NAME
 
 
 def clock(session: Session) -> int:
@@ -86,14 +108,110 @@ def first_month_fixed_because(session: Session) -> str:
     """Why the first month can't change any more, or "". Closed books and profit splits are cut by it."""
     if session.scalar(select(PeriodLock).limit(1)) is not None:
         return "A month is locked, so the first month of the business year can't change."
-    split = select(JournalEntry.id).where(
-        JournalEntry.source == EntrySource.PARTNER,
-        JournalEntry.reference.startswith(PROFIT_SPLIT_REFERENCE),
-        JournalEntry.reversed_by_entry_id.is_(None),
-    )
-    if session.scalar(split.limit(1)) is not None:
+    if _split_years(session):
         return "A year's profit is split, so the first month of the business year can't change."
     return ""
+
+
+def closed_through(session: Session) -> date | None:
+    """The last day of the newest business year that is closed: its profit is split, or its last month is locked."""
+    closed = {year_bounds(session, year)[1] for year in _split_years(session)}
+    for month in session.scalars(select(PeriodLock.month)):
+        year_end = year_bounds(session, year_of(session, date.fromisoformat(f"{month}-01")))[1]
+        if month == f"{year_end:%Y-%m}":
+            closed.add(year_end)
+    return max(closed, default=None)
+
+
+def _split_years(session: Session) -> set[int]:
+    """The business years whose profit split stands."""
+    references = session.scalars(
+        select(JournalEntry.reference).where(
+            JournalEntry.source == EntrySource.PARTNER,
+            JournalEntry.reference.startswith(PROFIT_SPLIT_REFERENCE),
+            JournalEntry.reversed_by_entry_id.is_(None),
+        )
+    )
+    years = [reference.removeprefix(PROFIT_SPLIT_REFERENCE) for reference in references]
+    return {int(year) for year in years if year.isdigit()}
+
+
+def type_fixed_because(session: Session) -> str:
+    """Why what the business is can't change any more, or "". "Not sure" can always become an answer."""
+    if closed_through(session) is None:
+        return ""
+    return "A business year is closed, so this can't change here. Ask your accountant what a change means."
+
+
+def _clean_type(session: Session, row: BusinessProfile, details: dict[str, str | int]) -> dict[str, str]:
+    """The two answers on what the business is. One left out or empty keeps the one saved."""
+    answers = {}
+    for field, choices in TYPE_CHOICES.items():
+        was = getattr(row, field)
+        answer = details.get(field) or was
+        if answer == was:
+            continue
+        if answer not in choices:
+            raise BookkeepingError("Pick what the business is, and how it files its taxes, from the lists.")
+        if was and was not in UNSURE and (why := type_fixed_because(session)):
+            raise BookkeepingError(why)
+        answers[field] = answer
+    return answers
+
+
+def tax_changes(session: Session) -> list[TaxChange]:
+    """The days the business files another way from, oldest first."""
+    return list(session.scalars(select(TaxChange).order_by(TaxChange.from_day)))
+
+
+def treatments_between(session: Session, first: date, last: date) -> list[str]:
+    """How the business files in these days, in order: more than one when it changed. "" is a question not answered."""
+    ways = [profile(session).tax_treatment]
+    for change in tax_changes(session):
+        if change.from_day <= first:
+            ways = [change.treatment]
+        elif change.from_day <= last and change.treatment != ways[-1]:
+            ways.append(change.treatment)
+    return ways
+
+
+def save_tax_change(session: Session, user: User | None, from_day: date, treatment: str) -> None:
+    """The business files another way from ``from_day`` on. The same day again replaces what it said."""
+    require(user, "change how the business files its taxes", Permission.BUSINESS)
+    if treatment not in TAX_TREATMENTS:
+        raise BookkeepingError("Pick how the business files its taxes from the list.")
+    if not profile(session).tax_treatment:
+        raise BookkeepingError("Answer and save first how the business files its taxes now.")
+    _refuse_closed_day(session, from_day)
+    [was] = treatments_between(session, from_day, from_day)
+    session.merge(TaxChange(from_day=from_day, treatment=treatment))
+    session.flush()
+    said = f"{from_day}: {_plain(treatment)} (was {_plain(was)})"
+    audit.log(session, user, "business.tax_change", "business", ROW_ID, said)
+
+
+def remove_tax_change(session: Session, user: User | None, from_day: date) -> None:
+    """Take back a change that was a mistake: the way from before it goes on."""
+    require(user, "change how the business files its taxes", Permission.BUSINESS)
+    change = session.get(TaxChange, from_day)
+    if change is None:
+        raise NotFound("There is no change on that day.")
+    _refuse_closed_day(session, from_day)
+    session.delete(change)
+    session.flush()
+    said = f"{from_day}: {_plain(change.treatment)}"
+    audit.log(session, user, "business.remove_tax_change", "business", ROW_ID, said)
+
+
+def _refuse_closed_day(session: Session, day: date) -> None:
+    closed = closed_through(session)
+    if closed is not None and day <= closed:
+        raise BookkeepingError(f"The books are closed through {closed}. Pick a later day.")
+
+
+def _plain(answer: str) -> str:
+    """An answer of TYPE_CHOICES as History says it: "s corporation"."""
+    return answer.replace("_", " ")
 
 
 def bank_account_id(session: Session) -> int:
@@ -105,7 +223,7 @@ def bank_choices(session: Session) -> list[Account]:
     """The accounts that can be the business bank: not the cash box, PayPal or Venmo, which have their own rules."""
     others = (acct.PAYPAL, acct.VENMO)
     rows = session.scalars(select(Account).where(Account.active).order_by(Account.name))
-    return [row for row in rows if row.is_bank and row.name not in others and row.code != acct.CASH_ON_HAND]
+    return [row for row in rows if row.is_bank and row.name not in others and row.books_as != acct.CASH_ON_HAND]
 
 
 def bank_fixed_because(session: Session) -> str:
@@ -153,7 +271,12 @@ def save(session: Session, user: User | None, details: dict[str, str | int]) -> 
         if bank not in [account.id for account in bank_choices(session)]:
             raise BookkeepingError("Pick a bank account from the list.")
         cleaned["bank_account_id"] = bank
-    changed = [key.replace("_", " ") for key, value in cleaned.items() if getattr(row, key) != value]
+    cleaned |= _clean_type(session, row, details)
+    changed = [
+        _plain(key) + (f" (was {_plain(was)})" if key in TYPE_CHOICES and (was := getattr(row, key)) else "")
+        for key, value in cleaned.items()
+        if getattr(row, key) != value
+    ]
     for key, value in cleaned.items():
         setattr(row, key, value)
     session.add(row)

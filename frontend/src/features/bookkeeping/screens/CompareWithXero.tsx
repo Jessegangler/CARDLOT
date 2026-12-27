@@ -78,7 +78,7 @@ function Result({ result }: { result: XeroComparison }) {
         The file has journals from {shortDate(result.first_journal_date)} to {shortDate(result.last_journal_date)}.
         Amounts are debits minus credits, so income and money owed are in brackets.
       </p>
-      <div className="xeroCompareScroll">
+      <div className="xeroCompareScroll wide-table">
         <table className="bkTable">
           <thead>
             <tr>
