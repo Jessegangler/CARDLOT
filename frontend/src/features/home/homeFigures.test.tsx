@@ -1,7 +1,9 @@
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { setSeeingAs, type Permission } from "../../lib/whoIsIn";
 import { firstRange } from "../performance/dateRange";
 import { FIGURES, figuresFor, loadFigures, pickedFigures } from "./homeFigures";
+import { MyFigures } from "./MyFigures";
 
 const TODAY = "2026-12-26";
 const seller = (permission: Permission) => ["see_team", "see_cards", "sell"].includes(permission);
@@ -13,6 +15,7 @@ function serverWith(answers: Record<string, unknown>) {
 }
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
   setSeeingAs("");
 });
@@ -36,4 +39,19 @@ it("shows cash and sales tax, but asks for neither while looking as someone else
   setSeeingAs("TEST Ann");
   expect(FIGURES.cash.words(await loadFigures(["cash"], firstRange(TODAY), TODAY))).toBeNull();
   expect(fetched).toHaveBeenCalledTimes(1);
+});
+
+it("shows a dash for a figure that is refused, and the others as usual", async () => {
+  const refused = new Response(JSON.stringify({ detail: "Not with your role." }), { status: 403 });
+  const shipping = { since: null, to_ship: [{}, {}], shipped: [] };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) =>
+      path.startsWith("/api/performance/owners") ? refused : new Response(JSON.stringify(shipping)),
+    ),
+  );
+  render(<MyFigures ids={["to_ship", "cash"]} range={firstRange(TODAY)} today={TODAY} />);
+  expect(await screen.findByText("2")).toBeInTheDocument();
+  expect(screen.getByText("—")).toBeInTheDocument();
+  expect(screen.getByText("Not with your role.")).toBeInTheDocument();
 });

@@ -10,7 +10,7 @@ import { loadSales, type Sale } from "../performance/performanceApi";
 import { metricOf, money, show, type ChartMetric } from "../performance/salesLogic";
 import { loadShipping, type Shipping } from "../sabo/shippingApi";
 
-/** What the figures are read from. Null: not needed for the chosen ones, or not for this person. */
+/** What the figures are read from. Null: not needed for the chosen ones, not for this person, or it failed. */
 export interface FigureData {
   sales: Sale[] | null;
   inventory: InventorySummary | null;
@@ -111,15 +111,29 @@ export const figuresFor = (may: (permission: Permission) => boolean): FigureId[]
 export const pickedFigures = (picked: string[], may: (permission: Permission) => boolean): FigureId[] =>
   figuresFor(may).filter((id) => picked.includes(id));
 
-/** Reads only what the picked figures need. */
-export async function loadFigures(ids: FigureId[], range: DateRange, today: string): Promise<FigureData> {
-  const uses = (source: keyof FigureData) => ids.some((id) => FIGURES[id].source === source);
+export interface LoadedFigures extends FigureData {
+  /** Why a source could not be read. */
+  errors: Partial<Record<keyof FigureData, string>>;
+}
+
+/** Reads only what the picked figures need. One that fails or is refused leaves the others as they are. */
+export async function loadFigures(ids: FigureId[], range: DateRange, today: string): Promise<LoadedFigures> {
+  const errors: LoadedFigures["errors"] = {};
+  const read = async <T>(source: keyof FigureData, load: () => Promise<T>): Promise<T | null> => {
+    if (!ids.some((id) => FIGURES[id].source === source)) return null;
+    try {
+      return await load();
+    } catch (problem) {
+      errors[source] = problem instanceof Error ? problem.message : "Could not load.";
+      return null;
+    }
+  };
   const [sales, inventory, shipping, owners] = await Promise.all([
-    uses("sales") ? loadSales(range.from, range.to) : null,
-    uses("inventory") ? loadInventorySummary() : null,
-    uses("shipping") ? loadShipping() : null,
+    read("sales", () => loadSales(range.from, range.to)),
+    read("inventory", loadInventorySummary),
+    read("shipping", loadShipping),
     // This answer goes by whose login asks, so it isn't there while seeing CARDLOT as someone else.
-    uses("cash") && !whoIsSeen() ? loadOwnersMoney(today, today) : null,
+    whoIsSeen() ? null : read("cash", () => loadOwnersMoney(today, today)),
   ]);
-  return { sales, inventory, shipping, cash: owners?.cash ?? null };
+  return { sales, inventory, shipping, cash: owners?.cash ?? null, errors };
 }

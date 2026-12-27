@@ -4,7 +4,7 @@ import { whoIsSeen } from "../../lib/whoIsIn";
 import { useLoad } from "../bookkeeping/useLoad";
 import { useCardSaved } from "../inventory/cards/cardLink";
 import type { DateRange } from "../performance/dateRange";
-import { Figure, Problem } from "../performance/page";
+import { Figure } from "../performance/page";
 import "../performance/performance.css";
 import { FIGURES, loadFigures, type FigureId } from "./homeFigures";
 
@@ -20,11 +20,11 @@ export function MyFigures({ ids, range, today }: MyFiguresProps) {
   useCardSaved(loaded.reload);
   const hintOf = (id: FigureId) => {
     const { source, hint } = FIGURES[id];
-    return source === "cash" && whoIsSeen() ? "only on their own login" : (hint ?? range.label);
+    if (source === "cash" && whoIsSeen()) return "only on their own login";
+    return loaded.data?.errors[source] ?? hint ?? range.label;
   };
   return (
     <section aria-label="My figures">
-      <Problem error={loaded.error} />
       <div className="perf-figure-row">
         {ids.map((id) => {
           // While other dates load, the old number would stand under the new dates.
