@@ -283,7 +283,7 @@ def test_reports_and_close_over_http(client):
     checks = client.get("/api/bookkeeping/periods/2026-12/close-checks", headers=headers).json()
     assert {check["key"] for check in checks} >= {"feeds_matched", "clearing_empty"}
     without_statement = client.post("/api/bookkeeping/periods/2026-12/lock", headers=headers)
-    assert without_statement.status_code == 400 and "Bank statement" in without_statement.json()["detail"]
+    assert without_statement.status_code == 400 and "agree with the bank statement" in without_statement.json()["detail"]
     with session_scope(client.app.state.session_factory) as session:
         session.add(
             FeedLine(
