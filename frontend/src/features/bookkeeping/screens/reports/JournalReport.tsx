@@ -23,7 +23,7 @@ export function JournalReport({ go }: { go: GoTo }) {
   const journals = (report.data ?? []).filter((journal) => searchText(journal).includes(needle));
 
   return (
-    <Card title="Journal Report" flow="B9 C">
+    <Card title="Journal Report">
       <div className="bkRow rptToolbar">
         <DatePicker range={range} onChange={setRange} />
         <label className="rptControl">

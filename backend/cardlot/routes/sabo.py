@@ -656,7 +656,7 @@ def undo_shipped(kind: shipping.Kind, row_id: int, session: DbSession, user: Cur
 def _ebay(request: Request) -> EbayClient:
     ebay = request.app.state.ebay
     if ebay is None:
-        raise BookkeepingError("eBay is not set up on the server yet (docs/GO_LIVE.md, Sabo and eBay).")
+        raise BookkeepingError("eBay is not set up yet: whoever runs this CARDLOT has to add the keys first.")
     return ebay
 
 

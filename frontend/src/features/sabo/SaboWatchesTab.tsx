@@ -9,7 +9,6 @@ import { payoutPlatforms } from "../bookkeeping/navigation";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { appLink, changeWatch, JOB_NAMES, loadWatches, type Job, type Watch } from "./saboWatchesApi";
 
-const PLAN = "https://github.com/Jessegangler/CARDLOT/issues/153";
 /** What Sabo can't watch yet: each needs an outside connection (#153). No switch, because it would do nothing. */
 const NOT_YET: [string, Feature][] = [
   ["eBay auctions ending soon, and deal alerts", "ebay"],
@@ -59,10 +58,7 @@ export function SaboWatchesTab({ goTo, canChange }: Props) {
           <b>What Sabo can't watch yet</b>
           <div className="sabo-box-note">
             These need a connection{connections ? ` to ${connections}` : ""} that isn't built yet, so there is nothing
-            to switch on.{" "}
-            <a href={PLAN} target="_blank" rel="noreferrer">
-              See the plan
-            </a>
+            to switch on.
           </div>
           <ul className="sabo-not-yet">
             {notYet.map(([item]) => (
