@@ -1,0 +1,66 @@
+/* Narrow, so that the top bar stays one line. */
+.top-bar .help-button {
+  padding-inline: 6px;
+}
+.help {
+  width: min(640px, 100%);
+  box-sizing: border-box;
+  padding: 20px 24px;
+}
+.help-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.help h2:focus {
+  outline: none;
+}
+.help h3 {
+  margin: 18px 0 6px;
+}
+.help-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.help-list button {
+  width: 100%;
+  padding: 11px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--link);
+  font: 600 14px Inter;
+  text-align: left;
+  cursor: pointer;
+}
+.help-go {
+  display: inline-block;
+}
+.help-steps {
+  padding-left: 22px;
+}
+.help-steps li {
+  margin: 12px 0;
+  line-height: 1.5;
+}
+.help-steps .step-picture {
+  margin-top: 10px;
+}
+.help-words {
+  margin: 0;
+}
+.help-words div {
+  margin: 8px 0;
+}
+.help-words dt {
+  font-weight: 700;
+}
+.help-words dt::first-letter {
+  text-transform: uppercase;
+}
+.help-words dd {
+  margin: 2px 0 0;
+}
