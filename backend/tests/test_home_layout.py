@@ -5,9 +5,9 @@ from conftest import sign_in
 from cardlot.models import BusinessRole, Role, User
 from cardlot.services import home_layout, roles
 
-LAYOUT = {"hidden": ["notes"], "desktop": ["boards", "sabo"], "compact": []}
-OTHER = {"hidden": ["sabo"], "desktop": [], "compact": []}
-STANDARD = {"hidden": [], "desktop": [], "compact": []}
+LAYOUT = {"hidden": ["notes"], "desktop": ["boards", "sabo"], "compact": [], "figures": ["to_ship"]}
+OTHER = {"hidden": ["sabo"], "desktop": [], "compact": [], "figures": []}
+STANDARD = {"hidden": [], "desktop": [], "compact": [], "figures": []}
 
 
 def test_a_role_gets_what_the_owner_set_and_may_change_it_unless_locked(client):

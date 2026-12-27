@@ -70,4 +70,7 @@ box goes there too.** `HomeView` and `HomeCompact` draw what `shownBoxes()` give
   role's counts. It never decides what someone may see: a box they may not have isn't offered, whatever is saved.
 - While someone looks at CARDLOT as another person (#583) they see that person's Home, without "Change my Home". The server
   refuses to save it too.
+- **More figures at the top** (`homeFigures.ts`): under the two boxes, only for who picked some. Each is a number another page
+  already shows, with the permission that page needs. Cash and sales tax owed go by whose login asks, so they are a dash
+  while someone looks at CARDLOT as another person.
 - Current listings and Total sales are not on the list until #268 is settled.

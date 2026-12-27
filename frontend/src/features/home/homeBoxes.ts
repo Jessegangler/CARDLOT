@@ -2,10 +2,12 @@
 // it only hides and sorts. What a role may see comes first: a box it may not have is never offered (lib/whoIsIn.ts), and
 // neither is one of something the business doesn't use (lib/features.ts).
 //
-// The figures (Current listings and Total sales) are not on this list: what they show waits for issue #268.
+// The two boxes at the top (Current listings and Total sales) are not on this list: what they show waits for issue #268.
+// Other figures can be added under them (homeFigures.ts).
 
 import { uses } from "../../lib/features";
 import type { Permission } from "../../lib/whoIsIn";
+import type { FigureId } from "./homeFigures";
 import type { ScreenSize } from "../../lib/useScreenSize";
 
 /** Saved on the server, so a name never gets another meaning. */
@@ -27,11 +29,13 @@ export interface HomeLayout {
   /** Units from top to bottom, on a computer, and on a phone or tablet. Empty is the way CARDLOT starts. */
   desktop: string[];
   compact: string[];
+  /** Added at the top, under the two boxes (homeFigures.ts). */
+  figures: string[];
 }
 
 export type LayoutKind = "desktop" | "compact";
 
-export const STANDARD_LAYOUT: HomeLayout = { hidden: [], desktop: [], compact: [] };
+export const STANDARD_LAYOUT: HomeLayout = { hidden: [], desktop: [], compact: [], figures: [] };
 
 export const kindOf = (size: ScreenSize): LayoutKind => (size === "desktop" ? "desktop" : "compact");
 
@@ -135,10 +139,18 @@ export function shownBoxes(layout: HomeLayout, kind: LayoutKind, may: (permissio
   return { shows, places };
 }
 
-export function switchBox(layout: HomeLayout, box: BoxId): HomeLayout {
-  const isHidden = layout.hidden.includes(box);
-  return { ...layout, hidden: isHidden ? layout.hidden.filter((each) => each !== box) : [...layout.hidden, box] };
-}
+const switched = (list: string[], id: string) =>
+  list.includes(id) ? list.filter((each) => each !== id) : [...list, id];
+
+export const switchBox = (layout: HomeLayout, box: BoxId): HomeLayout => ({
+  ...layout,
+  hidden: switched(layout.hidden, box),
+});
+
+export const switchFigure = (layout: HomeLayout, figure: FigureId): HomeLayout => ({
+  ...layout,
+  figures: switched(layout.figures, figure),
+});
 
 /** Puts a unit where another one of its place is now. */
 export function moveUnit(layout: HomeLayout, kind: LayoutKind, id: string, to: string): HomeLayout {
