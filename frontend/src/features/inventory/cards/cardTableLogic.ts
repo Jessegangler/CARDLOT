@@ -113,8 +113,9 @@ export function nextSort(current: Sort, key: SortKey): Sort {
   return { key, ascending: !HIGHEST_FIRST.includes(key) };
 }
 
-/** Cost per card for a group row ("40 cards, $0.25 each"), or the cost for a single card. */
+/** Cost per card for a group row ("40 cards, $0.25 each"), or the cost for a single card. Empty when it isn't sent. */
 export function costLabel(card: CardRow, format: (cents: number) => string): string {
+  if (card.cost_cents === undefined) return "";
   if (card.group_count <= 1) return format(card.cost_cents);
   return `${format(card.cost_cents)} (${card.group_count} cards)`;
 }

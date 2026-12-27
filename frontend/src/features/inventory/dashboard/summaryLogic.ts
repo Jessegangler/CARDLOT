@@ -33,17 +33,24 @@ export function tiles(summary: InventorySummary): Tile[] {
       value: String(summary.cards_in_stock),
       note: uses("grading") ? "Hold, Listed, At grader" : "Hold, Listed",
     },
-    {
-      label: "Cost in stock",
-      value: formatCents(summary.cost_in_stock_cents),
-      note: lowValue.cards > 0 ? "low-value cards included" : "what we paid",
-    },
+    ...(summary.cost_in_stock_cents === undefined
+      ? []
+      : [
+          {
+            label: "Cost in stock",
+            value: formatCents(summary.cost_in_stock_cents),
+            note: lowValue.cards > 0 ? "low-value cards included" : "what we paid",
+          },
+        ]),
     ...(lowValue.cards > 0
       ? [
           {
             label: "Low-value cards",
             value: lowValue.cards.toLocaleString("en-US"),
-            note: `kept by count · ${formatCents(lowValue.cost_cents)}`,
+            note:
+              lowValue.cost_cents === undefined
+                ? "kept by count"
+                : `kept by count · ${formatCents(lowValue.cost_cents)}`,
           },
         ]
       : []),
@@ -56,7 +63,10 @@ export function tiles(summary: InventorySummary): Tile[] {
     {
       label: "Sold this month",
       value: String(sold.cards),
-      note: `${formatCents(sold.sales_cents)} sales · ${signedCents(sold.profit_cents)} profit`,
+      note:
+        sold.sales_cents === undefined || sold.profit_cents === undefined
+          ? "cards"
+          : `${formatCents(sold.sales_cents)} sales · ${signedCents(sold.profit_cents)} profit`,
     },
     {
       label: "Sell-through, 90 days",
@@ -87,7 +97,7 @@ export function ageBars({ stock_by_age: ages }: InventorySummary): { label: stri
   return ages.map((age) => ({ ...age, height: `${Math.round((TALLEST_BAR_PX * age.cards) / most)}px` }));
 }
 
-export function sportBars({ stock_by_sport: sports }: InventorySummary) {
+export function sportBars({ stock_by_sport: sports = [] }: InventorySummary) {
   const most = Math.max(1, ...sports.map((sport) => sport.cost_cents));
   return sports.map(({ sport, cost_cents }) => ({
     label: sport || "No sport",
@@ -96,7 +106,7 @@ export function sportBars({ stock_by_sport: sports }: InventorySummary) {
   }));
 }
 
-export function bestAndWorstLots({ lot_returns: lots }: InventorySummary): { lot: string; label: string }[] {
+export function bestAndWorstLots({ lot_returns: lots = [] }: InventorySummary): { lot: string; label: string }[] {
   const shown = lots.length <= 2 * LOTS_PER_END ? lots : [...lots.slice(0, LOTS_PER_END), ...lots.slice(-LOTS_PER_END)];
   return shown.map((row) => ({ lot: row.lot, label: signedPercent(row.return_percent) }));
 }

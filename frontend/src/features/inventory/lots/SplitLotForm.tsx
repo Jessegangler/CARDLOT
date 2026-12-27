@@ -1,6 +1,7 @@
 // Splits a lot (#293): tick the cards for the new lot, and say how much of its low-value cards goes along. Both lots are
 // shown before it is saved. Nothing is booked.
 
+import { costOfCard } from "../cards/cardsApi";
 import { useState } from "react";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { boughtFor } from "../../performance/lotLogic";
@@ -96,7 +97,7 @@ export function SplitLotForm({ lot, lots, onSaved, onClose }: Props) {
               <span className="card-table-serial">{card.serial}</span> {card.description}
             </span>
             <span className="chip">{STATUS_LABELS[card.status]}</span>
-            <span>{formatCents(card.cost_cents)}</span>
+            <span>{formatCents(costOfCard(card))}</span>
           </label>
         ))}
       </fieldset>

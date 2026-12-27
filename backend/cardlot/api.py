@@ -33,6 +33,7 @@ from .error_answers import add_error_answers
 from .leaked_passwords import is_leaked
 from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
+from .own_keys import OwnKeys
 from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
 from .routes import (
@@ -58,6 +59,7 @@ from .routes import (
     front_desk,
     grading,
     history,
+    home_layout,
     import_previews,
     inventory,
     journals,
@@ -85,12 +87,15 @@ from .routes import (
     sabo_watches,
     sale_records,
     search,
+    see_as,
     setup,
     show_events,
     show_jobs,
     starting_balances,
     statements,
+    support,
     tasks,
+    team,
     todos,
     updates,
     users,
@@ -121,8 +126,10 @@ from .services.download_everything import DownloadMaker
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker, UpdateNews, running_version
+from .services.youtube_connection import YouTubeConnection
 from .sign_in_keys import KeyFileProblem, SignInKeys
 from .troubles import CountSlowPages, Troubles
+from .visibility import HiddenFigures
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +171,8 @@ def create_app(
     ``mailer`` sends the link for a forgotten password, which opens CARDLOT at ``address``.
     ``practice_copy`` tells the browser to say "Practice copy" on every page.
     ``online`` is a CARDLOT on a server, where closing it means it is opened again at once (docs/ONLINE.md).
-    ``key_dir`` is where CARDLOT keeps its own key for the saved sign-ins (not kept when it is None, as in tests).
+    ``key_dir`` is where CARDLOT keeps its own key for the saved sign-ins (not kept when it is None, as in tests), and
+    the keys typed on the Connections page (own_keys.py; without it, it takes none).
     ``business_id`` tells this business from the others on the same server; empty where it is the only one."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
@@ -235,6 +243,7 @@ def create_app(
         ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
 
     app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan, dependencies=[Depends(check_permission)])
+    app.add_middleware(HiddenFigures)
     app.state.session_factory = session_factory
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir
@@ -254,6 +263,9 @@ def create_app(
     app.state.notice_receiver = notice_receiver
     app.state.card_reader = card_reader
     app.state.outside_analytics = OutsideAnalytics(ebay, whatnot_api, youtube_api)
+    app.state.youtube_connection = YouTubeConnection(
+        OwnKeys(key_dir) if key_dir else None, app.state.outside_analytics, youtube_api
+    )
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
@@ -261,6 +273,7 @@ def create_app(
     app.include_router(people.router)
     app.include_router(papers.router)
     app.include_router(roles.router)
+    app.include_router(see_as.router)
     app.include_router(business.router)
     app.include_router(owners.router)
     app.include_router(accounts.router)
@@ -272,6 +285,7 @@ def create_app(
     app.include_router(what_we_track.router)
     app.include_router(calendar.router)
     app.include_router(todos.router)
+    app.include_router(team.router)
     app.include_router(note_subjects.router)
     app.include_router(expense_kinds.router)
     app.include_router(show_jobs.router)
@@ -303,6 +317,7 @@ def create_app(
     app.include_router(download_everything.router)
     app.include_router(person_data.router)
     app.include_router(history.router)
+    app.include_router(home_layout.router)
     app.include_router(inventory.router)
     app.include_router(import_previews.router)
     app.include_router(low_value_cards.router)
@@ -319,6 +334,7 @@ def create_app(
     app.include_router(xero_comparison.router)
     app.include_router(search.router)
     app.include_router(updates.router)
+    app.include_router(support.router)
     add_error_answers(app)
 
     if business_id:

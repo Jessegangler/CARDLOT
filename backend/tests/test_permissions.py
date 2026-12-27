@@ -61,12 +61,19 @@ MAY = {
 # was before permissions counted. Everything that isn't named here was for the approver and the partner, and reading
 # was for all three. A new route that only the approver may use is added to this list.
 APPROVER_ONLY = """
+    POST /connections/youtube/key
+    POST /connections/youtube/channel
+    DELETE /connections/youtube
     POST /papers/agree
     GET /papers/agreements
     PATCH /users/{user_id}
     PUT /business
+    GET /home/roles
+    PUT /home/roles/{role_key}
+    DELETE /home/roles/{role_key}
     PUT /business/logo
     DELETE /business/logo
+    PUT /business/bundle-box
     PUT /business/sports
     PUT /business/kinds
     PUT /business/home-links
@@ -139,6 +146,8 @@ APPROVER_ONLY = """
     GET /backups/restore
     POST /backups/restore/cards/{row_id}/settle
     DELETE /backups/restore/ebay-hold
+    POST /support
+    DELETE /support
     GET /download-everything
     POST /download-everything
     GET /download-everything/{name}
@@ -168,6 +177,7 @@ APPROVER_ONLY = """
     DELETE /roles/{role_id}
     GET /users/{user_id}/permissions
     PUT /users/{user_id}/permissions
+    POST /users/{user_id}/see-as
     GET /people
     POST /people/invitations
     POST /people/invitations/{invitation_id}/send-again
@@ -181,13 +191,17 @@ APPROVER_ONLY = """
 FOR_ALL_THREE = """
     POST /auth/change-password
     POST /auth/sign-out-others
+    DELETE /auth/see-as
     PUT /auth/email
     POST /auth/second-step/start
     POST /auth/second-step/confirm
     POST /auth/second-step/recovery-codes
     POST /auth/second-step/off
     POST /auth/password-again
+    POST /connections/{service}/check
     PUT /users/me/views/{view}
+    PUT /home
+    DELETE /home
     PATCH /users/me
     PUT /users/me/picture
     DELETE /users/me/picture
@@ -216,7 +230,9 @@ def _routes(routes):
 
 
 def _needs_sign_in(dependant) -> bool:
-    return dependant.call is deps.current_user or any(_needs_sign_in(each) for each in dependant.dependencies)
+    return dependant.call in (deps.current_user, deps.person_signed_in) or any(
+        _needs_sign_in(each) for each in dependant.dependencies
+    )
 
 
 def test_every_route_is_in_the_list_and_nothing_else_is(tmp_path):

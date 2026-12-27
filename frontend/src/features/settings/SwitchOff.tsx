@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { personKey } from "../../app/session";
+import { canBePicked } from "../../lib/team";
 import { useAction } from "../bookkeeping/useLoad";
-import { homeTeam } from "../home/homeTeam";
 import { shownName, switchOff, type Person } from "./usersApi";
 
 interface Props {
@@ -18,10 +18,7 @@ export function SwitchOff({ person, people, done, close }: Props) {
   const action = useAction();
   const name = shownName(person);
   // Only who has a board on Home, or the to-dos would be on nobody's.
-  const boards = homeTeam().map(({ id }) => id);
-  const others = people.filter(
-    (each) => each.id !== person.id && !each.switched_off && boards.includes(personKey(each)),
-  );
+  const others = people.filter((each) => each.id !== person.id && !each.switched_off && canBePicked(personKey(each)));
   const count = person.open_todos;
 
   return (

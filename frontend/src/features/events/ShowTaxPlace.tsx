@@ -11,7 +11,7 @@ import type { Update } from "./CardShowPage";
 import { setTaxPlace } from "./eventsApi";
 
 export function ShowTaxPlace({ show, update }: { show: OpenShow; update: Update }) {
-  const isFixed = show.sales.length > 0 || show.buys.some((buy) => buy.cards_out.length > 0);
+  const isFixed = show.sales.length > 0 || (show.buys ?? []).some((buy) => buy.cards_out.length > 0);
   if (!collectsSalesTax() || isFixed || !can("sell")) return null;
   return <PickPlace show={show} update={update} />;
 }

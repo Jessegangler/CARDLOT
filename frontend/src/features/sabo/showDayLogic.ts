@@ -21,6 +21,8 @@ export interface Draft {
   key: string;
   /** "" until someone is picked. */
   owner: string;
+  /** The job's usual person, when they can't be picked any more. */
+  gone?: string;
   text: string;
   due: string;
 }
@@ -63,6 +65,7 @@ export function draftsFor(show: Show, jobs: ShowJob[], team: readonly string[]):
   return jobs.map(({ id, owner, job, due_after }) => ({
     key: `show job ${id}, event ${show.eventId}, ${show.day}`,
     owner: team.includes(owner) ? owner : "",
+    ...(owner && !team.includes(owner) ? { gone: owner } : {}),
     text: `${job} (${show.name})`,
     due: addDays(show.day, due_after),
   }));

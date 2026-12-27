@@ -70,7 +70,7 @@ export function saleCardOf(card: CardRow): SaleCard {
     serial: card.serial,
     description: card.description,
     price: card.listed_price_cents ? formatCents(card.listed_price_cents).replace("$", "") : "",
-    costCents: Math.floor(card.cost_cents / Math.max(card.group_count, 1)),
+    costCents: card.cost_cents === undefined ? undefined : Math.floor(card.cost_cents / Math.max(card.group_count, 1)),
     consignment: card.consignment,
     lowest_price_cents: card.lowest_price_cents,
     hasPhoto: card.has_front_photo,

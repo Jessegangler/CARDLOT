@@ -28,8 +28,6 @@ export interface WorkerName {
   now: boolean;
 }
 
-const COLORS = ["#d7263d", "#1f4fd1", "#1f9d55", "#a85a00", "#7b3fb5", "#0b7a87"];
-
 let owners: readonly Owner[] = [];
 let workers: readonly WorkerName[] = [];
 let signedInId: number | undefined;
@@ -78,15 +76,6 @@ export function firstPick(me: string = ""): string {
 
 /** The name an owner's to-dos and notes are kept under: their login's, as app/session.ts makes it. */
 export const boardId = (owner: Owner): string => capital(owner.username || owner.key);
-
-/** Whose to-dos and notes Home shows. */
-export const boardIds = (): string[] => currentOwners().map(boardId);
-
-/** The color of a person by their board's name: always the same one. Undefined for who is no owner. */
-export function ownerColor(board: string): string | undefined {
-  const at = owners.findIndex((owner) => boardId(owner) === board);
-  return at < 0 ? undefined : COLORS[at % COLORS.length];
-}
 
 /** "partner" where there are more owners. A business with one owner never reads it. */
 export const ownerWord = (): "owner" | "partner" => (currentOwners().length > 1 ? "partner" : "owner");

@@ -15,7 +15,7 @@ import { money, show } from "../../performance/salesLogic";
 import { cardLink, useCardSaved } from "../cards/cardLink";
 import { CardFilterPanel } from "../cards/CardFilterPanel";
 import { NO_FILTERS, countFilters } from "../cards/cardTableLogic";
-import { loadCards, loadFilterChoices, type CardFilters, type CardRow } from "../cards/cardsApi";
+import { costOfCard, loadCards, loadFilterChoices, type CardFilters, type CardRow } from "../cards/cardsApi";
 import "../inventory.css";
 import {
   NOT_IN_THE_SHEET,
@@ -273,7 +273,7 @@ function Unlisted({ cards }: { cards: CardRow[] }) {
       <span>
         {card.serial} · {card.description}
       </span>
-      <b>{money(card.cost_cents, true)}</b>
+      <b>{money(costOfCard(card), true)}</b>
     </button>
   ));
 }

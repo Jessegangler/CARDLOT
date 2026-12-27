@@ -272,7 +272,7 @@ export function attentionItems(summary: InventorySummary): AttentionItem[] {
       tab: "db",
     });
   }
-  const worst = [...summary.lot_returns].sort((a, b) => a.return_percent - b.return_percent)[0];
+  const worst = [...(summary.lot_returns ?? [])].sort((a, b) => a.return_percent - b.return_percent)[0];
   if (worst && worst.return_percent < 0) {
     items.push({
       title: `${worst.lot} is only ${100 + worst.return_percent}% paid back.`,

@@ -2,6 +2,7 @@
 // special about a card, and ranges for money and dates. Every filter set must match.
 
 import { useState, type ReactNode } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { sportIcon } from "./cardEditLogic";
 import {
   FLAG_FILTERS,
@@ -84,10 +85,20 @@ export function CardFilterPanel({ filters, choices, change }: CardFilterPanelPro
         ))}
       </div>
       <div className="card-filter-ranges">
-        <Range label="Cost">
-          <Amount cents={filters.cost_min_cents} label="Lowest cost" set={(cents) => set({ cost_min_cents: cents })} />
-          <Amount cents={filters.cost_max_cents} label="Highest cost" set={(cents) => set({ cost_max_cents: cents })} />
-        </Range>
+        {can("see_cost") ? (
+          <Range label="Cost">
+            <Amount
+              cents={filters.cost_min_cents}
+              label="Lowest cost"
+              set={(cents) => set({ cost_min_cents: cents })}
+            />
+            <Amount
+              cents={filters.cost_max_cents}
+              label="Highest cost"
+              set={(cents) => set({ cost_max_cents: cents })}
+            />
+          </Range>
+        ) : null}
         <Range label="Listed price">
           <Amount
             cents={filters.listed_price_min_cents}

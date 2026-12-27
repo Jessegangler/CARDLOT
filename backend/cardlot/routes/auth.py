@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..deps import (
     CurrentUser,
     DbSession,
+    PersonSignedIn,
     SessionToken,
     account_of,
     device_of,
@@ -89,11 +90,13 @@ class MeOut(SignedInOut):
     """``sign_in_on``: the CARDLOT_SIGN_IN setting. While it is off the browser signs itself in, so the app shows no
     Log out and no password form; both appear by themselves at go-live.
     ``second_step_missing``: they can do nothing until they set up the second step.
-    ``more_businesses``: they can switch to another one on this server, or make one, so the menu offers it (#443)."""
+    ``more_businesses``: they can switch to another one on this server, or make one, so the menu offers it (#443).
+    ``seen_by``: the name of who looks at CARDLOT as this person (services/see_as.py), or null."""
 
     sign_in_on: bool
     second_step_missing: bool
     more_businesses: bool
+    seen_by: str | None = None
 
 
 class SignInResponse(BaseModel):
@@ -374,12 +377,13 @@ def sign_out_others(user: CurrentUser, session: DbSession, token: SessionToken) 
 
 
 @router.get("/me")
-def me(request: Request, user: CurrentUser, session: DbSession) -> MeOut:
+def me(request: Request, user: CurrentUser, signed_in: PersonSignedIn, session: DbSession) -> MeOut:
     return MeOut(
         **SignedInOut.for_browser(request, user).model_dump(),
         sign_in_on=bool(request.app.state.sign_in_required),
-        second_step_missing=second_step_missing(request, session, user),
+        second_step_missing=second_step_missing(request, session, signed_in),
         more_businesses=has_front_desk(request) and request.headers.get(MORE_BUSINESSES) == YES,
+        seen_by=None if signed_in.id == user.id else signed_in.display_name or signed_in.username,
     )
 
 

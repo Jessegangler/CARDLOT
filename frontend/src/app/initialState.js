@@ -22,6 +22,8 @@ export function appInitialState(logic) {
     meId: null,
     role: "",
     roleName: "",
+    /** The name of who looks at CARDLOT as this person, or "" (SeeingAsBanner.tsx). */
+    seenBy: "",
     toast: "",
     loginName: "",
     loginPassword: "",

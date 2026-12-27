@@ -176,9 +176,8 @@ Once a month it brings one business back by itself, another one each time, in a 
 counts the cards, entries and photos. `cardlot-offsite status` says when the copy and the test last worked, what is
 wrong, and how many seconds bringing that business back took.
 
-**Not before accounts can be closed** (#587): closing one promises that its backups go too. This copy keeps month ends
-for a year, so don't switch it on until a business that was deleted at the front desk leaves the copy as well, with the
-old lists of logins (#445).
+**A business whose account is closed leaves the copy too:** the first copy after it is deleted takes it out of all the
+older ones, with the old lists of logins.
 
 ## A lost server
 
@@ -198,15 +197,49 @@ Count on an hour for the new server, and a few minutes for each business. The we
 - `cardlot-desk health` shows for each business: its version, when it was last used and backed up, which connections are
   broken, how far its set-up is, and the errors and slow pages of the last 7 days. **Never what it sells or earns.** An
   error is a kind and a place in the code. Its own words can hold a buyer's name, so they stay in the server's journal.
+- **Looking inside a business** takes its owner's yes: Settings › Users › "Let CARDLOT support in for 24 hours". Then
+  whoever has `cardlot-desk may-help <email>` signs in with their own login and second step, and picks that business.
+  They see its pages and change nothing. Everyone there sees a line on every page while it lasts, and it is in their
+  History. `may-help-no-more` stops it for that person.
 - [The watcher](../watcher/README.md) runs at another company. It sends a message when CARDLOT is down or something is
   wrong, and has the public status page.
+
+## Our own access
+
+For whoever keeps the server running. **Do these before a real business is on it.**
+
+- **A key and a code to sign in to the server.** Set it up while you are signed in, and keep that window open until a
+  second one gets in:
+  1. `apt-get install -y libpam-google-authenticator`, then `google-authenticator` as the user you sign in with. Scan
+     the code with an authenticator app, and keep the emergency codes.
+  2. In `/etc/pam.d/sshd`, put `auth required pam_google_authenticator.so` in place of the line `@include common-auth`.
+  3. Put this in `/etc/ssh/sshd_config.d/00-cardlot.conf`, and do `sshd -t && systemctl restart ssh`:
+
+     ```
+     PasswordAuthentication no
+     KbdInteractiveAuthentication yes
+     AuthenticationMethods publickey,keyboard-interactive
+     ```
+
+- **The same second step everywhere else that opens CARDLOT:** the server's host, the web address, GitHub, Cloudflare,
+  eBay, Plaid, the storage for the copy and the mailbox that all of these send a new password to.
+- **Every key in one password manager** that two people can open, and nowhere else but on the server: the settings in
+  `/etc/cardlot`, and `second-step.key`. Never in a chat, an email or the repo. When someone stops helping, change what
+  they knew, and do `cardlot-desk may-help-no-more <email>`.
+- **Encrypted disks:** pick a host that says so, or turn it on when you make the server. The copy at the other company
+  is always locked before it goes.
+- **Only made-up data** in tests, in the practice copy and on a server to try things on. Never a copy of a real business.
+- **Packages from outside** are checked for known holes every Monday (`.github/workflows/packages.yml`). What it finds
+  becomes an issue.
+- **A security problem** can be reported by anyone, at the bottom of every page. What to do after a break-in, and whom to
+  tell by when, is in the folder for the lawyer.
 
 ## What is where
 
 | What                                                                                                 | Where                                                                                                                                             |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Database, uploads and the daily backups of business 1                                                | `/var/lib/cardlot/1`                                                                                                                              |
-| Its own key for the eBay and bank sign-ins                                                           | `/var/lib/cardlot-key/1`                                                                                                                          |
+| Its own key for the eBay and bank sign-ins, and the keys typed on the Connections page               | `/var/lib/cardlot-key/1`                                                                                                                          |
 | The front desk's list of businesses and logins, with a copy of each of the last 14 days in `backups` | `/var/lib/cardlot-desk`                                                                                                                           |
 | Settings and keys, for every business. Never in the repo or a chat                                   | `/etc/cardlot/settings.env`, then `systemctl restart cardlot`                                                                                     |
 | The versions that run, and `business/1`, a link to the one of business 1. CARDLOT can't change them  | `/opt/cardlot-versions`                                                                                                                           |
@@ -220,7 +253,7 @@ Count on an hour for the new server, and a few minutes for each business. The we
 - `CARDLOT_ONLINE=on`: CARDLOT refuses to start with sign-in switched off.
 - Only Caddy is on the internet, always with HTTPS. The front desk listens only inside the server, and only it can reach
   a business.
-- A business can write in its own data folder and the folder of its key, and nowhere else. The folders, programs and
+- A business can write in its own data folder and the folder of its keys, and nowhere else. The folders, programs and
   sockets of the others aren't there for it, not even to see (`cardlot@.service`).
 - Each business has its own limit on memory and shares the processor evenly, so a huge import in one doesn't stop the
   others.

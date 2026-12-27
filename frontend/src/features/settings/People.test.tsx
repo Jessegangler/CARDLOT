@@ -16,6 +16,7 @@ const waiting = { id: 5, name: "TEST Sam", email: "sam@example.com", role: "part
 const invitation = { ...waiting, works: false, works_until: "2026-12-01T12:00:00Z" };
 
 let people: ReturnType<typeof person>[];
+let canSeeAs: boolean;
 const say = vi.fn();
 const fetched = vi.fn();
 /** What was sent to an address, if anything was. */
@@ -27,10 +28,19 @@ const click = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 
 beforeEach(() => {
   say.mockClear();
+  canSeeAs = true;
   people = [person(1, "test-boss", "approver"), person(2, "lucas", "partner"), person(3, "jaren", "partner")];
   fetched.mockReset().mockImplementation(async (path: string) => {
+    if (path === "/api/team") {
+      const members = people.map(({ username }) => ({
+        id: username[0].toUpperCase() + username.slice(1),
+        active: true,
+      }));
+      return new Response(JSON.stringify({ members }));
+    }
     if (path === "/api/roles") return new Response(JSON.stringify(roles));
-    if (path === "/api/people") return new Response(JSON.stringify({ people, invitations: [invitation] }));
+    if (path === "/api/people")
+      return new Response(JSON.stringify({ people, invitations: [invitation], can_see_as: canSeeAs }));
     if (path.startsWith("/api/people/invitations")) {
       return new Response(JSON.stringify({ invitation, link: "http://localhost:5173/#/invitation/test" }));
     }
@@ -92,4 +102,18 @@ it("changes the last day of someone's login, never an approver's", async () => {
   fireEvent.change(screen.getByLabelText(/Last day of the login/), { target: { value: "" } });
   click("Save");
   await waitFor(() => expect(sentTo("/api/people/3/last-day")).toEqual({ last_day: null }));
+});
+
+it("offers to see CARDLOT as someone who can sign in, where the server can do that", async () => {
+  people[2].switched_off = true;
+  render(<UsersTab me={1} say={say} />);
+  expect(await screen.findByRole("button", { name: "See CARDLOT as lucas" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "See CARDLOT as test-boss" })).toBeNull(); // nobody themselves
+  expect(screen.queryByRole("button", { name: "See CARDLOT as jaren" })).toBeNull();
+  cleanup();
+
+  canSeeAs = false; // behind a front desk
+  render(<UsersTab me={1} say={say} />);
+  expect(await screen.findByRole("button", { name: "Switch off lucas" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^See CARDLOT as/ })).toBeNull();
 });

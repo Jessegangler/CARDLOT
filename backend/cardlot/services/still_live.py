@@ -122,7 +122,9 @@ def listed_among(session: Session, card_ids: list[int]) -> list[LiveCard]:
 def to_list_again(session: Session) -> list[StillLiveOnEbay]:
     """Cards whose listing CARDLOT made was ended because they left, and that came back unsold: from a Whatnot show, or
     because the sale was undone. A person says whether to list them again. Not the bundle box: it never goes to eBay."""
-    from .whatnot import BUNDLE_BOX  # here, so the two modules never import each other
+    from .whatnot import bundle_box  # here, so the two modules never import each other
+
+    box_name = bundle_box(session)["name"]
 
     latest: dict[int, StillLiveOnEbay] = {}
     for row in session.scalars(select(StillLiveOnEbay).order_by(StillLiveOnEbay.id)):
@@ -137,7 +139,7 @@ def to_list_again(session: Session) -> list[StillLiveOnEbay]:
         and row.card.status == CardStatus.HOLD
         and row.card.group_count == 1
         and not row.card.ebay_order_id
-        and row.card.location != BUNDLE_BOX
+        and row.card.location != box_name
         and not on_open_whatnot_show(session, row.card)
     ]
 

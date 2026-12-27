@@ -2,7 +2,7 @@
 // opens the page it happened on. The desktop has a slideshow of the same steps (WeekReel.tsx).
 
 import { areaInfo, linkFor, type AppLink } from "../operations/history/historyLinks";
-import type { TeamMember } from "./homeTeam";
+import type { TeamMember } from "../../lib/team";
 import "./home.css";
 import { useWeekSlides, whatOf, whenOf } from "./useWeekSlides";
 

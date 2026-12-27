@@ -274,3 +274,51 @@
   list-style: none;
   font-family: monospace;
 }
+
+/* What one person or a role can do, line by line (#583). */
+.set-ticks-window {
+  width: min(100%, 720px);
+}
+.set-ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.set-ticks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.set-ticks input {
+  flex: none;
+}
+
+/* The colors to pick from for a board on Home (BoardColors.tsx). */
+.set-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.set-color {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.set-color[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--ink);
+}
+@media (pointer: coarse) {
+  .set-color {
+    width: 44px;
+    height: 44px;
+  }
+}

@@ -93,7 +93,12 @@ function SubmissionCard({ submission, today, saved }: { submission: Submission; 
             {due ? ` · expected ${dayLabel(due)}` : ""}
           </span>
           <span>
-            {formatCents(added)} added to cost{returned ? ` · ${countCards(returned)} already back` : ""}
+            {[
+              can("see_cost") ? `${formatCents(added)} added to cost` : "",
+              returned ? `${countCards(returned)} already back` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         </div>
         <span className="grading-due">{note.text}</span>
@@ -185,7 +190,9 @@ function CardList({ cards }: { cards: SentCard[] }) {
           <span {...cardLink({ id: card.id, title: card.description })}>
             {card.description} <span className="grading-serial">{card.serial}</span>
           </span>
-          {card.added_cents === null ? null : <span>+{formatCents(card.added_cents)}</span>}
+          {card.added_cents === null || card.added_cents === undefined ? null : (
+            <span>+{formatCents(card.added_cents)}</span>
+          )}
         </li>
       ))}
     </ul>

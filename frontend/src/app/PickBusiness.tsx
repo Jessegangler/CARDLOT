@@ -12,6 +12,8 @@ interface Business {
 interface Businesses {
   businesses: Business[];
   may_make: boolean;
+  /** For CARDLOT support: the businesses whose owner lets them look now. */
+  to_help?: Business[];
 }
 
 interface NewBusiness {
@@ -37,14 +39,22 @@ export function PickBusiness({ opened, logOut }: Props) {
   };
   const error = opening.error || mine.error;
 
+  const button = ({ number, name }: Business, className: string) => (
+    <button key={number} className={className} type="button" disabled={opening.busy} onClick={enter(number)}>
+      {name}
+    </button>
+  );
+
   return (
     <>
-      {mine.data?.businesses.map(({ number, name }) => (
-        <button key={number} className="btn" type="button" disabled={opening.busy} onClick={enter(number)}>
-          {name}
-        </button>
-      ))}
-      {mine.data?.businesses.length === 0 ? (
+      {mine.data?.businesses.map((each) => button(each, "btn"))}
+      {mine.data?.to_help?.length ? (
+        <>
+          <div style={{ fontSize: "14px" }}>These let you look now, as support:</div>
+          {mine.data.to_help.map((each) => button(each, "btn2"))}
+        </>
+      ) : null}
+      {mine.data?.businesses.length === 0 && !mine.data.to_help?.length ? (
         <div style={{ fontSize: "14px" }}>You don&apos;t work at a business here. Ask its owner to invite you.</div>
       ) : null}
       {error ? (
