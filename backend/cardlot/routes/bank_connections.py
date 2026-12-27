@@ -150,7 +150,9 @@ def disconnect(connection_id: int, request: Request, session: DbSession, user: C
 def _plaid(request: Request) -> PlaidClient:
     plaid = request.app.state.plaid
     if plaid is None:
-        raise BookkeepingError("Live bank feeds are not set up yet: whoever runs this CARDLOT has to add the keys first.")
+        raise BookkeepingError(
+            "Live bank feeds are not set up yet: whoever runs this CARDLOT has to add the keys first."
+        )
     return plaid
 
 
