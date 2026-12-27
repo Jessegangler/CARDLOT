@@ -22,9 +22,11 @@ export const NEWS: News[] = [
       "Type in your sales tax rates by state, and see what each state is owed for each period.",
       "Keep a list of the owners and their shares. When a share changes, say from which day.",
       "Add your own kinds of expenses.",
+      "Pick the main color of CARDLOT, in Settings under My business.",
       "Look at a bank statement before you bring it in.",
       "Bring in every past entry from QuickBooks.",
       "Press the question mark at the top of any page for a short guide to what you can do there.",
+      "Write your own text for under every eBay listing, in Settings under My business.",
     ],
   },
   {
