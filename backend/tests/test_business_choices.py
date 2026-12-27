@@ -24,3 +24,13 @@ def test_only_a_web_page_can_be_a_shortcut(client):
 
 """Things CARDLOT starts one way and each business can set its own (#494): the shortcuts on Home, the price groups,
 the sports offered, and in features.py what the business uses."""
+
+
+def test_only_the_owner_changes_the_main_color_and_everyone_sees_it(client):
+    owner, accountant = sign_in(client, "test-approver"), sign_in(client, "test-accountant")
+    color = "/api/business/main-color"
+    assert client.get("/api/business", headers=accountant).json()["main_color"] == "red"
+    assert client.put(color, headers=accountant, json={"color": "blue"}).status_code == 403
+    assert client.put(color, headers=owner, json={"color": "url(x)"}).status_code == 400
+    assert client.put(color, headers=owner, json={"color": "blue"}).status_code == 200
+    assert client.get("/api/business", headers=accountant).json()["main_color"] == "blue"

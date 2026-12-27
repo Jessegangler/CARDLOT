@@ -83,7 +83,7 @@ body .perf-insight {
     0 6px 10px rgba(10, 31, 68, 0.24);
 }
 .btn {
-  --raised-button-edge: #8f1426;
+  --raised-button-edge: color-mix(in srgb, var(--main) 67%, #000);
 }
 
 /* On paper an invoice is flat. */
