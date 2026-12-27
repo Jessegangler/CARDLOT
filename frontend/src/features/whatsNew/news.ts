@@ -28,6 +28,7 @@ export const NEWS: News[] = [
       "Look at a bank statement before you bring it in.",
       "Put your own name and logo on the sign-in page, in Settings under My business.",
       "Bring in every past entry from QuickBooks.",
+      "Press the question mark at the top of any page for a short guide to what you can do there.",
       "The bell tells you when the connection to Whatnot or YouTube needs you, and what to do.",
       "Write your own text for under every eBay listing, in Settings under My business.",
     ],
