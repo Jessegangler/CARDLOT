@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..db import start_transaction
-from ..errors import BookkeepingError, NotFound
+from ..errors import BookkeepingError, Figures, NotFound
 from ..models import Card, CardPhoto, CardStatus, SealedOpening, SealedOpeningCard, User
 from ..money import Cents, dollars
 from ..permissions import Permission, require
@@ -47,8 +47,10 @@ class Opened:
 
 
 def open_one(session: Session, user: User | None, card_id: int, came_out: Sequence[NewCard], opened_on: date) -> Opened:
-    """Open one of them. The cards are bought when the box was, and are in its lot."""
+    """Open one of them. The cards are bought when the box was, and are in its lot. Sharing out what the box cost takes
+    someone who may see it: anyone else would have to guess, and a right guess gives it away."""
     require(user, "log cards", Permission.EDIT_CARDS)
+    require(user, "share out what a sealed box cost", Permission.SEE_COST)
     start_transaction(session)
     box = load_own_card(session, card_id)
     _check_can_open(session, box)
@@ -66,7 +68,8 @@ def open_one(session: Session, user: User | None, card_id: int, came_out: Sequen
     if total != cost_cents:
         raise BookkeepingError(
             f"The cards cost {dollars(total)} together, but {box.serial} cost {dollars(cost_cents)}. "
-            "Share out exactly that."
+            "Share out exactly that.",
+            Figures.COST,
         )
     opening = SealedOpening(card_id=box.id, opened_on=opened_on, cost_cents=cost_cents)
     session.add(opening)

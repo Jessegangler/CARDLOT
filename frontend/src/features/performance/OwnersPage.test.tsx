@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setFirstMonth } from "../../lib/businessYear";
-import { setPermissions } from "../../lib/whoIsIn";
+import { setPermissions, setSeeingAs } from "../../lib/whoIsIn";
 import { OwnersPage } from "./OwnersPage";
 import * as api from "./ownersMoneyApi";
 import { linesToRead, minutesOf, periodWith, rateOf, whatWasKept } from "./ownersMoneyLogic";
@@ -56,6 +56,7 @@ describe("what each owner gets", () => {
   afterEach(() => {
     cleanup();
     setPermissions(undefined);
+    setSeeingAs("");
     setFirstMonth(1);
     vi.restoreAllMocks();
   });
@@ -128,6 +129,14 @@ describe("what each owner gets", () => {
   it("reads rates and hours as people type them", () => {
     expect(["24", "24.5%", "", "0", "100", "abc"].map(rateOf)).toEqual([2400, 2450, null, ...Array(3).fill(undefined)]);
     expect(["1.5", "1:30", "", "25", "0"].map(minutesOf)).toEqual([90, 90, null, null, null]);
+  });
+
+  it("says why it shows nothing while someone looks as another person, and asks for nothing", async () => {
+    setSeeingAs("TEST Ann");
+    const load = open(SHOWN);
+    expect(screen.getByText(/TEST Ann can open this page/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(load).not.toHaveBeenCalled();
   });
 
   it("lets only who sets up the business say who sees it", async () => {

@@ -64,7 +64,7 @@ interface FiguresProps {
 
 function Figures({ summary, openTab, openStream, goLots }: FiguresProps) {
   const sports = sportBars(summary);
-  const noSports = sports.length > 0 && summary.stock_by_sport.every(({ sport }) => !sport);
+  const noSports = sports.length > 0 && (summary.stock_by_sport ?? []).every(({ sport }) => !sport);
   const lots = bestAndWorstLots(summary);
   const show = summary.next_show;
   return (
@@ -135,10 +135,10 @@ function Figures({ summary, openTab, openStream, goLots }: FiguresProps) {
               </div>
             ))}
           </div>
-          <div className="lbl" style={{ marginTop: "18px" }}>
+          <div className="lbl" style={{ marginTop: "18px" }} hidden={!summary.stock_by_sport}>
             Stock by sport
           </div>
-          {sports.length === 0 ? <div className="card-table-count">No cards in stock yet.</div> : null}
+          {summary.stock_by_sport?.length === 0 ? <div className="card-table-count">No cards in stock yet.</div> : null}
           {noSports ? (
             <div className="card-table-count">
               Requires a sport on the cards. The sheet’s Sport column is blank; set it on Card details.

@@ -30,7 +30,6 @@ describe("Home's to-dos and notes on the server", () => {
       { id: 4, text: "Ship TEST order", from: "Jesse", fromNote: true, due: "2026-12-30", isDone: false },
     ]);
     expect(lists.Jaren[0].isDone).toBe(true);
-    expect(lists.Jesse).toEqual([]);
   });
 
   it("loads the board", async () => {

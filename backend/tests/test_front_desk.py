@@ -557,6 +557,14 @@ def test_a_business_has_one_first_owner_and_believes_only_the_desk(business):
     assert again.status_code == 400 and "has an owner already" in again.json()["detail"]
 
 
+def test_a_malformed_request_is_answered_without_the_password(two):
+    sent = {"username": SAM, "password": [PASSWORD]}
+    at_desk = two.browser().post("/api/auth/sign-in", json=sent)
+    from_desk = TestClient(two.server.apps[1]).post("/front-desk/let-in", json=[PASSWORD], headers={FROM_DESK: "yes"})
+    assert [at_desk.status_code, from_desk.status_code] == [422, 422]
+    assert PASSWORD not in at_desk.text + from_desk.text
+
+
 def test_on_a_pc_there_is_no_such_door(client):
     answer = client.post("/front-desk/first-owner", json=FIRST_OWNER, headers={FROM_DESK: "yes"})
     assert answer.status_code == 404

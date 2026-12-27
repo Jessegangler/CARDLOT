@@ -6,13 +6,13 @@ import re
 
 from ...models import CardStatus, Channel
 
-# The first that fits. "Not listed" must be read before "listed", and "not opened" before "opened".
+# "Sold unopened" is sold, so these words only say that a box is in stock when nothing else in the cell fits.
+NOT_OPENED = re.compile(
+    r"\b(?:(?:not|never|\w+n['’]?t) (?:(?:yet|been|be) )*|un[- ]?|to be )(?:opened|ripped)\b", re.IGNORECASE
+)
+# The first that fits. "Not listed" must be read before "listed".
 STATUS_WORDS = (
     (CardStatus.HOLD, r"unsold|unlisted|not (?:yet )?(?:sold|listed|for sale)|to (?:be )?list|need(?:s)? list\w*"),
-    (
-        CardStatus.HOLD,
-        r"(?:(?:not|never|\w+n['’]?t) (?:(?:yet|been|be) )*|un[- ]?|to be )(?:opened|ripped)",
-    ),
     (CardStatus.GIVEN_AWAY, r"given? away|giveaway|gift\w*|donated"),
     (CardStatus.LOST, r"lost|missing|stolen|destroyed"),
     (CardStatus.OPENED, r"opened|ripped"),
@@ -45,8 +45,9 @@ NO = {"no", "n", "false", "0"}
 
 def read_status(text: str) -> CardStatus | None:
     """None when their word is not one we know."""
-    found = next((status for status, words in STATUS_WORDS if _says(words, text)), None)
-    return CardStatus.HOLD if found is None and is_a_place(text) else found
+    other_words = NOT_OPENED.sub(" ", text)
+    found = next((status for status, words in STATUS_WORDS if _says(words, other_words)), None)
+    return CardStatus.HOLD if found is None and (other_words != text or is_a_place(text)) else found
 
 
 def is_a_place(text: str) -> bool:

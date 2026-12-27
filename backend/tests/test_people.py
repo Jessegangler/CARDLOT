@@ -11,7 +11,7 @@ from test_roles import add, give
 from cardlot.db import session_scope
 from cardlot.errors import BookkeepingError
 from cardlot.models import AuditLog, Invitation, Role, User
-from cardlot.services import auth
+from cardlot.services import auth, roles
 from cardlot.services.invitations import PAGE, WORKS_FOR
 from cardlot.services.password_links import new_link
 
@@ -133,11 +133,13 @@ def test_a_link_stops_when_its_sender_may_not_give_the_role_any_more(client, app
     assert accept(client, again).status_code == 200
 
 
-def test_only_who_may_add_people_invites_and_never_a_role_that_cant_be_given(client, approver, partner_id):
+def test_only_who_may_add_people_invites_and_never_a_role_that_cant_be_given(client, approver, partner_id, monkeypatch):
     partner = sign_in(client, "test-partner")
     assert client.post(INVITATIONS, json=SAM, headers=partner).status_code == 403
     assert client.get(PEOPLE, headers=partner).status_code == 403
-    assert client.post(INVITATIONS, json=SAM | {"role": "seller"}, headers=approver).status_code == 400
+    with monkeypatch.context() as patch:
+        patch.setattr(roles, "FIGURES_ARE_LEFT_OUT", False)
+        assert client.post(INVITATIONS, json=SAM | {"role": "seller"}, headers=approver).status_code == 400
     assert client.post(INVITATIONS, json=SAM | {"email": "a@b.c\nBcc: d@e.f"}, headers=approver).status_code == 400
     invite(client, approver)
     assert client.post(INVITATIONS, json=SAM, headers=approver).status_code == 400  # one per address

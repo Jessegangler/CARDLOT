@@ -9,7 +9,11 @@ import { GAMES, isSealed, type CardKind } from "./kinds";
 export const costOfOne = (box: { cost_cents: number; group_count: number }): number =>
   Math.floor(box.cost_cents / Math.max(box.group_count, 1));
 
-export const canOpen = (card: CardRecord): boolean => isSealed(card.kind ?? "sports") && card.status === "hold";
+/** With what it cost, which is not there for someone who may not see it. */
+export type SealedBox = CardRecord & { cost_cents: number };
+
+export const canOpen = (card: CardRecord): card is SealedBox =>
+  isSealed(card.kind ?? "sports") && card.status === "hold" && card.cost_cents !== undefined;
 
 /** The cards of a box are most likely of its own sport or game. */
 export const kindInside = (sport: string): CardKind => (GAMES.includes(sport) ? "game" : "sports");

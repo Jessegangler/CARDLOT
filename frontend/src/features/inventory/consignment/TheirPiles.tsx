@@ -88,10 +88,14 @@ export function TheirPileRow({ pile, owner, today, postNow, saved }: TheirPileRo
   };
   const facts = [
     pile.sold || pile.owner_cents
-      ? `${countCards(pile.sold)} sold for ${formatCents(pile.price_cents)}, theirs ${formatCents(pile.owner_cents)}`
+      ? pile.price_cents === undefined || pile.owner_cents === undefined
+        ? `${countCards(pile.sold)} sold`
+        : `${countCards(pile.sold)} sold for ${formatCents(pile.price_cents)}, theirs ${formatCents(pile.owner_cents)}`
       : "",
     pile.given_back ? `${countCards(pile.given_back)} given back` : "",
-    pile.lost ? `${countCards(pile.lost)} lost, we owe ${formatCents(pile.lost_owed_cents)}` : "",
+    pile.lost
+      ? `${countCards(pile.lost)} lost${pile.lost_owed_cents === undefined ? "" : `, we owe ${formatCents(pile.lost_owed_cents)}`}`
+      : "",
   ].filter(Boolean);
   return (
     <div className="consign-pile" role="group" aria-label={pile.name}>

@@ -3,9 +3,10 @@
 
 import { useState } from "react";
 import { NotConnected } from "../../lib/NotConnected";
+import { can } from "../../lib/whoIsIn";
 import { useLoad } from "../bookkeeping/useLoad";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
-import { loadCards, type CardRow } from "../inventory/cards/cardsApi";
+import { costOfCard, loadCards, type CardRow } from "../inventory/cards/cardsApi";
 import { NO_FILTERS } from "../inventory/cards/cardTableLogic";
 import { dayLabel, type DateRange } from "../performance/dateRange";
 import type { Missing } from "../performance/missingData";
@@ -169,9 +170,11 @@ export function ListingsOpen({ today }: { today: string }) {
         <span>
           <b>{money(asking, true)}</b> asking
         </span>
-        <span>
-          <b>{money(cost, true)}</b> cost
-        </span>
+        {can("see_cost") ? (
+          <span>
+            <b>{money(cost, true)}</b> cost
+          </span>
+        ) : null}
         <span>
           <b>{long}</b> listed {LONG_LISTED_DAYS}+ days
         </span>
@@ -180,7 +183,7 @@ export function ListingsOpen({ today }: { today: string }) {
       {count ? (
         <>
           <div className="home-open-sort" role="group" aria-label="Sort by">
-            {SORTS.map((option) => (
+            {SORTS.filter(({ key }) => key !== "cost" || can("see_cost")).map((option) => (
               <button
                 key={option.key}
                 className={option.key === sort ? "chip on" : "chip"}
@@ -228,14 +231,18 @@ function ListingRow({ card, today }: { card: CardRow; today: string }) {
           <b>{price === null ? "not set" : money(price, true)}</b>
           <i>asking</i>
         </span>
-        <span>
-          {money(card.cost_cents, true)}
-          <i>cost</i>
-        </span>
-        <span className={price !== null && price < card.cost_cents ? "loss" : ""}>
-          {price === null ? "—" : money(price - card.cost_cents, true)}
-          <i>difference before fees</i>
-        </span>
+        {can("see_cost") ? (
+          <>
+            <span>
+              {money(costOfCard(card), true)}
+              <i>cost</i>
+            </span>
+            <span className={price !== null && price < costOfCard(card) ? "loss" : ""}>
+              {price === null ? "—" : money(price - costOfCard(card), true)}
+              <i>difference before fees</i>
+            </span>
+          </>
+        ) : null}
         <span className={days !== null && days >= LONG_LISTED_DAYS ? "long" : ""}>
           {days === null ? "not set" : days}
           <i>days listed</i>

@@ -30,7 +30,7 @@ from .sign_in import same_person
 LOOK_EVERY_SECONDS = 3600
 READS = {"GET", "HEAD"}
 # These change nothing in the books, and someone who leaves needs them.
-STILL_WORKS = {"/api/download-everything", "/api/papers/agreements"}
+STILL_WORKS = {"/api/download-everything", "/api/papers/agreements", "/api/support"}
 CLOSED, KEPT_OPEN, DELETED = "business.close", "business.keep", "business.delete"
 AN_OWNER = "an owner"
 CLOSED_SUBJECT = "Your CARDLOT account closes on {day}"
@@ -171,7 +171,8 @@ def _forget(session: Session, number: int) -> None:
     for table in (accounts.Membership, accounts.PickedBusiness, accounts.LoginLink):
         session.execute(delete(table).where(table.business_number == number))
     for person in people:
-        if not accounts.memberships(session, person) and not accounts.is_operator(session, person):
+        works_here = accounts.is_operator(session, person) or accounts.is_helper(session, person)
+        if not accounts.memberships(session, person) and not works_here:
             _forget_login(session, person)
     # The email addresses and usernames in what was logged about it. That it was closed, and when, stays.
     about_it = and_(AuditLog.object_type == "business", AuditLog.object_id == str(number))

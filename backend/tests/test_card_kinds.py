@@ -64,7 +64,7 @@ def test_only_a_sports_card_goes_out_of_season(session):
         for place, (kind, days) in enumerate([(CardKind.SPORTS, 300), (CardKind.SEALED_BOX, 300), (CardKind.GAME, 400)])
     )
     session.flush()
-    seasons = {found.lot: rows[0].owned for found, rows in sat_too_long.with_their_cards(session, today)}
+    seasons = {found.lot: rows[0].owned for found, rows in sat_too_long.with_their_cards(session, today, by_cost=True)}
     assert seasons == {"game": "Owned 400 days"}
 
 

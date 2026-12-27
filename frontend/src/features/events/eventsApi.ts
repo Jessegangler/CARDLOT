@@ -23,7 +23,8 @@ export interface EventRow {
   state: EventState;
   /** Buyers at a card show, cards on a stream. */
   sales: number;
-  sold_cents: number;
+  /** Left out for someone who may not see it (#582). */
+  sold_cents?: number;
   /** Buys and trades. */
   bought: number;
   /** Only on the calendar so far (#150): then `id` is 0. */
@@ -84,16 +85,17 @@ export interface ShowResults {
   };
   /** After tax and refunds, minus what the cards cost, without `cards_without_cost`. Before the table fee. */
   profit_cents: number;
-  /** Once someone linked it. */
-  table_fee: TableFee | null;
+  /** Once someone linked it. This, `cash`, `waiting_entries` and `money_to_arrive` come from the books, so they are left
+   * out for someone who may not see those (#582). */
+  table_fee?: TableFee | null;
   cards_without_cost: number;
   best_sale: { description: string; serial: string; price_cents: number; profit_cents: number } | null;
   best_pickup: { description: string; serial: string; cost_cents: number } | null;
   best_hour: { starts_at: string; sales: number; total_cents: number } | null;
-  cash: { start_cents: number; expected_cents: number; counted_cents: number | null; difference_cents: number | null };
+  cash?: { start_cents: number; expected_cents: number; counted_cents: number | null; difference_cents: number | null };
   /** Entries that wait for the final OK. At 0, a finished show is in the books. */
-  waiting_entries: number;
-  money_to_arrive: Paid[];
+  waiting_entries?: number;
+  money_to_arrive?: Paid[];
   can_open_again: boolean;
   /** The finished show before this one. */
   previous_show_id: number | null;

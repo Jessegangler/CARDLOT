@@ -4,12 +4,13 @@ data only."""
 from datetime import date
 
 import pytest
-from conftest import sign_in
+from conftest import TEST_PASSWORD, sign_in
 
 from cardlot.db import session_scope
 from cardlot.imports.any_sheet.statuses import read_status
-from cardlot.models import Card, CardStatus, JournalEntry, SealedOpening
+from cardlot.models import Card, CardStatus, JournalEntry, Role, SealedOpening, User
 from cardlot.services import low_value_cards
+from cardlot.services.auth import hash_password
 
 DAY = "2026-12-05"
 BOXES = {"description": "2025 TEST hobby box", "price_cents": 10001, "group_count": 2, "kind": "sealed_box"}
@@ -131,3 +132,35 @@ def test_a_box_that_was_not_opened_is_in_stock(words):
 @pytest.mark.parametrize("words", ["Opened", "ripped", "opened on stream"])
 def test_a_box_that_was_opened_is_not_in_stock(words):
     assert read_status(words) == CardStatus.OPENED
+
+
+@pytest.mark.parametrize(
+    ("words", "status"),
+    [
+        ("Sold unopened", "sold"),
+        ("Unopened, sold", "sold"),
+        ("Sold, not opened", "sold"),
+        ("Traded unopened", "sold"),
+        ("Lost, never opened", "lost"),
+        ("Listed, unopened", "listed"),
+        ("Not sold, not opened", "hold"),
+        ("Unopened, in the safe", "hold"),
+    ],
+)
+def test_the_other_words_say_where_an_unopened_box_is(words, status):
+    assert read_status(words) == status
+
+
+def test_who_may_not_see_costs_cannot_open_a_box_but_sees_that_it_was(client, headers, box_id):
+    """They would have to guess what it cost, and a right guess would give it away."""
+    with session_scope(client.app.state.session_factory) as session:
+        session.add(User(username="test-lister", role=Role.LISTER, password_hash=hash_password(TEST_PASSWORD)))
+    lister = sign_in(client, "test-lister")
+    for cost in (5000, 4999):
+        refused = open_box(client, lister, box_id, came_out(cost))
+        assert refused.status_code == 403 and "50" not in refused.json()["detail"]
+    open_box(client, headers, box_id, came_out(5000))
+    [seen] = client.get(f"/api/inventory/cards/{box_id}/openings", headers=lister).json()
+    assert seen["cards"] == 1 and "cost_cents" not in seen
+    back = client.delete(f"/api/inventory/openings/{seen['id']}", headers=lister)
+    assert back.status_code == 200 and "cost_cents" not in back.json()

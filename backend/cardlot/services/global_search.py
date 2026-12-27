@@ -11,8 +11,10 @@ from datetime import date
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
-from ..models import Card, CardStatus, JournalEntry, Payout, Receipt, Sale, SaleItem
+from ..models import Card, CardStatus, JournalEntry, Payout, Receipt, Sale, SaleItem, User
+from ..permissions import Permission, may
 from .card_search import CardFilters, matching_cards
+from .show_prices import cards_that_share_a_price
 from .text_search import contains_text, match_rank
 
 SHOWN_PER_KIND = 5
@@ -42,18 +44,16 @@ class Group:
     results: list[Found] = field(default_factory=list)
 
 
-def search_everything(session: Session, text: str) -> list[Group]:
-    """Only kinds with at least one match, in the order the bar shows them."""
+def search_everything(session: Session, user: User, text: str) -> list[Group]:
+    """Only kinds with at least one match that this person may see, in the order the bar shows them. A kind they may not
+    see isn't looked for at all: its total would say that there is one."""
     text = " ".join(text.split())
     if not text:
         return []
-    groups = [
-        _cards(session, text),
-        _sales(session, text),
-        _payouts(session, text),
-        _entries(session, text),
-        _receipts(session, text),
-    ]
+    sees_cost = may(user, Permission.SEE_COST)
+    groups = [_cards(session, text, sees_cost), _sales(session, text, sees_cost)]
+    if may(user, Permission.SEE_BOOKS):
+        groups += [_payouts(session, text), _entries(session, text), _receipts(session, text)]
     return [group for group in groups if group.total]
 
 
@@ -81,8 +81,8 @@ def _count(session: Session, query: Select) -> int:
     return session.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0
 
 
-def _cards(session: Session, text: str) -> Group:
-    query = matching_cards(CardFilters(search=text))
+def _cards(session: Session, text: str, sees_cost: bool) -> Group:
+    query = matching_cards(CardFilters(search=text), with_extra_fields=sees_cost)
     exact_serial_first = Card.serial != text.upper()
     ordered = query.order_by(exact_serial_first, match_rank(text, Card.description), Card.description, Card.id)
     cards = session.scalars(ordered.limit(SHOWN_PER_KIND))
@@ -94,8 +94,9 @@ def _card_detail(card: Card) -> str:
     return f"{card.serial} · {card.status.value.replace('_', ' ')}"
 
 
-def _sales(session: Session, text: str) -> Group:
-    """Sales in the app, and sales from before it (kept on the sold card), by card, order number, amount or date."""
+def _sales(session: Session, text: str, sees_cost: bool) -> Group:
+    """Sales in the app, and sales from before it (kept on the sold card), by card, order number, amount or date.
+    Without ``sees_cost``, a price that was split by what the cards cost is neither shown nor found."""
     cents, on = amount_cents(text), day(text)
     app = (
         select(SaleItem.id, SaleItem.card_id, Sale.sale_date, SaleItem.price_cents)
@@ -104,7 +105,11 @@ def _sales(session: Session, text: str) -> Group:
     )
     app_match = [contains_text(text, Card.serial, Card.description, Sale.order_number)]
     if cents is not None:
-        app_match.append(SaleItem.price_cents == cents)
+        by_price = SaleItem.price_cents == cents
+        if not sees_cost:
+            found_by_price = session.scalars(select(SaleItem.card_id).where(by_price)).all()
+            by_price &= SaleItem.card_id.not_in(cards_that_share_a_price(session, found_by_price))
+        app_match.append(by_price)
     if on is not None:
         app_match.append(Sale.sale_date == on)
     app = app.where(or_(*app_match))
@@ -131,8 +136,14 @@ def _sales(session: Session, text: str) -> Group:
     rows = sorted(rows, key=lambda row: row[0], reverse=True)[:SHOWN_PER_KIND]
     shown_ids = [row[2] for row in rows]
     titles = dict(session.execute(select(Card.id, Card.description).where(Card.id.in_(shown_ids))).all())
+    unsaid = set() if sees_cost else cards_that_share_a_price(session, shown_ids)
     found = [
-        Found("sale", titles.get(card_id) or "Sold card", f"Sold {sold_on} for {_money(price)}", card_id=card_id)
+        Found(
+            "sale",
+            titles.get(card_id) or "Sold card",
+            f"Sold {sold_on}" if card_id in unsaid else f"Sold {sold_on} for {_money(price)}",
+            card_id=card_id,
+        )
         for sold_on, price, card_id in rows
     ]
     return Group("sale", _count(session, app) + _count(session, sheet), found)

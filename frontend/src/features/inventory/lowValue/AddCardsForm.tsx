@@ -36,7 +36,7 @@ interface AddCardsFormProps {
 
 export function AddCardsForm({ pool, added, owner = "", lots, canPost, onSaved, onClose }: AddCardsFormProps) {
   const [count, setCount] = useState(added ? added.cards.toLocaleString("en-US") : "");
-  const [cost, setCost] = useState(added ? amountText(added.cost_cents) : owner ? "0" : "");
+  const [cost, setCost] = useState(added ? amountText(added.cost_cents ?? 0) : owner ? "0" : "");
   const [date, setDate] = useState(() => added?.move_date ?? todayLocal());
   const [note, setNote] = useState(added?.note ?? "");
   const [lot, setLot] = useState(added?.lot ?? "");
@@ -129,10 +129,12 @@ export function AddCardsForm({ pool, added, owner = "", lots, canPost, onSaved, 
           </>
         ) : null}
       </div>
-      <div className="low-value-intro" hidden={Boolean(owner)}>
-        The books hold {formatCents(pool.books.inventory_account_cents)} in Card Inventory. The cards in the app cost{" "}
-        {formatCents(pool.books.cards_cost_cents + pool.cost_cents)}.
-      </div>
+      {pool.books ? (
+        <div className="low-value-intro" hidden={Boolean(owner)}>
+          The books hold {formatCents(pool.books.inventory_account_cents)} in Card Inventory. The cards in the app cost{" "}
+          {formatCents(pool.books.cards_cost_cents + (pool.cost_cents ?? 0))}.
+        </div>
+      ) : null}
       {warning ? <div className="purchase-warning">{warning}</div> : null}
     </FormCard>
   );

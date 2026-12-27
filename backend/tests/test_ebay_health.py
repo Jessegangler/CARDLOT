@@ -177,7 +177,7 @@ def test_the_watch_cannot_be_silenced_while_cards_are_at_risk(session, connected
             sabo_watches.change_watch(session, approver, "ebay_stopped", **change)
     with pytest.raises(BookkeepingError, match="can't be put off"):
         sabo_watches.not_now(session, approver, finding(session).id, DAY)
-    lines = {found.watch.key: found.text for found in sabo_watches.suggestions(session, DAY)}
+    lines = {found.watch.key: found.text for found in sabo_watches.suggestions(session, approver, DAY)}
     assert "The eBay sign-in ended." in lines["ebay_stopped"]
 
 

@@ -72,6 +72,7 @@ class Watch:
         self._certificate_ends = certificate_ends or certificate_ends_at
         self._certificate: tuple[float, list[Problem]] | None = None
         self._looked = Looked(datetime.now(UTC))
+        self._support_until: dict[int, datetime] = {}
 
     def now(self) -> dict[str, Any]:
         """For the watcher."""
@@ -79,6 +80,11 @@ class Watch:
         if datetime.now(UTC) - self._looked.at > TOO_LONG_AGO:
             problems = [Problem("The front desk stopped looking whether everything works.")]
         return {"problems": [asdict(problem) for problem in problems]}
+
+    def lets_support_in(self, number: int) -> bool:
+        """As of the last look. The business itself decides when they come in."""
+        ends_at = self._support_until.get(number)
+        return ends_at is not None and ends_at > datetime.now(UTC)
 
     def look(self) -> None:
         now = datetime.now(UTC)
@@ -98,6 +104,11 @@ class Watch:
             return []  # it still has the version from before this one
         except BookkeepingError:
             return [Problem(f"{name} doesn't answer.", shuts_out=True)]
+        # A version from before this one says nothing about support.
+        if ends_at := _time(said.get("support_until")):
+            self._support_until[business.number] = ends_at
+        else:
+            self._support_until.pop(business.number, None)
         problems = []
         backed_up_at = _time(said["backed_up_at"])
         if backed_up_at is None or now - backed_up_at > OLDEST_BACKUP:
@@ -175,6 +186,8 @@ def _one_in_words(business: Business, server: Server, versions: Versions) -> str
         f"   Broken:       {', '.join(said['broken_connections']) or 'nothing'}",
         f"   Set-up:       {_set_up(said['still_to_set_up'], business.made_at)}",
     ]
+    if said.get("support_until"):
+        lines.append(f"   Support:      may look until {_day(said['support_until'])}")
     for title, troubles in (("Errors", said["errors"]), ("Slow", said["slow"])):
         lines += [f"   {title}:" for _ in troubles[:1]]
         lines += [f"      {_trouble(each)}" for each in troubles]

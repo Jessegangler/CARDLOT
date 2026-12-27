@@ -7,7 +7,8 @@ import type { CardRecord } from "./cardEditLogic";
 export interface Opening {
   id: number;
   opened_on: string;
-  cost_cents: number;
+  /** Not there for someone who may not see costs. */
+  cost_cents?: number;
   /** A group counts as all its cards. */
   cards: number;
   /** Why it can't be undone any more, or "". */

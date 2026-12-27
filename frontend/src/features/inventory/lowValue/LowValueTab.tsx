@@ -17,7 +17,7 @@ import { PullCardModal } from "./PullCardModal";
 import { BinderForm, GiveawayForm, LostForm } from "./TakeOutForms";
 import "./lowValue.css";
 import { loadLowValueCards, undoMove, type LowValueCards, type LowValueMove } from "./lowValueApi";
-import { averageCost, canUndoMove, describeMove, signedCards, withLowValue } from "./lowValueLogic";
+import { averageCost, canUndoMove, describeMove, signedCards, withCost, withLowValue } from "./lowValueLogic";
 
 type OpenForm = "add" | "binder" | "giveaway" | "pull" | "lot" | "lost" | "count" | null;
 
@@ -171,7 +171,7 @@ export function LowValueTab({ v }: ViewProps) {
             <LostForm pool={pool} canPost={v.canPost} onSaved={saved} onClose={() => setForm(null)} />
           ) : null}
           {form === "lot" ? <LotCostForm lots={lots} onSaved={saved} onClose={() => setForm(null)} /> : null}
-          {pile ? null : <LotShares pool={pool} lots={lots} onMark={() => setForm("lot")} />}
+          {pile || !can("see_cost") ? null : <LotShares pool={pool} lots={lots} onMark={() => setForm("lot")} />}
           {form === "giveaway" ? (
             <GiveawayForm pool={pool} canPost={v.canPost} onSaved={saved} onClose={() => setForm(null)} />
           ) : null}
@@ -223,12 +223,13 @@ interface PoolFiguresProps {
 }
 
 function PoolFigures({ pool, askingCents, isOurs }: PoolFiguresProps) {
+  const known = isOurs ? withCost(pool) : null;
   const figures = [
     { label: "Cards left", value: pool.cards.toLocaleString("en-US") },
-    ...(isOurs
+    ...(known
       ? [
-          { label: "Their total cost", value: formatCents(pool.cost_cents) },
-          { label: "Average cost per card", value: averageCost(pool) },
+          { label: "Their total cost", value: formatCents(known.cost_cents) },
+          { label: "Average cost per card", value: averageCost(known) },
         ]
       : []),
     ...(askingCents === null ? [] : [{ label: "Asking price per card", value: formatCents(askingCents) }]),
@@ -274,7 +275,7 @@ function LotShares({ pool, lots, onMark }: { pool: LowValueCards; lots: Lot[]; o
           <tr>
             <td>No known lot</td>
             <td />
-            <td className="amount">{formatCents(pool.no_lot_cents)}</td>
+            <td className="amount">{formatCents(pool.no_lot_cents ?? 0)}</td>
           </tr>
         </tbody>
       </table>
@@ -313,7 +314,9 @@ function History({ moves, onChange, onUndone }: HistoryProps) {
                   ) : null}
                 </td>
                 <td className="amount">{signedCards(move.cards)}</td>
-                <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
+                {move.cost_cents === undefined ? null : (
+                  <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
+                )}
                 <td className="amount">
                   {!canUndoMove(move) ? null : asking === move.id ? (
                     <>

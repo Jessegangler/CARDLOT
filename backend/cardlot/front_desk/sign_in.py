@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import audit
 from ..deps import (
     ACCOUNT_HEADER,
     CurrentUser,
@@ -72,9 +73,10 @@ class BusinessOut(BaseModel):
 
 
 class BusinessesOut(BaseModel):
-    """``may_make``: they may add a business to this server."""
+    """``may_make``: they may add a business to this server. ``to_help``: they are support, and these let them look."""
 
     businesses: list[BusinessOut]
+    to_help: list[BusinessOut]
     may_make: bool
 
 
@@ -139,10 +141,16 @@ def sign_in(
 
 @router.get("/api/businesses")
 def my_businesses(request: Request, session: DbSession, person: CurrentUser) -> BusinessesOut:
+    mine = _open_businesses(request, session, person)
+    to_help = []
+    if accounts.is_helper(session, person):
+        lets_in = request.app.state.watch.lets_support_in
+        to_help = [
+            each for each in request.app.state.businesses.open_ones() if each not in mine and lets_in(each.number)
+        ]
     return BusinessesOut(
-        businesses=[
-            BusinessOut(number=each.number, name=each.name) for each in _open_businesses(request, session, person)
-        ],
+        businesses=[BusinessOut(number=each.number, name=each.name) for each in mine],
+        to_help=[BusinessOut(number=each.number, name=each.name) for each in to_help],
         may_make=accounts.is_operator(session, person),
     )
 
@@ -293,6 +301,8 @@ def _open_businesses(request: Request, session: Session, person: User) -> list[B
 
 def _enter(request: Request, session: Session, person: User, token: str, number: int) -> DeskSignInOut:
     membership = session.get(accounts.Membership, (person.id, number))
+    if membership is None and accounts.is_helper(session, person):
+        return _enter_as_support(request, session, person, token, number)
     if membership is None or number not in {each.number for each in _open_businesses(request, session, person)}:
         raise NotFound("You don't work at that business.")
     details = {"desk_key": membership.desk_key, "email": person.email}
@@ -305,6 +315,21 @@ def _enter(request: Request, session: Session, person: User, token: str, number:
         request.app.state.businesses.rename(number, entered["name"])
     missing = entered["needs_second_step"] and not second_step.is_on(session, person)
     return DeskSignInOut(user=SignedInOut(**entered["user"]), second_step_missing=missing)
+
+
+def _enter_as_support(request: Request, session: Session, person: User, token: str, number: int) -> DeskSignInOut:
+    """The business lets them in only while its owner allows it, and keeps who it was in its own History."""
+    if not second_step.is_on(session, person):
+        raise PermissionDenied("Set up the second step first, under Settings › Account.")
+    if number not in {each.number for each in request.app.state.businesses.open_ones()}:
+        raise NotFound("There is no such business.")
+    session.commit()  # nothing is held while the business answers
+    details = {"name": person.display_name or "someone"}
+    entered = request.app.state.server.ask(number, "enter-as-support", details)
+    accounts.pick(session, token, number, entered["user"]["account"])
+    audit.log(session, person, "helper.enter", "business", number, str(number))
+    session.commit()
+    return DeskSignInOut(user=SignedInOut(**entered["user"]))
 
 
 def _business_of(request: Request, invitation: str) -> Business:

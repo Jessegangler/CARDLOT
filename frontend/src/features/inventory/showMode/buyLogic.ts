@@ -147,7 +147,7 @@ export function buyToSend(draft: BuyDraft, show: OpenShow): BuyIn {
 /** This show's buys from the vendor, however the name was capitalised. */
 function buysFrom(show: OpenShow, vendor: string): ShowBuy[] {
   const name = vendor.trim().toLowerCase();
-  return name ? show.buys.filter((buy) => buy.vendor.toLowerCase() === name) : [];
+  return name ? (show.buys ?? []).filter((buy) => buy.vendor.toLowerCase() === name) : [];
 }
 
 /** The vendor's name as it was typed the first time at this show. */

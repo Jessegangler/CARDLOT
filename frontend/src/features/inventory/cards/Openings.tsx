@@ -16,8 +16,8 @@ export function Openings({ card, onChanged }: { card: CardRecord; onChanged: (ca
       <span className="lbl">Opened</span>
       {openings.data.map((each) => (
         <span key={each.id} className="card-field-value">
-          {datesLabel({ from: each.opened_on, to: each.opened_on })}: {each.cards} cards came out,{" "}
-          {formatCents(each.cost_cents)}.{" "}
+          {datesLabel({ from: each.opened_on, to: each.opened_on })}: {each.cards} cards came out
+          {each.cost_cents === undefined ? "" : `, ${formatCents(each.cost_cents)}`}.{" "}
           {!can("edit_cards") ? null : each.why_not ? (
             <small>{each.why_not}</small>
           ) : (

@@ -17,6 +17,12 @@ interface PilePickerProps {
   onNew: () => void;
 }
 
+/** Whose they are, or what ours cost, when this person may see that. */
+function pileNote({ consignment, cost_cents }: NamedPile): string {
+  if (consignment) return `, of ${consignment.name}`;
+  return cost_cents === undefined ? "" : `, cost ${formatCents(cost_cents)}`;
+}
+
 export function PilePicker({ piles, open, onOpen, onNew }: PilePickerProps) {
   return (
     <div className="low-value-piles" role="group" aria-label="Piles">
@@ -35,8 +41,7 @@ export function PilePicker({ piles, open, onOpen, onNew }: PilePickerProps) {
         >
           <b>{pile.name}</b>
           <span>
-            {pile.cards.toLocaleString("en-US")} cards,{" "}
-            {pile.consignment ? `of ${pile.consignment.name}` : `cost ${formatCents(pile.cost_cents)}`}
+            {pile.cards.toLocaleString("en-US")} cards{pileNote(pile)}
             {pile.asking_price_cents === null ? "" : `, asking ${formatCents(pile.asking_price_cents)} each`}
           </span>
         </button>

@@ -18,8 +18,9 @@ export type CardStatus = "hold" | "listed" | "at_grader" | "with_seller" | "sold
 export interface CardConsignment {
   direction: "in" | "out";
   name: string;
-  fee_basis_points: number | null;
-  fee_per_card_cents: number | null;
+  /** Both left out for someone who may not see what we earn (#582). */
+  fee_basis_points?: number | null;
+  fee_per_card_cents?: number | null;
 }
 
 /** One row of the card table: everything `CardOut` sends. */
@@ -28,7 +29,8 @@ export interface CardRow extends Partial<CardFacts> {
   serial: string;
   description: string;
   status: CardStatus;
-  cost_cents: number;
+  /** Left out for someone who may not see it (#582). */
+  cost_cents?: number;
   group_count: number;
   lot: string;
   purchase_date: string | null;
@@ -59,6 +61,9 @@ export interface CardRow extends Partial<CardFacts> {
   /** Columns of someone's own spreadsheet that have no field here (#433): their heading and their words. */
   extra_fields?: Record<string, string>;
 }
+
+/** Only for pages that nobody opens without `see_cost`, where every card has its cost. */
+export const costOfCard = (card: { cost_cents?: number }): number => card.cost_cents ?? 0;
 
 /** The columns the server can sort by (CardSort in backend/cardlot/services/card_search.py). */
 export type SortKey =

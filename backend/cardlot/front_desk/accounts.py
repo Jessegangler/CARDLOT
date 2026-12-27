@@ -99,6 +99,14 @@ class Operator(DeskBase):
     user_id: Mapped[int] = mapped_column(ForeignKey(User.id, ondelete="CASCADE"), primary_key=True)
 
 
+class Helper(DeskBase):
+    """Someone of CARDLOT support, who may look inside a business while its owner allows it (services/support.py)."""
+
+    __tablename__ = "helpers"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey(User.id, ondelete="CASCADE"), primary_key=True)
+
+
 SHARED_TABLES = [
     model.__table__
     for model in (
@@ -114,7 +122,7 @@ SHARED_TABLES = [
         AuditLog,
     )
 ]
-OWN_TABLES = [model.__table__ for model in (Membership, PickedBusiness, LoginLink, NewEmail, Operator)]
+OWN_TABLES = [model.__table__ for model in (Membership, PickedBusiness, LoginLink, NewEmail, Operator, Helper)]
 
 
 def open_database(desk_dir: Path) -> Engine:
@@ -162,7 +170,9 @@ def memberships(session: Session, person: User) -> list[Membership]:
 
 
 def needs_second_step(session: Session, person: User) -> bool:
-    return is_operator(session, person) or any(each.needs_second_step for each in memberships(session, person))
+    if is_operator(session, person) or is_helper(session, person):
+        return True
+    return any(each.needs_second_step for each in memberships(session, person))
 
 
 def is_operator(session: Session, person: User) -> bool:
@@ -172,6 +182,20 @@ def is_operator(session: Session, person: User) -> bool:
 def make_operator(session: Session, person: User) -> None:
     session.merge(Operator(user_id=person.id))
     audit.log(session, None, "operator.add", "user", person.id, person.username)
+
+
+def is_helper(session: Session, person: User) -> bool:
+    return session.get(Helper, person.id) is not None
+
+
+def make_helper(session: Session, person: User, helps: bool) -> None:
+    if helps == is_helper(session, person):
+        return
+    if helps:
+        session.add(Helper(user_id=person.id))
+    else:
+        session.delete(session.get(Helper, person.id))
+    audit.log(session, None, "helper.add" if helps else "helper.remove", "user", person.id, person.username)
 
 
 def session_row(session: Session, token: str) -> AuthToken:

@@ -191,7 +191,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
     </select>
   );
 
-  if (opening) {
+  if (opening && canOpen(card)) {
     const done = (box: CardRecord, problem: string) => {
       showChange(box);
       setOpening(false);
@@ -341,13 +341,15 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
           {FLAG_FIELDS.filter(({ name }) => hasFact(kind, name)).map(({ name }) =>
             field(name, pick(name, [YES]), values[name]),
           )}
-          <div className="card-field">
-            <span className="lbl">Total cost (changes only through bookkeeping)</span>
-            <span className="card-field-value">
-              {formatCents(card.cost_cents)}
-              {card.group_count > 1 ? ` for ${card.group_count}${isSealed(kind) ? "" : " cards"}` : ""}
-            </span>
-          </div>
+          {card.cost_cents === undefined ? null : (
+            <div className="card-field">
+              <span className="lbl">Total cost (changes only through bookkeeping)</span>
+              <span className="card-field-value">
+                {formatCents(card.cost_cents)}
+                {card.group_count > 1 ? ` for ${card.group_count}${isSealed(kind) ? "" : " cards"}` : ""}
+              </span>
+            </div>
+          )}
           <CardMoney card={card} />
           {card.not_received_on ? (
             <div className="card-field">

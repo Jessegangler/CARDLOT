@@ -3,6 +3,7 @@
  * suggestion. Sabo only suggests: prices, shows and listings are changed in Inventory as usual.
  */
 
+import { can } from "../../lib/whoIsIn";
 import { useState } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
@@ -54,7 +55,7 @@ function Purchase({ purchase }: { purchase: SatPurchase }) {
       <button className="btn2" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "Hide" : "Show"} the cards
       </button>{" "}
-      <button className="btn2" onClick={() => openInInventory(purchase)}>
+      <button className="btn2" hidden={!can("see_cost")} onClick={() => openInInventory(purchase)}>
         Open in Inventory
       </button>{" "}
       {purchase.words}
@@ -76,7 +77,7 @@ function Purchase({ purchase }: { purchase: SatPurchase }) {
                     <strong>{card.serial}</strong> {card.description}
                   </td>
                   <td>{card.owned}</td>
-                  <td>{formatCents(card.price_cents)}</td>
+                  <td>{card.price_cents === null ? "Not set" : formatCents(card.price_cents)}</td>
                   <td>{card.suggestion}</td>
                 </tr>
               ))}

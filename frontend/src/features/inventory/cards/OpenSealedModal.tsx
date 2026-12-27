@@ -14,10 +14,17 @@ import { requestCard } from "../purchase/purchaseApi";
 import { formatCents } from "../purchase/purchaseLogic";
 import type { CardRecord } from "./cardEditLogic";
 import { openSealed } from "./openingApi";
-import { costOfOne, kindInside, openingEntryProblems, openingProblem, shareEvenly } from "./openingLogic";
+import {
+  costOfOne,
+  kindInside,
+  openingEntryProblems,
+  openingProblem,
+  shareEvenly,
+  type SealedBox,
+} from "./openingLogic";
 
 interface Props {
-  box: CardRecord;
+  box: SealedBox;
   /** `problem`: a picture that didn't save, or "". */
   onOpened: (box: CardRecord, problem: string) => void;
   onClose: () => void;
