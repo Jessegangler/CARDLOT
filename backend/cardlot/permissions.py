@@ -624,6 +624,9 @@ _ROUTES: dict[Permission, str] = {
         G /business/ebay-listing-text
         U /business/ebay-listing-text
         U /business/sports
+        G /business/folders
+        P /business/folders
+        A /business/folders
         U /business/home-links
         U /business/usual-fees
         P /business/selling-places

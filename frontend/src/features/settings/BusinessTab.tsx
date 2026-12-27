@@ -10,6 +10,7 @@ import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from 
 import { BundleBoxCard } from "./BundleBox";
 import { BusinessGoals } from "./BusinessGoals";
 import { BusinessLogo } from "./BusinessLogo";
+import { DocumentFolders } from "./DocumentFolders";
 import { EbayListingText } from "./EbayListingText";
 import { ExpenseKinds } from "./ExpenseKinds";
 import { HomeLinks } from "./HomeLinks";
@@ -116,6 +117,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       {isApprover ? (
         <Sports saved={business.data.sports ?? { hidden: [], added: [] }} say={say} reload={business.reload} />
       ) : null}
+      {isApprover ? <DocumentFolders say={say} /> : null}
       {can("account") ? <Agreements /> : null}
       {isApprover ? <HomeLinks say={say} /> : null}
       {isApprover ? <MainColor saved={business.data.main_color} say={say} reload={business.reload} /> : null}

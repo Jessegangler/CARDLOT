@@ -18,6 +18,7 @@ export const NEWS: News[] = [
       "Choose which boxes and figures are on your Home, and their order. The owner can set it for each role.",
       "Home has a board for everyone who works with you, in a color each of you picks under My account.",
       "See what's new in CARDLOT, here.",
+      "Add, rename and hide the folders for company papers, in Settings under My business.",
       "Give your accountant a login that can only look, and that ends by itself on a day you pick.",
       "Type in your sales tax rates by state, and see what each state is owed for each period.",
       "Keep a list of the owners and their shares. When a share changes, say from which day.",
