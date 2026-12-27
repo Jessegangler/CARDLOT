@@ -23,7 +23,16 @@ from ..errors import BookkeepingError, NotFound
 from ..imports.card_title import is_wrong_sport, teams_by_sport
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
 from ..permissions import Permission, may, require
-from ..services import business, ebay_ending, ebay_listing, price_check, sabo_watches, show_posting, show_prices
+from ..services import (
+    business,
+    ebay_ending,
+    ebay_listing,
+    not_received,
+    price_check,
+    sabo_watches,
+    show_posting,
+    show_prices,
+)
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, check_shows_no_cost, filter_choices, in_order, matching_cards
@@ -284,6 +293,8 @@ class CardDetailsOut(CardOut):
     # eBay's own search pages for this card, for a person to look at (#265). They use nothing from eBay.
     ebay_search_url: str = ""
     ebay_sold_search_url: str = ""
+    # The day the eBay buyer said it hasn't arrived, until that has ended (#318).
+    not_received_on: date | None = None
 
 
 @router.get("/cards/{card_id}")
@@ -301,7 +312,12 @@ def _with_sale(session: Session, user: User, card: Card) -> CardDetailsOut:
     [shown] = _with_shows(session, [CardOut.of(card)])
     for_sale, sold = price_check.ebay_pages(card)
     return CardDetailsOut(
-        **shown.model_dump(), sale=sale_out, photos=photos, ebay_search_url=for_sale, ebay_sold_search_url=sold
+        **shown.model_dump(),
+        sale=sale_out,
+        photos=photos,
+        ebay_search_url=for_sale,
+        ebay_sold_search_url=sold,
+        not_received_on=not_received.opened_on(session, card),
     )
 
 

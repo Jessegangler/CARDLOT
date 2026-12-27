@@ -19,7 +19,7 @@ export const REPORTS: { key: ReportKey; label: string; group: (typeof REPORT_GRO
     key: "balance-sheet",
     label: "Balance Sheet",
     group: "Financial statements",
-    answers: "What the business owns, what it owes, and each partner's share, on one day.",
+    answers: "What the business owns, what it owes, and each owner's share, on one day.",
   },
   {
     key: "trial-balance",

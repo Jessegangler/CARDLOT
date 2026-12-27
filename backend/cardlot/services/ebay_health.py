@@ -18,7 +18,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .. import us_time
-from ..ebay import CONNECTION_FAILED, HTTP_FORBIDDEN, NOT_APPROVED, SIGN_IN_AGAIN, EbayError
+from ..ebay import CONNECTION_FAILED, EBAY_OFF, HTTP_FORBIDDEN, NOT_APPROVED, SIGN_IN_AGAIN, EbayError
 from ..models import (
     Card,
     CardStatus,
@@ -39,7 +39,7 @@ WAIT_FOR_EBAY = timedelta(minutes=15)
 WAIT_FOR_PAYOUTS = timedelta(hours=3)  # they are asked for once an hour, so this is a few tries
 WAIT_FOR_NOTICES = timedelta(days=1)  # nothing is lost meanwhile: they wait at the receiver
 BY_FILE = "drop the payout file under Bookkeeping › Payouts (on eBay: Seller Hub › Payments › Reports)"
-SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS, NOTICES = (
+SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS, NOTICES, OFF = (
     "sign_in",
     "keys",
     "permission",
@@ -48,9 +48,11 @@ SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS, NOTICES = (
     "listing",
     "payouts",
     "notices",
+    "off",
 )
 LISTINGS_ARE_FINE = (PAYOUTS, NOTICES)  # with these, no card can sell twice
 NEEDS_JESSE = (SIGN_IN, KEYS, PERMISSION)  # these never pass by themselves, so they count at once
+AT_ONCE = (*NEEDS_JESSE, OFF)
 KEY_CODES = ("invalid_client", "unauthorized_client")
 KEYS_GONE = "KEYS_GONE"
 REASON_LENGTH = EbayHealth.reason.type.length
@@ -60,6 +62,7 @@ FIXES = {
     KEYS: "The approver needs to check CARDLOT's eBay keys on the server, then connect eBay again.",
     PERMISSION: "The approver needs to add the missing permission to CARDLOT's eBay keys, then connect eBay again.",
     NO_ANSWER: "Check the internet connection. CARDLOT keeps trying.",
+    OFF: "Ask whoever runs CARDLOT for you why, and when it goes on again.",
     REFUSED: "CARDLOT keeps trying. If it stays like this, the approver needs to connect eBay again.",
 }
 
@@ -140,6 +143,17 @@ def notices_failed(session: Session, problem: Exception) -> None:
     row.notices_reason = str(problem)[:REASON_LENGTH]
 
 
+def not_received_read(session: Session, problem: Exception | None = None) -> None:
+    """Buyers' "it never arrived" requests were asked for (#318). It needs a permission of its own, so without it
+    nothing else is wrong: only the page with lost cards says so."""
+    _row(session).not_received_problem = str(problem)[:REASON_LENGTH] if problem else ""
+
+
+def not_received_problem(session: Session) -> str:
+    row = _the_row(session)
+    return row.not_received_problem if row else ""
+
+
 def payouts_last_came(session: Session) -> datetime | None:
     row = _the_row(session)
     return _aware(row.payouts_came_at) if row and row.payouts_came_at else None
@@ -162,12 +176,16 @@ def _what(problem: EbayError) -> tuple[str, str]:
     """The kind of problem, and what stopped in one plain sentence."""
     if problem.code == KEYS_GONE:
         return KEYS, str(problem)
-    if problem.code in KEY_CODES or isinstance(problem.__cause__, token_cipher.InvalidToken):
+    if isinstance(problem.__cause__, token_cipher.InvalidToken):
+        return SIGN_IN, "CARDLOT can't open the saved eBay sign-in, as after a move to another computer."
+    if problem.code in KEY_CODES:
         return KEYS, "CARDLOT's eBay keys changed."
     if problem.code == SIGN_IN_AGAIN:
         return SIGN_IN, "The eBay sign-in ended."
     if problem.code == NOT_APPROVED or problem.status == HTTP_FORBIDDEN:
         return PERMISSION, "CARDLOT's eBay sign-in is missing a permission."
+    if problem.code == EBAY_OFF:
+        return OFF, "eBay is switched off for this business."
     if problem.code == CONNECTION_FAILED:
         return NO_ANSWER, "CARDLOT can't reach eBay."
     return REFUSED, str(problem)
@@ -186,7 +204,7 @@ def problem_now(session: Session, now: datetime | None = None) -> Problem | None
     row = _the_row(session)
     if row is not None and row.failing_since is not None:
         since = _aware(row.failing_since)
-        if row.kind in NEEDS_JESSE or now - since >= WAIT_FOR_EBAY:
+        if row.kind in AT_ONCE or now - since >= WAIT_FOR_EBAY:
             return Problem(
                 row.kind, since, f"Sabo can't end eBay listings since {_clock(session, since)}", _body(session, row)
             )

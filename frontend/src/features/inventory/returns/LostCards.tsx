@@ -3,13 +3,14 @@
 
 import { uses } from "../../../lib/features";
 import { useState, type ReactNode } from "react";
+import { nameOf, teamToPick } from "../../../lib/team";
 import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
-import { PARTNERS } from "../../home/todosApi";
 import { dayLabel, todayLocal } from "../../performance/dateRange";
 import { cardLink, useCardSaved } from "../cards/cardLink";
 import { Field, FormCard } from "../lowValue/FormCard";
 import { claimDue, claimStatus } from "./lostCardLogic";
+import { NotReceivedList } from "./NotReceived";
 import { loadLostCards, postCameBack, postLostInMail, saveClaim, type Claim, type LostCard } from "./lostCardsApi";
 
 const CLAIM_HELP =
@@ -60,6 +61,7 @@ export function LostCards({ me, onSaved }: LostCardsTabProps) {
             </a>
           </div>
         ) : null}
+        {uses("ebay") ? <NotReceivedList /> : null}
         <Problem text={lost.error} />
         {lost.data?.map((card) => (
           <LostCardRow key={card.card_id} card={card} onSaved={saved} onClaimSaved={lost.reload} />
@@ -71,7 +73,7 @@ export function LostCards({ me, onSaved }: LostCardsTabProps) {
 }
 
 function LostInMailForm({ me, onSaved, onClose }: LostCardsTabProps & { onClose: () => void }) {
-  const [owner, setOwner] = useState(PARTNERS.some((name) => name === me) ? me : "");
+  const [owner, setOwner] = useState(teamToPick().some((member) => member.id === me) ? me : "");
   const [serial, setSerial] = useState("");
   const [shippedOn, setShippedOn] = useState("");
   const { busy, error, run } = useAction();
@@ -79,7 +81,7 @@ function LostInMailForm({ me, onSaved, onClose }: LostCardsTabProps & { onClose:
     run(async () => {
       const card = await postLostInMail(serial, shippedOn, owner);
       onSaved(
-        `${card.serial} is marked Lost. A note to file the claim is on ${owner ? `${owner}'s` : "everyone's"} board.`,
+        `${card.serial} is marked Lost. A note to file the claim is on ${owner ? `${nameOf(owner)}'s` : "everyone's"} board.`,
       );
     });
   return (
@@ -144,7 +146,7 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
       {due && !can("bulk_change") ? (
         <div className="low-value-intro">
           {card.shipped_on ? `Shipped ${dayLabel(card.shipped_on, true)}. ` : ""}
-          {card.owner || "Everyone"} files the claim.
+          {nameOf(card.owner ?? "") || "Everyone"} files the claim.
         </div>
       ) : null}
       <div className="returns-buttons" hidden={!can("bulk_change")}>
@@ -209,8 +211,10 @@ function OwnerSelect({ owner, change }: { owner: string; change: (owner: string)
   return (
     <select className="in" value={owner} onChange={(e) => change(e.target.value)}>
       <option value="">Everyone</option>
-      {PARTNERS.map((name) => (
-        <option key={name}>{name}</option>
+      {[...new Set([...teamToPick().map(({ id }) => id), owner])].filter(Boolean).map((id) => (
+        <option key={id} value={id}>
+          {nameOf(id)}
+        </option>
       ))}
     </select>
   );

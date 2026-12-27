@@ -6,20 +6,21 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..models import MileageLeg
-from ..services import accounts as acct
-from ..services import business, card_shows, mileage_legs, show_drives
+from ..permissions import Permission, require
+from ..services import business, card_shows, mileage_file, mileage_legs, show_drives
+from ..services.report_files import csv_text
 
 router = APIRouter(prefix="/api/mileage", tags=["mileage"])
 
 
 class LegIn(BaseModel):
     trip_date: date
-    driver: acct.Partner
+    driver: str = Field(max_length=20)
     category: str = Field(default="", max_length=60)
     event: str = Field(default="", max_length=120)
     from_place: str = Field(max_length=160)
@@ -84,6 +85,17 @@ def list_legs(
     """Every partner's legs in the year (this year when left out): the log is shared."""
     legs = mileage_legs.legs_in_year(session, year or business.today(session).year)
     return [LegOut.of(leg, mileage_legs.is_paid(session, leg)) for leg in legs]
+
+
+@router.get("/legs/file", response_class=Response)
+def legs_file(session: DbSession, user: CurrentUser, year: Annotated[int, Query(ge=2000, le=2100)]) -> Response:
+    """The calendar year's log as the year-end package has it (#585)."""
+    require(user, "see the mileage log", Permission.SEE_MILEAGE)
+    return Response(
+        content=csv_text(mileage_file.log_table(session, year)),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="mileage-log-{year}.csv"'},
+    )
 
 
 @router.post("/legs", status_code=201)

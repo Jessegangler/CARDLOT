@@ -88,6 +88,9 @@ _FIELDS: dict[Permission, str] = {
         show_results.SalesTotals: total_cents tax_cents net_cents
         show_results.TradeTotals: cash_in_cents cash_out_cents value_out_cents tax_cents
         card_search.FilterChoices: extra_fields
+        price_check.OwnSale: price_cents
+        table_prices.BuyCheck: most_to_pay_cents
+        table_prices.TablePrice: asking_cents lowest_cents
     """,
     Permission.SEE_BOOKS: """
         bookkeeping.EntrySummaryOut: entry_date reference source channel status total_cents reverses_entry_id
@@ -108,18 +111,22 @@ _FIELDS: dict[Permission, str] = {
     Permission.OPEN: """
         achievements.AchievementOut: target
         achievements.ProgressOut: done target
-        business.BusinessOut: first_month
+        business.BundleBox: after_showings
+        business.BusinessOut: first_month price_group_tops
+        business.SalesTaxRuleOut: percent
+        business.UsualFeeIO: fixed_cents
         calendar.EventOut: weekdays stop_count title notes location
         calendar.ReminderIO: minutes_before
         card_shows.ChangeOut: was
         card_shows.DraftOut: content
         card_shows.LineOut: count price_cents paid_cents description
-        card_shows.SaleOut: total_cents tax_cents
+        card_shows.SaleOut: total_cents tax_cents fee_cents
         card_shows.ShowOut: start_cash_cents
         card_shows.ShowResultsOut: people cards_without_cost
         auth.SecondStepOut: codes_left
         consignments.ConsignedCardOut: listed_price_cents lowest_price_cents
         consignments.TheirPileOut: asking_price_cents left sold given_back lost
+        ebay_listing_match.Matches: listings
         events.CardOut: group_count listed_price_cents seen_sold_price_cents lowest_price_cents times_shown description
         events.SaleOut: tax_cents
         grading.SubmissionOut: returned
@@ -154,6 +161,11 @@ _FIELDS: dict[Permission, str] = {
         low_value_cards.MoveOut: cards
         low_value_cards.PileOut: asking_price_cents cards
         low_value_cards.Pool: cards
+        owners.ShareOut: share
+        owners.SharesOut: whole
+        people.PersonOut: open_todos
+        performance.HoursOut: minutes
+        performance.TaxRateIn: rate
         mileage.LegOut: miles parking_cents tolls_cents
         receipts.ReceiptOut: size_bytes
         sabo.DoubleSaleOut: order_cents other_cards
@@ -194,12 +206,16 @@ WHOLE = {
     ("GET", "/api/users/me/views/{view}"),  # how this person set up a screen
     ("PUT", "/api/users/me/views/{view}"),
     ("GET", "/api/names/suggestions"),
+    ("PUT", "/api/business/price-groups"),  # what they typed
+    ("POST", "/api/users/{user_id}/see-as"),  # whose CARDLOT it is now
+    ("DELETE", "/api/performance/owners/hours/{hours_id}"),
     ("GET", "/api/whatnot/plan"),  # cards, with the asking price as typed
     ("PUT", "/api/whatnot/plan"),
     ("DELETE", "/api/whatnot/plan"),
     ("GET", "/api/inventory/contents"),  # two counts of cards
     ("GET", "/api/inventory/lost-cards"),  # claims and their days
     ("POST", "/api/inventory/lost-cards"),
+    ("POST", "/api/inventory/lost-cards/not-received/{inquiry_id}/done"),
     ("PATCH", "/api/inventory/lost-cards/{card_id}"),
     ("POST", "/api/inventory/lost-cards/{card_id}/came-back"),
     ("GET", "/api/sabo/ebay/listing-choices"),  # names of eBay policies
@@ -239,6 +255,7 @@ OPEN_FILES = {
     ("GET", "/api/business/logo"),
     ("GET", "/api/sabo/cards/{card_id}/photos/{side}"),
     ("GET", "/api/bookkeeping/accounts/import-template"),
+    ("GET", "/api/mileage/legs/file"),  # miles, parking and tolls, as on the mileage page
 }
 
 

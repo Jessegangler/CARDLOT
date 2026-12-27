@@ -177,9 +177,14 @@ def _last_sales(books: sqlite3.Connection) -> dict[str, str]:
         (CardStatus.SOLD.name,),
     )
     return {
-        serial: f"sold on {_day(sold_on)} for {dollars(price)}{CHANNEL_WORDS.get(Channel[channel], '')}"
+        serial: f"sold on {_day(sold_on)} for {dollars(price)}{_where(channel)}"
         for serial, sold_on, price, channel in rows
     }
+
+
+def _where(saved: str) -> str:
+    channel = Channel.saved_as(saved)
+    return CHANNEL_WORDS.get(channel, "" if channel.place_id is None else " at one of your own places to sell")
 
 
 def _day(written: str) -> str:

@@ -49,8 +49,7 @@ It comes in two parts, in this order:
   bookkeeping or set-up (Jesse, December 25). Issues labelled `1 now` come before everything else.
 - **The business doesn't rely on it yet.** What is in Jesse's CARDLOT is test data, and the sign-in screen is switched off.
   It comes on when CARDLOT is used for real.
-- **Not built yet:** more than one business, the owner's own permissions per person, and subscriptions. They are in Beta 2
-  or later.
+- **Not built yet:** the owner's own permissions per person, and subscriptions. They are in Beta 2 or later.
 
 This part ages fastest. If it disagrees with #465, the issue is right: correct this in your next pull request.
 
@@ -93,6 +92,7 @@ backend/                  Python 3.11+, FastAPI, SQLAlchemy 2 (SQLite by default
   cardlot/routes/         the API, one file per area: checks the input and calls a service
   cardlot/services/       the business rules, one file per subject
   cardlot/imports/        readers for eBay, bank, Xero and inventory files
+  cardlot/front_desk/     on a server with several businesses: makes them, signs people in, and passes requests on
   cardlot/                config, money (integer cents), models (the tables), db, audit log
   tests/                  pytest, made-up data only
 receiver/                 always-online mailbox for eBay's account deletion notices (a Cloudflare Worker, #462)
@@ -162,8 +162,8 @@ stores no full paths. `CARDLOT_BACKUP_DIR` is a second folder for the automatic 
 [docs/GO_LIVE.md](docs/GO_LIVE.md#backups)). `CARDLOT_SIGN_IN` is `off` by
 default while we are testing: nobody sees the sign-in screen, and the browser on the same computer is signed in as the
 approver. `CARDLOT_SIGN_IN=on` brings the sign-in screen back (do this before go-live; see
-[docs/GO_LIVE.md](docs/GO_LIVE.md)). Sign-in sessions are random tokens stored
-hashed, so there is no secret key to set.
+[docs/GO_LIVE.md](docs/GO_LIVE.md)). `CARDLOT_KEY_DIR` is where CARDLOT keeps the key it makes for the saved eBay and
+bank sign-ins ([why there](docs/GO_LIVE.md#cardlots-own-key)). There is no secret key to set.
 
 ## Rules for this repo
 

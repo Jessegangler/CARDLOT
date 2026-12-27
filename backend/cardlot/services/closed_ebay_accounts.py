@@ -24,7 +24,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .. import audit
@@ -32,7 +32,7 @@ from ..db import session_scope
 from ..ebay import SCOPE_IDENTITY, EbayClient, EbayError, NoticeKey
 from ..ebay_notices import Notice, NoticeReceiver
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, EbayConnection, StillLiveOnEbay, utcnow
+from ..models import Card, CardStatus, EbayConnection, EbaySkippedListing, StillLiveOnEbay, utcnow
 from . import ebay_account, ebay_health, notifications, sabo_watches
 
 PICK_UP_EVERY_SECONDS = 60 * 60
@@ -119,7 +119,26 @@ def _closed_user_id(notice: Notice) -> str:
 # Picking up
 
 
-def pick_up(factory: sessionmaker[Session], ebay: EbayClient, receiver: NoticeReceiver, files_dir: Path | None) -> None:
+class HandedOver:
+    """A receiver with one page in it. On a server with several businesses the front desk picks the notices up, once for
+    everyone, and hands every business each page (#444)."""
+
+    def __init__(self, page: list[Notice], problem: str = "") -> None:
+        self._page, self._problem = page, problem
+        self.done: list[int] = []
+
+    def waiting(self, after: int) -> list[Notice]:
+        if self._problem:
+            raise BookkeepingError(self._problem)
+        return [notice for notice in self._page if notice.id > after]
+
+    def picked_up(self, ids: list[int]) -> None:
+        self.done += ids
+
+
+def pick_up(
+    factory: sessionmaker[Session], ebay: EbayClient, receiver: NoticeReceiver | HandedOver, files_dir: Path | None
+) -> None:
     """Everything that waits now. The receiver deletes a notice only after CARDLOT saved what it did about it, so one
     that is cut off halfway comes again, which does no harm."""
     with session_scope(factory) as session:
@@ -180,7 +199,9 @@ def keep_picking_up(
         stop.wait(PICK_UP_EVERY_SECONDS)
 
 
-def look(factory: sessionmaker[Session], ebay: EbayClient, receiver: NoticeReceiver, files_dir: Path | None) -> None:
+def look(
+    factory: sessionmaker[Session], ebay: EbayClient, receiver: NoticeReceiver | HandedOver, files_dir: Path | None
+) -> None:
     """One round, and how it went."""
     problem: Exception | None = None
     try:
@@ -234,6 +255,7 @@ def _delete(session: Session, connections: list[EbayConnection]) -> None:
     for row in session.scalars(select(StillLiveOnEbay)):
         row.ebay_item_id = row.ebay_offer_id = row.end_problem = row.end_code = ""
         row.end_failing_since, row.ended_at = None, row.ended_at or utcnow()
+    session.execute(delete(EbaySkippedListing))
     ebay_health.forget(session)
     audit.log(session, None, "ebay.account_closed", "ebay")
     session.flush()

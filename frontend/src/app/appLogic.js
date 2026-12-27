@@ -10,13 +10,14 @@
    - Never store account, card or ID numbers in code or fixtures.
    ========================================================================== */
 
+import { currentAccount, setAccount } from "../lib/account";
 import { onRefused } from "../lib/apiClient";
-import { can, setPermissions } from "../lib/whoIsIn";
+import { can, setPermissions, setSeeingAs } from "../lib/whoIsIn";
 import { ROLE_NAMES } from "../features/settings/usersApi";
-import { passwordLinkToken } from "./passwordLink";
+import { invitationToken, newEmailToken, passwordLinkToken } from "./passwordLink";
 import { appInitialState } from "./initialState.js";
 import { addressOf, hasOpenPage, insteadOf, opening, pageAt, turnedOffPage } from "./pageAddress";
-import { PARTNER_COLORS } from "../lib/partnerColors";
+import { colorOf, loadTeam, nameOf, setTeam } from "../lib/team";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
 import { calendarInitialState } from "../features/calendar/initialState.js";
 import { operationsInitialState } from "../features/operations/initialState.js";
@@ -72,17 +73,21 @@ export class AppLogic {
 
   /** Signs the user straight in if the server allows it (see session.ts), or else shows the sign-in screen. */
   async resumeSession() {
-    if (passwordLinkToken()) {
+    if (passwordLinkToken() || invitationToken() || newEmailToken()) {
       this.setState({ screen: "login" }); // the link from the email opens its own page there, signed in or not
       return;
     }
     const user = await restoreSession();
-    if (user === "setUp") {
-      this.setState({ screen: "login", loginStep: "setUp" });
+    if (typeof user === "string") {
+      this.setState({ screen: "login", loginStep: user });
       return;
     }
     if (!user) {
       this.setState({ screen: "login" });
+      return;
+    }
+    if (this.isSomeoneElse(user)) {
+      window.location.reload();
       return;
     }
     this.takeAccess(user);
@@ -90,6 +95,7 @@ export class AppLogic {
       ...pageAt(window.location.hash, this.state),
       me: personKey(user),
       meName: displayName(user),
+      loginPassword: "",
     });
     this.signedIn(user);
   }
@@ -100,17 +106,36 @@ export class AppLogic {
     onRefused(() => this.refreshAccess());
     this.startServerNotifications();
     this.loadHomeBoard();
+    this.loadHomeSettings();
     this.loadCalendar();
     loadMe().then(
-      (me) => this.setState({ signInOn: !!me.sign_in_on, mePicture: me.picture_url || null }),
+      (me) =>
+        this.setState({
+          signInOn: !!me.sign_in_on,
+          moreBusinesses: !!me.more_businesses,
+          mePicture: me.picture_url || null,
+        }),
       () => undefined, // Without an answer, Log out stays hidden: the safe side while testing.
     );
+  }
+
+  /** This page was opened by another person, or for another business, and may still hold what was theirs (#443). Then it
+   * has to load again. The one before is remembered after Log out for this. */
+  isSomeoneElse(user) {
+    return currentAccount() !== "" && currentAccount() !== (user.account ?? "");
   }
 
   /** What this person may do, before the first page opens and after a change. */
   takeAccess(user) {
     setPermissions(user.permissions);
-    this.setState({ meId: user.id, role: user.role, roleName: user.business_role || ROLE_NAMES[user.role] || "" });
+    setSeeingAs(user.seen_by ? displayName(user) : "");
+    setAccount(user.account);
+    this.setState({
+      meId: user.id,
+      role: user.role,
+      roleName: user.business_role || ROLE_NAMES[user.role] || "",
+      seenBy: user.seen_by || "",
+    });
   }
 
   /** Their role may have changed while CARDLOT was open: the menus follow, and a page they lost closes. */
@@ -123,7 +148,7 @@ export class AppLogic {
       if (meId !== this.state.meId) return;
       // Someone else signed in from another tab: what is saved here would go under their name, so open as them.
       // Or a new role needs the second step first.
-      if (meId && (user.id !== meId || user.second_step_missing)) window.location.reload();
+      if (meId && (user.id !== meId || this.isSomeoneElse(user) || user.second_step_missing)) window.location.reload();
       else this.takeAccess(user);
     } catch {
       // Offline or signed out: the next answer, or the sign-in screen, puts it right.
@@ -163,6 +188,10 @@ export class AppLogic {
         this.setState({ loginStep: user });
         return;
       }
+      if (this.isSomeoneElse(user)) {
+        window.location.reload();
+        return;
+      }
       this.takeAccess(user);
       this.setState({
         screen: "home",
@@ -187,6 +216,12 @@ export class AppLogic {
     return this.resumeSession();
   }
 
+  /** They picked a business. Another one than before loads the page again, so nothing of the first one stays. */
+  businessPicked() {
+    this.setState({ screen: "starting", loginStep: "" });
+    return this.resumeSession();
+  }
+
   async signOut() {
     try {
       await signOut();
@@ -197,6 +232,8 @@ export class AppLogic {
     this.stopServerNotifications();
     onRefused(null);
     setPermissions(undefined);
+    setSeeingAs("");
+    setTeam(null);
     this.setState({
       screen: "starting",
       menu: false,
@@ -209,9 +246,11 @@ export class AppLogic {
       meId: null,
       role: "",
       roleName: "",
+      seenBy: "",
       loginPassword: "",
       loginStep: "",
       loginCode: "",
+      homeSettings: null,
     });
     await this.resumeSession();
   }
@@ -279,7 +318,10 @@ export class AppLogic {
       });
     };
     window.addEventListener("popstate", follow);
-    return () => window.removeEventListener("popstate", follow);
+    return () => {
+      window.removeEventListener("popstate", follow);
+      clearTimeout(this._toast); // or it goes off when there is no page any more
+    };
   }
 
   loadThemes() {
@@ -295,7 +337,8 @@ export class AppLogic {
 
   saveTheme(user, th) {
     try {
-      window.localStorage.setItem(THEME_KEY + user, th);
+      // Someone who only looks doesn't change it for the person whose CARDLOT this is.
+      if (!this.state.seenBy) window.localStorage.setItem(THEME_KEY + user, th);
     } catch (e) {}
     this.setState({ themes: Object.assign({}, this.state.themes, { [user]: th }) });
   }
@@ -358,11 +401,12 @@ export class AppLogic {
       me: s.me,
       meName: s.meName || s.me,
       role: s.role,
+      seenBy: s.seenBy,
       meId: s.meId,
       canPost: can("post"),
       // Who the account circle shows. A partner picked on Home has no picture there: the picture is the login's.
-      accountName: s.tryingAs || s.meName || s.me,
-      accountColor: PARTNER_COLORS[s.me],
+      accountName: (s.tryingAs && nameOf(s.tryingAs)) || s.meName || s.me,
+      accountColor: colorOf(s.me),
       accountPicture: s.tryingAs ? null : s.mePicture,
       canChangePicture: !s.tryingAs,
       meRole: s.roleName,
@@ -388,7 +432,11 @@ export class AppLogic {
       isSettings: s.screen === "settings",
       settingsTab: s.settingsTab || "notifications",
       saySettings: (text) => this.say(text),
-      setMeName: (name) => this.setState({ meName: name }),
+      setMeName: (name) => {
+        this.setState({ meName: name });
+        const redraw = () => this.setState({});
+        loadTeam().then(redraw, redraw); // your board has your name on it
+      },
       // Search from anywhere (features/search): what a result opens.
       openFound: (found) => this.openFound(found),
       openPage: (link) => this.openPage(link),
@@ -442,6 +490,8 @@ export class AppLogic {
       setLoginCode: (loginCode) => this.setState({ loginCode }),
       backToPassword: () => this.setState({ loginStep: "", loginCode: "", loginPassword: "", loginError: "" }),
       secondStepReady: () => this.secondStepReady(),
+      businessPicked: () => this.businessPicked(),
+      switchBusiness: s.moreBusinesses ? set({ screen: "login", loginStep: "pick", settingsMenu: false }) : null,
       submitSignIn: (e) => {
         e.preventDefault();
         this.signIn();

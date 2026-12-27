@@ -4,6 +4,8 @@
  * screen shows them: by period, then by vendor or by channel. Whole cents throughout.
  */
 
+import { placeOf } from "../../../lib/places";
+
 export type PeriodLength = "month" | "quarter" | "year";
 export type GroupBy = "vendor" | "channel";
 
@@ -50,6 +52,9 @@ export const CHANNEL_LABELS: Record<string, string> = {
   none: "No channel",
 };
 
+/** The words for a channel, the business's own places to sell (#493) included. */
+export const channelName = (channel: string): string => CHANNEL_LABELS[channel] ?? placeOf(channel)?.name ?? channel;
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "2026-12" → "Dec 2026", "2026-Q4" → "Q4 2026", "2026" → "2026". */
@@ -75,7 +80,7 @@ function add(into: Totals, row: PurchaseRow) {
 }
 
 function groupKey(row: PurchaseRow, by: GroupBy): { key: string; label: string } {
-  if (by === "channel") return { key: row.channel, label: CHANNEL_LABELS[row.channel] ?? row.channel };
+  if (by === "channel") return { key: row.channel, label: channelName(row.channel) };
   return row.vendor_id === null
     ? { key: "none", label: "No vendor" }
     : { key: String(row.vendor_id), label: row.vendor };

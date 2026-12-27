@@ -72,7 +72,7 @@ function Results({ showId, viewer }: { showId: number; viewer: string }) {
         {cards.toLocaleString("en-US")} {cards === 1 ? "card" : "cards"} sold, {formatCents(total_cents)} · profit{" "}
         {signedCents(data.profit_cents)}
       </span>
-      {data.waiting_entries > 0 ? null : <PlayRecap showId={showId} viewer={viewer} />}
+      {data.waiting_entries === 0 ? <PlayRecap showId={showId} viewer={viewer} /> : null}
     </>
   );
 }

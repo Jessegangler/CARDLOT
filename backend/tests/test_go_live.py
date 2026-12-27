@@ -136,7 +136,7 @@ def test_unbalanced_journal_refuses_everything(session, approver):
 
 def test_payout_already_in_xero_is_refused(session, approver):
     go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
-    with pytest.raises(ImportRefused, match="Xero history"):
+    with pytest.raises(ImportRefused, match="already in the history"):
         ebay_payouts.import_ebay_file(session, approver, CASE_1)
 
 

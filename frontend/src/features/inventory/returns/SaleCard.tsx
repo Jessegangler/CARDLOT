@@ -4,12 +4,18 @@ import { useState } from "react";
 import { can } from "../../../lib/whoIsIn";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
-import { CHANNEL_LABELS } from "../../performance/purchases/purchasesLogic";
+import { channelName } from "../../performance/purchases/purchasesLogic";
 import { cardLink } from "../cards/cardLink";
 import { formatCents } from "../purchase/purchaseLogic";
 import { RefundForm } from "./RefundForm";
 import { leftToRefund, openItems, openPileItems } from "./refundLogic";
-import { postReturn, type SaleRecord, type SaleRecordItem, type SaleRecordPileItem } from "./returnsApi";
+import {
+  postPileReturned,
+  postReturn,
+  type SaleRecord,
+  type SaleRecordItem,
+  type SaleRecordPileItem,
+} from "./returnsApi";
 
 interface SaleCardProps {
   sale: SaleRecord;
@@ -51,7 +57,7 @@ export function SaleCard({ sale, items, pileItems = [], canPost, onSaved }: Sale
         <span>
           <b>{sale.reference || `Order ${sale.order_number}`}</b>{" "}
           <span className="low-value-intro">
-            {CHANNEL_LABELS[sale.channel] ?? sale.channel} · {sale.sale_date}
+            {channelName(sale.channel)} · {sale.sale_date}
           </span>
         </span>
         {refundable && !refunding ? (
@@ -79,12 +85,58 @@ export function SaleCard({ sale, items, pileItems = [], canPost, onSaved }: Sale
           </span>
           <span>{formatCents(item.price_cents)}</span>
           <span className="chip">{pileOutcome(item)}</span>
+          {sale.channel === "ebay" && item.returned < item.count ? (
+            <PileReturn item={item} canPost={canPost} onSaved={saved} />
+          ) : null}
         </div>
       ))}
       {refunding ? (
         <RefundForm sale={sale} canPost={canPost} onSaved={saved} onClose={() => setRefunding(false)} />
       ) : null}
     </div>
+  );
+}
+
+function PileReturn({
+  item,
+  canPost,
+  onSaved,
+}: Pick<SaleCardProps, "canPost" | "onSaved"> & { item: SaleRecordPileItem }) {
+  const left = item.count - item.returned;
+  const [count, setCount] = useState("");
+  const { busy, error, run } = useAction();
+  const cards = Number(count);
+  const save = () =>
+    run(async () => {
+      await postPileReturned(item.id, cards, todayLocal(), canPost);
+      onSaved(
+        `${cards.toLocaleString("en-US")} × ${item.description} back in the pile.` +
+          (canPost ? "" : " The approver posts their cost."),
+      );
+    });
+  return (
+    <span className="returns-buttons" hidden={!can("refund")}>
+      <input
+        className="in"
+        inputMode="numeric"
+        aria-label={`How many of ${item.description} came back`}
+        placeholder={`Of ${left.toLocaleString("en-US")}`}
+        value={count}
+        onChange={(e) => setCount(e.target.value)}
+      />
+      <button
+        className="btn2"
+        disabled={busy || !Number.isInteger(cards) || cards < 1 || cards > left}
+        onClick={() => void save()}
+      >
+        {busy ? "Saving…" : "Put them back"}
+      </button>
+      {error ? (
+        <div role="alert" className="purchase-error">
+          {error}
+        </div>
+      ) : null}
+    </span>
   );
 }
 

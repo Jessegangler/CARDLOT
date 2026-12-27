@@ -1,8 +1,8 @@
 """One price for several cards at a show, split over them (#233).
 
-The buyer hands over one amount with the sales tax in it. The tax comes out first; the rest is split by what each card
-is roughly worth. Cards in the same price range count the same, so they split evenly. The seller can set what the buyer
-pays for some of the cards; the others share what is left.
+The buyer pays one amount. Where the sales tax is inside it, the tax comes out first; the rest is split by what each
+card is roughly worth. Cards in the same price range count the same, so they split evenly. The seller can set what the
+buyer pays for some of the cards; the others share what is left.
 """
 
 from __future__ import annotations
@@ -10,15 +10,15 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from ..errors import BookkeepingError, Figures
-from ..models import Card, CardShowSaleLine
+from ..models import Card, CardShowSaleLine, PayoutLine, PayoutLineItem, SaleItem
 from ..money import dollars, split_even, split_proportional
 from .cards import cost_per_card_cents
 from .low_value_cards import Pool
-from .sales import take_tax_out
+from .sales_tax import TaxRule
 
 # A card worth up to the first amount counts as the second. Above the last one it counts as its own price.
 PRICE_RANGES = ((500, 300), (1500, 1000), (5000, 3000))
@@ -51,9 +51,10 @@ def pile_weight(pile: Pool, count: int, *, by_cost: bool) -> int:
     return pile.cost_cents * count // pile.cards if pile.cards else 0
 
 
-def split_total(total_cents: int, parts: Sequence[Part]) -> tuple[list[int], int]:
-    """Each part's price without tax, and the tax. Together they are exactly ``total_cents``."""
-    price, tax = take_tax_out(total_cents)
+def split_total(total_cents: int, parts: Sequence[Part], rule: TaxRule) -> tuple[list[int], int]:
+    """Each part's price without tax, and the tax. Together they are exactly ``total_cents``, or with a tax that comes
+    on top, the prices alone are."""
+    price, tax = rule.show_sale(total_cents)
     fixed = [part.paid_cents for part in parts if part.paid_cents is not None]
     if any(paid < 0 for paid in fixed):
         raise BookkeepingError("A price can't be negative.")
@@ -64,15 +65,16 @@ def split_total(total_cents: int, parts: Sequence[Part]) -> tuple[list[int], int
         )
     if everything_set:
         return split_proportional(price, fixed), tax
-    left = price - sum(take_tax_out(paid)[0] for paid in fixed)
+    left = price - sum(rule.show_sale(paid)[0] for paid in fixed)
     if sum(fixed) == total_cents or left <= 0:
         raise BookkeepingError("Nothing is left for the other cards. Lower a price, or raise the total.")
     shares = iter(split_proportional(left, [part.weight for part in parts if part.paid_cents is None]))
-    return [next(shares) if part.paid_cents is None else take_tax_out(part.paid_cents)[0] for part in parts], tax
+    return [next(shares) if part.paid_cents is None else rule.show_sale(part.paid_cents)[0] for part in parts], tax
 
 
 def cards_that_share_a_price(session: Session, card_ids: Sequence[int]) -> set[int]:
-    """The cards sold at a show together with others for one price, which may have been split by what they cost."""
+    """The cards sold together with others for one price, at a show or as a lot on eBay or Whatnot. It may have been
+    split by what they cost."""
     sharing = (
         select(CardShowSaleLine.sale_id)
         .where(CardShowSaleLine.paid_cents.is_(None))
@@ -84,7 +86,17 @@ def cards_that_share_a_price(session: Session, card_ids: Sequence[int]) -> set[i
         CardShowSaleLine.paid_cents.is_(None),
         CardShowSaleLine.sale_id.in_(sharing),
     )
-    return set(session.scalars(lines))
+    first, other = aliased(SaleItem), aliased(SaleItem)
+    lots = (
+        select(first.card_id, other.card_id)
+        .join(PayoutLine, PayoutLine.sale_item_id == first.id)
+        .join(PayoutLineItem, PayoutLineItem.payout_line_id == PayoutLine.id)
+        .join(other, other.id == PayoutLineItem.sale_item_id)
+        # Several of the same card share a price evenly, which says nothing.
+        .where(first.card_id != other.card_id, or_(first.card_id.in_(card_ids), other.card_id.in_(card_ids)))
+    )
+    in_lots = {card_id for pair in session.execute(lots) for card_id in pair}
+    return set(session.scalars(lines)) | (in_lots & set(card_ids))
 
 
 def split_buy(total_cents: int, prices: Sequence[int | None]) -> list[int]:

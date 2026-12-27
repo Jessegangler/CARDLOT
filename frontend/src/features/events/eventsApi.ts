@@ -85,16 +85,17 @@ export interface ShowResults {
   };
   /** After tax and refunds, minus what the cards cost, without `cards_without_cost`. Before the table fee. */
   profit_cents: number;
-  /** Once someone linked it. */
-  table_fee: TableFee | null;
+  /** Once someone linked it. This, `cash`, `waiting_entries` and `money_to_arrive` come from the books, so they are left
+   * out for someone who may not see those (#582). */
+  table_fee?: TableFee | null;
   cards_without_cost: number;
   best_sale: { description: string; serial: string; price_cents: number; profit_cents: number } | null;
   best_pickup: { description: string; serial: string; cost_cents: number } | null;
   best_hour: { starts_at: string; sales: number; total_cents: number } | null;
-  cash: { start_cents: number; expected_cents: number; counted_cents: number | null; difference_cents: number | null };
+  cash?: { start_cents: number; expected_cents: number; counted_cents: number | null; difference_cents: number | null };
   /** Entries that wait for the final OK. At 0, a finished show is in the books. */
-  waiting_entries: number;
-  money_to_arrive: Paid[];
+  waiting_entries?: number;
+  money_to_arrive?: Paid[];
   can_open_again: boolean;
   /** The finished show before this one. */
   previous_show_id: number | null;
@@ -124,6 +125,11 @@ export function changePlan(showId: number, plan: Plan): Promise<OpenShow> {
 
 export function dropPlan(showId: number): Promise<unknown> {
   return deleteJson(`${SHOWS}/${showId}`);
+}
+
+/** Whose sales tax the show charges (#431). An empty state is the business's own. */
+export function setTaxPlace(showId: number, state: string, place: string): Promise<OpenShow> {
+  return putJson<OpenShow>(`${SHOWS}/${showId}/tax-place`, { state, place });
 }
 
 /** Without cash it is a shopping trip: there is no box to count. */

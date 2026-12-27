@@ -1,0 +1,13 @@
+{
+  "name": "cardlot-watcher",
+  "description": "Asks whether CARDLOT works, sends a message when it doesn't, and shows a status page",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

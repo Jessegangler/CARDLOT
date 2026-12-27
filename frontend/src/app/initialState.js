@@ -17,10 +17,13 @@ export function appInitialState(logic) {
     mePicture: null,
     /** From /api/auth/me: whether sign-in is on (CARDLOT_SIGN_IN), or null before it answers. Only on shows Log out. */
     signInOn: null,
+    moreBusinesses: false,
     /** The signed-in person's number, and their role with its name. What they may do is in lib/whoIsIn.ts. */
     meId: null,
     role: "",
     roleName: "",
+    /** The name of who looks at CARDLOT as this person, or "" (SeeingAsBanner.tsx). */
+    seenBy: "",
     toast: "",
     loginName: "",
     loginPassword: "",

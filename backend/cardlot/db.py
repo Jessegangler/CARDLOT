@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 
 from sqlalchemy import (
@@ -17,6 +17,7 @@ from sqlalchemy import (
     event,
     func,
     inspect,
+    or_,
     select,
     text,
     update,
@@ -25,21 +26,30 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import InstrumentedAttribute, Session, sessionmaker
 from sqlalchemy.schema import CreateTable
 
+from . import db_steps
 from .models import (
+    Account,
     Base,
+    BusinessChoice,
     BusinessProfile,
     CardShowSale,
+    ChannelColumn,
     EntrySource,
+    ExpenseKind,
     GoalTarget,
     JournalEntry,
     JournalLine,
     Notification,
+    Owner,
+    OwnerShare,
     SaboFinding,
     Sale,
     SalePileItem,
     ShippingWatchStart,
     ShowJob,
+    User,
 )
+from .sign_in_keys import SESSION_INFO, SignInKeys
 
 # How long one change waits for another to be saved. An import of thousands of cards takes a while.
 SAVE_WAIT_SECONDS = 30
@@ -65,22 +75,27 @@ def make_engine(url: str) -> Engine:
 # Our own books, from before the name could be typed: they keep printing what they printed. The one place in the
 # code that may hold these names.
 OUR_NAMES = {"legal_name": "JLJCARDLOT LLC", "display_name": "CARDLOT LLC", "state": "MI"}
+# The owners the code was written for (#429), each a third, with the capital and draws account they have always had.
+OUR_OWNERS = {"Jesse": ("3100", "3200"), "Lucas": ("3110", "3210"), "Jaren": ("3120", "3220")}
+OUR_TYPE = {"legal_structure": "llc", "tax_treatment": "partnership"}
 
 
 def init_db(engine: Engine) -> None:
-    """Create every table that does not exist yet, and add new columns to tables that do.
-
-    Schema changes beyond new columns should move to Alembic migrations (see README, "Next steps").
-    """
+    """Create every table that does not exist yet, and add new columns to tables that do. Anything beyond that is a
+    numbered step (db_steps.py)."""
+    db_steps.check(engine)
+    brand_new = not inspect(engine).get_table_names()
     had_pile_items = inspect(engine).has_table(SalePileItem.__tablename__)
     had_books = inspect(engine).has_table(JournalEntry.__tablename__)
     had_goal_targets = inspect(engine).has_table(GoalTarget.__tablename__)
     had_business = inspect(engine).has_table(BusinessProfile.__tablename__)
+    had_owners = inspect(engine).has_table(Owner.__tablename__)
     had_show_jobs = inspect(engine).has_table(ShowJob.__tablename__)
     Base.metadata.create_all(engine)
     if engine.dialect.name == "postgresql":
+        _free_the_channels(engine)
         _add_missing_choices(engine)
-    added = _add_missing_columns(engine)
+    added = _add_missing_columns(engine, Base.metadata.sorted_tables)
     if "sabo_findings.rang_at" in added:
         _mark_older_findings_rung(engine)
     _mark_older_grading_lines(engine)
@@ -93,10 +108,26 @@ def init_db(engine: Engine) -> None:
         _fill_our_business(engine)
     elif "business_profile.state" in added:
         _fill_our_state(engine)
+    if had_books and "journal_lines.tax_state" in added:
+        _fill_our_sales_tax(engine)
+    if had_books and not had_owners:
+        _fill_our_owners(engine)
     if not had_show_jobs:
         _fill_show_jobs(engine)
+    elif "show_jobs.needs" in added:
+        _mark_first_job_needs(engine)
+    _fill_expense_kinds(engine)
+    db_steps.take(engine, brand_new)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
-    _add_missing_indexes(engine)  # last: building a table again leaves its indexes behind
+    _add_missing_indexes(engine, Base.metadata.sorted_tables)  # last: building a table again leaves its indexes behind
+
+
+def init_tables(engine: Engine, tables: Sequence[Table]) -> None:
+    """The same for a database with only some tables: the front desk's (#443)."""
+    for metadata in {table.metadata for table in tables}:
+        metadata.create_all(engine, tables=[table for table in tables if table.metadata is metadata])
+    _add_missing_columns(engine, tables)
+    _add_missing_indexes(engine, tables)
 
 
 def _start_shipping_watch(engine: Engine) -> None:
@@ -116,16 +147,16 @@ def _shipping_watch_from_today(session: Session) -> ShippingWatchStart:
 def add_first_rows(session: Session) -> None:
     """What a new, empty CARDLOT starts with, for one that was cleared while it runs (development/clear_everything.py).
     ``init_db`` adds the same to a new database."""
-    session.add_all([_shipping_watch_from_today(session), *_first_show_jobs()])
+    session.add_all([_shipping_watch_from_today(session), *_first_show_jobs(), *_first_expense_kinds()])
 
 
-def _add_missing_columns(engine: Engine) -> set[str]:
+def _add_missing_columns(engine: Engine, tables: Sequence[Table]) -> set[str]:
     """Add columns that were added to the models after a database was created (``create_all`` skips them).
     Answers which ones, as "table.column"."""
     added = set()
     inspector = inspect(engine)
     with engine.begin() as connection:
-        for table in Base.metadata.sorted_tables:
+        for table in tables:
             existing = {column["name"] for column in inspector.get_columns(table.name)}
             for column in table.columns:
                 if column.name not in existing:
@@ -154,11 +185,25 @@ def _add_missing_choices(engine: Engine) -> None:
                     connection.execute(text(f"ALTER TYPE {quote(name)} ADD VALUE IF NOT EXISTS '{choice}'"))
 
 
-def _add_missing_indexes(engine: Engine) -> None:
+def _free_the_channels(engine: Engine) -> None:
+    """The channels were a fixed list on PostgreSQL until a business could add its own places to sell (#493). The words
+    in the columns stay the same."""
+    inspector = inspect(engine)
+    quote = engine.dialect.identifier_preparer.quote
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            saved = {column["name"]: column["type"] for column in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if isinstance(column.type, ChannelColumn) and isinstance(saved.get(column.name), Enum):
+                    where, name = quote(table.name), quote(column.name)
+                    connection.execute(text(f"ALTER TABLE {where} ALTER {name} TYPE VARCHAR(20) USING {name}::text"))
+
+
+def _add_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
     """``create_all`` gives an index only to a table it makes, not to one that was there before the index was."""
     inspector = inspect(engine)
     with engine.begin() as connection:
-        for table in Base.metadata.sorted_tables:
+        for table in tables:
             existing = {index["name"] for index in inspector.get_indexes(table.name)}
             for index in table.indexes:
                 if index.name not in existing:
@@ -232,6 +277,52 @@ def _fill_our_state(engine: Engine) -> None:
         connection.execute(update(BusinessProfile).where(ours).values(state=OUR_NAMES["state"]))
 
 
+def _fill_our_sales_tax(engine: Engine) -> None:
+    """Until #431 CARDLOT charged one state's tax, by rules in its code. The business that used it keeps those rules, as
+    answers it can see and change; what it booked is marked as that state's, and no amount changes."""
+    state = OUR_NAMES["state"]
+    rules = {
+        "state": state,
+        "files": "quarter",
+        "rates": [{"percent": "6", "from_date": "", "place": ""}],
+        "shipping_taxed": False,
+        "shows_include_tax": True,
+        "trade_in_off": False,
+    }
+    with Session(engine) as session:
+        ours = or_(BusinessProfile.legal_name == OUR_NAMES["legal_name"], BusinessProfile.state == state)
+        charged = select(Sale.id).where(Sale.tax_cents != 0).limit(1)  # it can only be this state's
+        if session.scalar(select(BusinessProfile.id).where(ours)) is None and session.scalar(charged) is None:
+            return
+        session.merge(BusinessChoice(key="sales_tax", value=[rules]))
+        tax_account = select(Account.id).where(Account.code == "2230")
+        session.execute(update(JournalLine).where(JournalLine.account_id.in_(tax_account)).values(tax_state=state))
+        session.commit()
+
+
+def _fill_our_owners(engine: Engine) -> None:
+    """Books from before the owners were a list are ours: the same three, the same accounts, a third each."""
+    with Session(engine) as session:
+        add_our_owners(session)
+        session.commit()
+
+
+def add_our_owners(session: Session) -> None:
+    from .services import business, owners  # imported here: the services import this module
+
+    for name, (capital_code, draws_code) in OUR_OWNERS.items():
+        login = session.scalar(select(User.id).where(func.lower(User.username) == name.lower()))
+        owner = Owner(key=name.lower(), name=name, user_id=login, capital_code=capital_code, draws_code=draws_code)
+        session.add(owner)
+        session.flush()  # one by one: the odd cent of a split follows their order
+        share = owners.WHOLE // len(OUR_OWNERS)
+        session.add(OwnerShare(owner_id=owner.id, from_day=owners.SINCE_THE_START, share=share))
+    profile = business.profile(session)
+    for field, answer in OUR_TYPE.items():
+        setattr(profile, field, answer)
+    session.add(profile)
+
+
 def _fill_show_jobs(engine: Engine) -> None:
     """Every shop starts with the usual jobs and picks who does them."""
     with Session(engine) as session:
@@ -240,9 +331,32 @@ def _fill_show_jobs(engine: Engine) -> None:
 
 
 def _first_show_jobs() -> list[ShowJob]:
-    from .services.show_jobs import FIRST_JOBS  # imported here: the services import this module
+    from .services.show_jobs import FIRST_JOBS, FIRST_NEEDS  # imported here: the services import this module
 
-    return [ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS]
+    return [ShowJob(job=job, due_after=due_after, needs=FIRST_NEEDS.get(job, "")) for job, due_after in FIRST_JOBS]
+
+
+def _mark_first_job_needs(engine: Engine) -> None:
+    """Jobs saved before they could name a part of the business: a usual one that still has its words gets its part."""
+    from .services.show_jobs import FIRST_NEEDS  # imported here: the services import this module
+
+    with engine.begin() as connection:
+        for job, needs in FIRST_NEEDS.items():
+            connection.execute(update(ShowJob).where(ShowJob.job == job).values(needs=needs))
+
+
+def _fill_expense_kinds(engine: Engine) -> None:
+    """Kinds are never deleted, so only a CARDLOT that never had the list has none."""
+    with Session(engine) as session:
+        if session.scalar(select(ExpenseKind.id).limit(1)) is None:
+            session.add_all(_first_expense_kinds())
+            session.commit()
+
+
+def _first_expense_kinds() -> list[ExpenseKind]:
+    from .services.expense_kinds import first_kinds  # imported here: the services import this module
+
+    return first_kinds()
 
 
 def _new_column_definition(column: Column, engine: Engine) -> str:
@@ -296,8 +410,10 @@ def start_transaction(session: Session) -> None:
         connection.exec_driver_sql("BEGIN IMMEDIATE")
 
 
-def make_session_factory(engine: Engine) -> sessionmaker[Session]:
-    return sessionmaker(bind=engine, expire_on_commit=False)
+def make_session_factory(engine: Engine, sign_in_keys: SignInKeys | None = None) -> sessionmaker[Session]:
+    """``sign_in_keys`` open the saved sign-ins to eBay and the bank. Only the running app needs them."""
+    info = {SESSION_INFO: sign_in_keys or SignInKeys(None)}
+    return sessionmaker(bind=engine, expire_on_commit=False, info=info)
 
 
 @contextmanager

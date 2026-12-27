@@ -1,6 +1,6 @@
 /** The Mileage log's legs on the server, shared by all partners (backend routes/mileage.py, #76). */
 
-import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
+import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../../lib/apiClient";
 import type { PartnerName } from "../../inventory/purchase/purchaseLogic";
 import { milesLabel, type Leg } from "./mileageLogic";
 
@@ -43,6 +43,11 @@ function fromServer(leg: ServerLeg): Leg {
 
 export async function loadLegs(year: string): Promise<Leg[]> {
   return (await getJson<ServerLeg[]>(`${LEGS}?year=${year}`)).map(fromServer);
+}
+
+/** The calendar year's log as a file, the same one the year-end package has (#585). */
+export function downloadLog(year: string): Promise<void> {
+  return downloadFile(`${LEGS}/file?year=${year}`, `mileage-log-${year}.csv`);
 }
 
 /** The drives to and from a card show (#237), also the ones logged by hand. */

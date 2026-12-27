@@ -4,6 +4,7 @@
  * Pure functions.
  */
 
+import { placesToSell } from "../../../lib/places";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
 import {
   FLAG_FIELDS,
@@ -61,6 +62,8 @@ export interface CardRecord extends CardFacts {
   /** eBay's own search pages for this card, for a person to look at (#265). */
   ebay_search_url?: string;
   ebay_sold_search_url?: string;
+  /** The day the eBay buyer said it hasn't arrived, until that has ended. */
+  not_received_on?: string | null;
   /** Null when the card is not sold, or its sale is not recorded. */
   sale: CardSale | null;
   /** The sides that have a picture. */
@@ -119,11 +122,39 @@ export const SPORTS: { name: string; icon: string }[] = [
   { name: "", icon: "❔" },
 ];
 
+/** What the business changed about the list: sports it doesn't offer, and its own. */
+export interface SportChoices {
+  hidden: string[];
+  added: string[];
+}
+
+const OWN_SPORT_ICON = "🏅";
+let choices: SportChoices = { hidden: [], added: [] };
+
+/** Called with the saved business details whenever they are loaded or saved. */
+export function setSportChoices(saved: SportChoices | undefined): void {
+  choices = saved ?? { hidden: [], added: [] };
+}
+
+/** The sports a pick list offers. `current`, the card's own sport, stays in the list though it is hidden. */
+export function offeredSports(current = ""): { name: string; icon: string }[] {
+  const noSport = SPORTS.filter(({ name }) => !name);
+  const builtIn = SPORTS.filter(({ name }) => name && (name === current || !choices.hidden.includes(name)));
+  return [...builtIn, ...choices.added.map((name) => ({ name, icon: OWN_SPORT_ICON })), ...noSport];
+}
+
 export function sportIcon(sport: string): string {
+  if (choices.added.includes(sport)) return OWN_SPORT_ICON;
   return SPORTS.find((each) => each.name === sport)?.icon ?? "❔";
 }
-/** Where a card is meant to sell. "" is not assigned yet. */
-export const ASSIGNED_TO = ["", "eBay", "Whatnot", "Card show inventory"];
+/** Where a card is meant to sell, the business's own places (#493) last. "" is not assigned yet. */
+export const placesToAssign = (): string[] => [
+  "",
+  "eBay",
+  "Whatnot",
+  "Card show inventory",
+  ...placesToSell().map((place) => place.name),
+];
 
 /** A blank listed price means "no price" (null), not $0.00. */
 function listedCents(text: string): number | null {

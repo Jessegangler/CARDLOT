@@ -17,7 +17,7 @@ import {
   type BulkForm,
   type Conflict,
 } from "./bulkEditLogic";
-import { SPORTS } from "./cardEditLogic";
+import { offeredSports, placesToAssign } from "./cardEditLogic";
 import { cardLink } from "./cardLink";
 import { FLAG_FIELDS, NOT_APPLICABLE, notApplicable } from "./cardFacts";
 import { LiveOnEbayWarning } from "./LiveOnEbayWarning";
@@ -175,7 +175,7 @@ export function BulkEditBar({ cards, choices, close, saved, refresh }: BulkEditB
           label="Assigned to"
           value={form.assignedTo}
           change={set("assignedTo")}
-          suggestions={choices?.assigned_to}
+          suggestions={[...new Set([...placesToAssign().filter(Boolean), ...(choices?.assigned_to ?? [])])]}
         />
         <Field label="Lot" value={form.lot} change={set("lot")} suggestions={choices?.lots} />
         <label>
@@ -193,7 +193,9 @@ export function BulkEditBar({ cards, choices, close, saved, refresh }: BulkEditB
           label="Sport"
           value={form.sport}
           change={set("sport")}
-          options={SPORTS.filter(({ name }) => name).map(({ name }) => [name, name])}
+          options={offeredSports()
+            .filter(({ name }) => name)
+            .map(({ name }) => [name, name])}
         />
         {BULK_TEXTS.map(({ name, label, suggest, choices: options }) => {
           const value = form.texts[name] ?? "";

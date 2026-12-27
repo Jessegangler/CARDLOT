@@ -7,19 +7,32 @@ import typing
 
 import pytest
 from conftest import app_client, sign_in
-from figures_business import Amounts, Business, build, calls, found_in, show_sale
+from figures_business import LOT_ON_EBAY, Amounts, Business, build, calls, found_in, show_sale
 from test_permissions import _app, _routes
 
 from cardlot import visibility
 from cardlot.models import BusinessRole, Role, User
-from cardlot.permissions import _NEED_BOOKS, READY_MADE, ROUTE_PERMISSIONS, Permission, permissions_of, shows_figures
+from cardlot.permissions import (
+    _NEED_BOOKS,
+    READY_MADE,
+    ROUTE_PERMISSIONS,
+    Permission,
+    _in_reach,
+    permissions_of,
+    shows_figures,
+)
 
 # Asked by nobody who is kept from a figure: these need the bookkeeping, or are open to all.
 NOT_THEIRS = _NEED_BOOKS | {Permission.SEE_BOOKS, Permission.OPEN}
-NEW_ROLES = [role for role in Role if not shows_figures(READY_MADE[role])]
+# Each ready-made role that is kept from a figure, and one of a business's own with all that can be had without the costs.
+# Not the button that updates CARDLOT, which would start it on this computer; its answer is in the list all the same.
+OFFICE = "test-office"
+WITHOUT_FIGURES = {role: may for role, may in READY_MADE.items() if not shows_figures(may)} | {
+    OFFICE: _in_reach(frozenset(Permission) - {Permission.OPEN, Permission.SEE_COST, Permission.UPDATE})
+}
 # When it happened, and keys made anew each time. The number of Sabo's finding only says how many others there are.
 CHANGES_BY_ITSELF = re.compile(
-    r'\d{4}-\d\d-\d\dT[\d:.]+(?:Z|\+00:00)?|"picture": ?"[^"]*"|"key": ?"[A-Z2-7]{16,}"|last-modified: [^"]*etag: "\w+"'
+    r'\d{4}-\d\d-\d\dT[\d:.]+(?:Z|\+00:00)?|"picture": ?"[^"]*"|"key": ?"[A-Z2-7]{16,}"|"link":"http[^"]*invit[^"]*"|last-modified: [^"]*etag: "\w+"'
     r'|(?<="suggestions":\[)\{"id":\d+|(?<=\},)\{"id":\d+(?=,"watch")'
 )
 
@@ -83,10 +96,11 @@ def test_an_answer_without_a_type_is_named_or_holds_no_number(tmp_path):
 # Every route, really asked
 
 
-def walked(shop: Business, role: Role) -> list[tuple[str, str]]:
+def walked(shop: Business, role: Role | str) -> list[tuple[str, str]]:
     """Everything this role can ask, in order: what was asked, and all that came back."""
-    headers, may = shop.person(role), READY_MADE[role]
-    shop.things_of_their_own(role, headers)
+    may = WITHOUT_FIGURES[role]
+    headers = shop.person_with(OFFICE, may) if role == OFFICE else shop.person(role)
+    shop.things_of_their_own(OFFICE if role == OFFICE else f"test-{role.value}", headers)
     said, asked, wrong = [], set(), []
     for call in calls(shop):
         if ROUTE_PERMISSIONS[call.key] not in may:
@@ -117,11 +131,11 @@ def business_with(tmp_path, monkeypatch):
     return make
 
 
-@pytest.mark.parametrize("role", NEW_ROLES)
+@pytest.mark.parametrize("role", WITHOUT_FIGURES)
 def test_a_person_gets_no_figure_they_may_not_see_from_any_route(business_with, role):
     """No planted amount comes out. And a business with other amounts gives the very same answers, so none can be worked
     out either: not from an order, a split, a count, a percentage or an error."""
-    amounts, sees_cost = Amounts(), Permission.SEE_COST in READY_MADE[role]
+    amounts, sees_cost = Amounts(), Permission.SEE_COST in WITHOUT_FIGURES[role]
     hidden = amounts.bank if sees_cost else (*amounts.bank, *amounts.costs, *amounts.other_costs)
     others = amounts.with_other_bank_figures() if sees_cost else amounts.with_other_bank_figures().with_other_costs()
 
@@ -172,10 +186,10 @@ def test_costs_cant_be_searched_sorted_or_filtered(business_with):
     assert [card["id"] for card in ask(shop, approver, f"/inventory/cards?search={cost}").json()] == [shop.cards[20]]
     assert ask(shop, seller, f"/search?q={cost}").json()["groups"] == []
     # What a sale brought in is no secret, unless the price was split by what the cards cost.
-    split = shop.cards[7]
-    price = ask(shop, approver, f"/inventory/cards/{split}").json()["sale"]["price_cents"]
-    assert ask(shop, seller, f"/inventory/cards/{split}").json()["sale"]["price_cents"] is None
-    assert ask(shop, seller, f"/search?q={price / 100:.2f}").json()["groups"] == []
+    for split in (shop.cards[7], *(shop.cards[place] for place in LOT_ON_EBAY)):  # at a show, and a lot on eBay
+        price = ask(shop, approver, f"/inventory/cards/{split}").json()["sale"]["price_cents"]
+        assert ask(shop, seller, f"/inventory/cards/{split}").json()["sale"]["price_cents"] is None
+        assert ask(shop, seller, f"/search?q={price / 100:.2f}").json()["groups"] == []
     assert ask(shop, seller, f"/inventory/cards/{shop.cards[17]}").json()["sale"]["price_cents"] == 160000
 
 
@@ -238,6 +252,18 @@ def test_who_loses_a_permission_loses_the_figure_at_the_next_click(business_with
     with shop.database() as session:
         session.query(User).filter(User.username == "test-manager").one().role = Role.SELLER
     assert "cost_cents" not in ask(shop, person, path).json()
+
+
+def test_seeing_it_as_a_seller_hides_what_the_seller_cant_see(business_with):
+    shop = business_with(Amounts(), "shop")
+    approver, path = sign_in(shop.client, "test-approver"), f"/inventory/cards/{shop.cards[20]}"
+    shop.person(Role.SELLER)
+    with shop.database() as session:
+        seller_id = session.query(User).filter(User.username == "test-seller").one().id
+    assert shop.client.post(f"/api/users/{seller_id}/see-as", headers=approver).status_code == 200
+    assert "cost_cents" not in ask(shop, approver, path).json()
+    assert shop.client.delete("/api/auth/see-as", headers=approver).json() == {"stopped": True}
+    assert ask(shop, approver, path).json()["cost_cents"] == Amounts().costs[20]
 
 
 @pytest.mark.parametrize("role", [Role.APPROVER, Role.PARTNER, Role.ACCOUNTANT])

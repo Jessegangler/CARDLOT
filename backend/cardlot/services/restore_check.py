@@ -11,7 +11,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import __version__
+from .. import __version__, db_steps
 from ..errors import BookkeepingError
 from .backup_zip import DATABASE_IN_ZIP, FILES_IN_ZIP, MANIFEST, check_zip
 
@@ -62,6 +62,7 @@ def snapshot_of(database: Path) -> Snapshot:
         with closing(sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True)) as connection:
             if connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise BookkeepingError(f"{database.name} is damaged. Nothing was changed.")
+            db_steps.refuse_newer(connection.execute("PRAGMA user_version").fetchone()[0])
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
             if "cards" not in tables or "journal_entries" not in tables:
                 raise BookkeepingError(f"{database.name} isn't a CARDLOT backup. Nothing was changed.")

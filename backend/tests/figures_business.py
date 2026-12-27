@@ -10,11 +10,12 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from conftest import TEST_PASSWORD, account_id, get_user, sign_in
+from conftest import MICHIGAN_TAX, TEST_PASSWORD, account_id, get_user, sign_in
 from sqlalchemy import select
 
 from cardlot.db import session_scope
 from cardlot.models import (
+    BusinessRole,
     Card,
     CardStatus,
     Channel,
@@ -22,25 +23,29 @@ from cardlot.models import (
     FeedLine,
     InventoryImport,
     LostCard,
+    MatchMethod,
     Notification,
     Payout,
+    PayoutLine,
     Role,
     SaboFinding,
     StillLiveOnEbay,
     User,
     utcnow,
 )
+from cardlot.permissions import Permission
 from cardlot.services import business, notifications
-from cardlot.services.accounts import Partner
 from cardlot.services.auth import hash_password
+from cardlot.services.ebay_payouts import ORDER, attach_cards
 
 EVENTS = "/api/bookkeeping/events"
 PILE = "/api/inventory/low-value"
 BANK = {"method": "bank"}
 JPEG = b"\xff\xd8\xff\xe0" + b"TEST" * 10
 SHEET = b"Card,Cost,Status\n2024 TEST Sheet Card,12.00,Hold\n"
-DRIVER = next(iter(Partner)).value
-CARDS = 41
+DRIVER = "lucas"
+LOT_ON_EBAY = (41, 42)
+CARDS = 43
 
 
 @dataclass(frozen=True)
@@ -93,9 +98,17 @@ class Business:
             session.add(User(username=f"test-{role.value}", role=role, password_hash=hash_password(TEST_PASSWORD)))
         return sign_in(self.client, f"test-{role.value}")
 
-    def things_of_their_own(self, role: Role, headers: dict[str, str]) -> None:
+    def person_with(self, name: str, permissions: frozenset[Permission]) -> dict[str, str]:
+        """With a role of the business's own."""
+        with self.database() as session:
+            own_role = BusinessRole(name=name, started_from=Role.HELPER, permissions=sorted(permissions))
+            password = hash_password(TEST_PASSWORD)
+            session.add(User(username=name, role=Role.HELPER, business_role=own_role, password_hash=password))
+        return sign_in(self.client, name)
+
+    def things_of_their_own(self, name: str, headers: dict[str, str]) -> None:
         """A note, a drive and an expense: nobody may touch those of someone else."""
-        note = {"to_name": f"test-{role.value}", "text": "TEST"}
+        note = {"to_name": name, "text": "TEST"}
         spent = {
             "entry_date": self.day(0),
             "reference": "TEST",
@@ -333,6 +346,7 @@ def _bookkeeping(shop: Business, send) -> None:
         )
         came_in = Payout(channel=Channel.EBAY, payout_ref="TEST-PAYOUT", deposit_date=shop.today, net_cents=payout)
         session.add_all([bank_line, came_in])
+        _lot_on_ebay(session, shop, came_in)
         amount = f"${line / 100:,.2f}"
         cost = f"${shop.amounts.costs[0] / 100:,.2f}"
         for kind in notifications.KINDS:  # each with an amount, whatever it says today
@@ -341,6 +355,16 @@ def _bookkeeping(shop: Business, send) -> None:
         session.add(Notification(title=f"TEST unknown {amount} {cost}", screen="inventory", kind="made_up_kind"))
         notifications.ebay_payout_came_in(session, "TEST-PAYOUT", payout, needs_a_look=False)
     send("PUT", "/api/performance/goals?period=month", profit=goal, sales=goal)
+
+
+def _lot_on_ebay(session, shop: Business, payout: Payout) -> None:
+    """Two cards without a price in one listing: what the buyer paid is split by what they cost."""
+    line = PayoutLine(payout=payout, row_number=1, kind=ORDER, order_number="TEST-LOT", item_cents=100000, net_cents=1)
+    session.add(line)
+    payout.payout_date = shop.today
+    session.flush()
+    lot = [(session.get(Card, shop.cards[place]), 1) for place in LOT_ON_EBAY]
+    attach_cards(session, payout, line, lot, MatchMethod.MANUAL)
 
 
 def _everything_else(shop: Business, send) -> None:
@@ -362,6 +386,10 @@ def _everything_else(shop: Business, send) -> None:
     with shop.database() as session:
         business.today(session)
         shop.ids["user"] = get_user(session, "test-approver").id
+        other = User(username="test-other", role=Role.HELPER, password_hash=hash_password(TEST_PASSWORD))
+        session.add(other)
+        session.flush()
+        shop.ids["other"] = other.id
 
 
 def leg(shop: Business) -> dict:
@@ -395,7 +423,8 @@ def calls(shop: Business) -> list[Call]:
     """At least one for every route that someone without the bookkeeping can use. First all that only read, then the ones
     that change something, then the reading again: what was changed must not give anything away either."""
     reading = _reading(shop)
-    return [*reading, *_team(shop), *_selling(shop), *_cards(shop), *_buying(shop), *_own(shop), *reading]
+    changing = [*_team(shop), *_selling(shop), *_cards(shop), *_buying(shop), *_office(shop), *_own(shop)]
+    return [*reading, *changing, *reading]
 
 
 def _reading(shop: Business) -> list[Call]:
@@ -418,13 +447,17 @@ def _reading(shop: Business) -> list[Call]:
         /sabo/ebay-auto-end /sabo/shipping /sabo/watches /sabo/suggestions /purchase-draft /card-shows/{show_id}/results
         /performance/avoidable-costs /performance/data-check /performance/lots /performance/goals
         /performance/goals/history /performance/outside-analytics/{source} /sabo/listed-prices /mileage/legs
-        /mileage/shows-without-drive /mileage/shows/{show_id}/legs
+        /mileage/shows-without-drive /mileage/shows/{show_id}/legs /home /papers/to-agree /support /business/bundle-box
+        /bookkeeping/expense-kinds /business/sales-tax /business/owners /workers/names /inventory/lost-cards/not-received
+        /team /roles /home/roles /users/{user_id}/permissions /people /business/features /business/owners/shares
     """.split()
     months = f"?date_from={shop.day(300)}&date_to={shop.day(0)}"
     pages = [Call(f"GET {path}", fixed) for path in plain]
     with_more = [
         Call("GET /users/{user_id}/picture", fixed, fails=(404,)),
         Call("GET /business/logo", fails=(404,)),
+        Call("GET /business/sales-tax/on/{day}", {"day": shop.day(0)}),
+        Call("GET /mileage/legs/file", query=f"?year={shop.today.year}"),
         Call("GET /tasks/scoreboard", query=f"?month={shop.today:%Y-%m}"),
         *(Call("GET /names/suggestions", query=f"?kind={kind}&search=te") for kind in ("vendor", "buyer")),
         Call("GET /whatnot/shows/{show_id}", {"show_id": shop.ids["stream"]}),
@@ -434,7 +467,10 @@ def _reading(shop: Business) -> list[Call]:
         Call("GET /inventory/cards", query="?search=player2&status=hold&sort=description&descending=true"),
         Call("GET /inventory/cards", query="?watch=hold_unassigned"),
         Call("GET /inventory/cards/title-suggestions", query="?search=test"),
-        *(Call("GET /inventory/cards/{card_id}", {"card_id": each}) for each in (card, sold, shop.cards[17])),
+        *(
+            Call("GET /inventory/cards/{card_id}", {"card_id": each})
+            for each in (card, sold, shop.cards[17], shop.cards[41])
+        ),
         Call("GET /inventory/cards/{card_id}", {"card_id": binder}, fails=(404,)),  # taken back later
         Call("GET /inventory/cards/by-serial/{serial}", {"serial": "CL-000001"}),
         Call("GET /inventory/low-value", query=f"?pile_id={shop.ids['pile']}"),
@@ -448,6 +484,7 @@ def _reading(shop: Business) -> list[Call]:
         Call("GET /performance/sales", query=months),
         Call("GET /bookkeeping/accounts/import-template"),
         Call("POST /sabo/price-checks", body={"card_ids": [shop.cards[34]]}),
+        Call("POST /sabo/table-prices", body={"card_ids": [shop.cards[34], card]}),
     ]
     return pages + with_more
 
@@ -468,6 +505,7 @@ def _team(shop: Business) -> list[Call]:
         Call("POST /notes", body={"to_name": "test-approver", "text": "TEST"}),
         Call("PATCH /notes/{note_id}", {"note_id": ids["note"]}, body={"text": "TEST more"}),
         Call("DELETE /notes/{note_id}", {"note_id": ids["note"]}),
+        Call("PUT /team/{person_id}/color", {"person_id": DRIVER}, body={"color": "TEST"}, fails=(400, 403, 404)),
         Call("POST /calendar/events/{event_id}/show", {"event_id": ids["show_day"]}, body={"day": shop.day(-9)}),
     ]
 
@@ -514,6 +552,7 @@ def _selling(shop: Business) -> list[Call]:
         Call("POST /card-shows", body={**plan, "client_id": "TEST-show-3", "start_cash_cents": 1}, fails=(400,)),
         Call("POST /card-shows/plan", body={**plan, "client_id": "TEST-plan-3"}),
         Call("PUT /card-shows/{show_id}", planned, body=plan),
+        Call("PUT /card-shows/{show_id}/tax-place", planned, body={"state": "", "place": ""}),
         Call("DELETE /card-shows/{show_id}", dropped),
         # Two cards without a price and some low-value ones: nobody told the seller what they are worth.
         Call("POST /card-shows/{show_id}/sales", show, body=show_sale("TEST-sale-3", cards[26], cards[27], None)),
@@ -584,6 +623,12 @@ def _refunding(shop: Business, stream: dict) -> list[Call]:
             {"sale_item_id": ids["returned_item"]},
             body=day | {"condition_ok": True},
         ),
+        Call(
+            "POST /bookkeeping/events/sale-pile-items/{pile_item_id}/returned",
+            {"pile_item_id": 9999},
+            body=day | {"cards_back": 1},
+            fails=(400,),
+        ),
         Call("POST /sabo/double-sales/{row_id}/cancel", double, fails=(NO_EBAY,)),
         Call("POST /sabo/double-sales/{row_id}/cancelled", double),
         Call("POST /sabo/double-sales/{row_id}/refunded", double),
@@ -632,6 +677,13 @@ def _cards(shop: Business) -> list[Call]:
         Call("POST /sabo/list-again/{row_id}", again, fails=(NO_EBAY,)),
         Call("POST /sabo/list-again/{row_id}/no", again),
         Call("POST /sabo/still-live/{row_id}/ended", live),
+        Call("POST /sabo/ebay/matches", fails=(NO_EBAY,)),
+        Call(
+            "POST /sabo/ebay/matches/confirm",
+            body={"picks": [{"ebay_item_id": "110000000002", "card_id": cards[20]}]},
+            fails=(NO_EBAY,),
+        ),
+        Call("PUT /sabo/ebay/matches/skipped", body={"ebay_item_id": "110000000003", "skipped": True}),
         Call("PATCH /sabo/watches/{key}", {"key": "listed_too_long"}, body={"number": 31}),
         Call("POST /sabo/suggestions/check"),
         Call("POST /sabo/suggestions/{finding_id}/not-now", {"finding_id": ids["finding"]}),
@@ -666,6 +718,8 @@ def _buying(shop: Business) -> list[Call]:
         Call("POST /inventory/lost-cards", body={"serial": f"CL-{cards[36]:06}", "shipped_on": shop.day(8)}),
         Call("PATCH /inventory/lost-cards/{card_id}", lost, body={"claim": "filed"}),
         Call("POST /inventory/lost-cards/{card_id}/came-back", lost),
+        Call("POST /inventory/lost-cards/not-received/{inquiry_id}/done", {"inquiry_id": "TEST-1"}, fails=(404,)),
+        Call("POST /sabo/buy-check", body={"title": "2024 TEST Set Player8 #8", "asked_cents": 100000}),
         Call("DELETE /inventory/lots/changes/{change_id}", {"change_id": ids["lot_change"]}),
         Call("POST /inventory/lots/split", body={"lot": "TEST lot", "new_lot": "TEST part", "card_ids": [cards[34]]}),
         Call("POST /inventory/lots/rename", body={"lot": "TEST part", "new_name": "TEST renamed"}),
@@ -741,6 +795,18 @@ def _own(shop: Business) -> list[Call]:
         Call("PUT /mileage/shows/{show_id}/no-drive", show, body={"no_drive": True}),
         Call("POST /mileage/shows/{show_id}/legs", show, body=[leg(shop)]),
         Call("DELETE /mileage/legs/{leg_id}", {"leg_id": shop.ids["leg"]}),
+        # Only for who sees what the owners get.
+        Call("PUT /performance/owners/{owner_id}/tax-rate", {"owner_id": 1}, body={"rate": 2400}, fails=(403,)),
+        Call(
+            "POST /performance/owners/{owner_id}/hours",
+            {"owner_id": 1},
+            body={"day": shop.day(1), "minutes": 60},
+            fails=(400, 403),
+        ),
+        Call("DELETE /performance/owners/hours/{hours_id}", {"hours_id": 9999}, fails=(403, 404)),
+        Call("PUT /home", body={"hidden": [], "figures": ["cost"]}),
+        Call("DELETE /home"),
+        Call("DELETE /auth/see-as"),
         Call("DELETE /purchase-draft/{client_id}", {"client_id": "TEST-nothing"}),
         Call("POST /notifications/read", body={"notification_ids": [1, 2, 3], "read": True}),
         Call("PUT /users/me/notification-settings", body={"kinds": [{"kind": "ebay_sold", "shown": False}]}),
@@ -756,4 +822,61 @@ def _own(shop: Business) -> list[Call]:
         Call("POST /auth/second-step/recovery-codes", body=proof, fails=(400,)),
         Call("POST /auth/second-step/off", body=proof),
         Call("POST /auth/change-password", body={**proof, "new_password": "test-password-456"}),
+    ]
+
+
+def _office(shop: Business) -> list[Call]:
+    """The people and the settings of the business. None of the ready-made roles without the figures may do these, but a
+    business can make a role that does."""
+    other, role = {"user_id": shop.ids["other"]}, {"role_id": 9999}
+    fee = {"percent": "2.5", "fixed_cents": 10}
+    place = {"name": "TEST place", "payment_method": "bank", "collects_tax": False, "fee": fee}
+    new_role = {"name": "TEST role", "started_from": "helper", "permissions": ["see_cards"]}
+    invited = {"name": "TEST New", "email": "test-new@example.com", "role": "helper"}
+    policies = {"payment_policy_id": "1", "return_policy_id": "1", "shipping_policy_id": "1"}
+    day, some = {"from_day": shop.day(-30)}, (400, 403, 404)
+    logo = {"file": ("test.jpg", JPEG, "image/jpeg")}
+    return [
+        Call("POST /roles", body=new_role),
+        Call("PUT /roles/{role_id}", role, body=new_role | {"name": "TEST role 2"}, fails=some),
+        Call("DELETE /roles/{role_id}", role, fails=some),
+        Call("PUT /home/roles/{role_key}", {"role_key": "helper"}, body={"layout": {}, "is_locked": False}),
+        Call("DELETE /home/roles/{role_key}", {"role_key": "helper"}),
+        Call("PUT /users/{user_id}/permissions", other, body={"role": "seller"}),
+        Call("PATCH /users/{user_id}", other, body={"role": "helper"}),
+        Call("POST /users/{user_id}/see-as", other),
+        Call("DELETE /auth/see-as"),
+        Call("POST /people/invitations", body=invited),
+        Call("POST /people/invitations/{invitation_id}/send-again", {"invitation_id": 9999}, fails=some),
+        Call("DELETE /people/invitations/{invitation_id}", {"invitation_id": 9999}, fails=some),
+        Call("PUT /people/{user_id}/last-day", other, body={"last_day": None}),
+        Call("POST /people/{user_id}/switch-off", other, body={}),
+        Call("POST /people/{user_id}/switch-on", other),
+        Call("POST /people/{user_id}/hand-over", other, fails=(403,)),
+        Call("POST /note-subjects", body={"name": "TEST subject"}),
+        Call("PUT /note-subjects/order", body={"ids": []}),
+        Call("PATCH /note-subjects/{subject_id}", {"subject_id": 9999}, body={"name": "TEST"}, fails=some),
+        Call("PUT /business", body={"legal_name": "TEST LLC", "state": "MI"}),
+        Call("PUT /business/logo", files=logo, fails=(400,)),
+        Call("DELETE /business/logo"),
+        Call("PUT /business/bundle-box", body={"name": "TEST box", "after_showings": 3}),
+        Call("PUT /business/sports", body={"hidden": [], "added": []}),
+        Call("PUT /business/home-links", body=[{"title": "TEST", "url": "https://example.com"}]),
+        Call("PUT /business/usual-fees", body={"venmo": fee}),
+        Call("POST /business/selling-places", body=place),
+        Call("PUT /business/selling-places/{place_id}", {"place_id": 9999}, body=place, fails=some),
+        Call("PUT /business/selling-places/{place_id}/on", {"place_id": 9999}, body={"on": True}, fails=some),
+        Call("PUT /business/price-groups", body=[2000, 10000]),
+        Call("PUT /business/sales-tax", body=[MICHIGAN_TAX]),
+        Call("PUT /business/tax-changes/{from_day}", day, body={"treatment": "TEST"}, fails=some),
+        Call("DELETE /business/tax-changes/{from_day}", day, fails=some),
+        Call("PUT /business/owners/shares", body={"shares": []}, fails=some),
+        Call("DELETE /business/owners/shares", fails=some),
+        Call("PUT /business/owners/{owner_id}", {"owner_id": 1}, body={"name": "TEST Owner"}, fails=some),
+        Call("PUT /business/features/{key}", {"key": "workers"}, body={"on": True}),
+        Call("PUT /performance/owners/who-sees", body={"only_own": True}),
+        Call("PUT /performance/owners/log-hours", body={"on": True}),
+        Call("PUT /show-jobs", body=[]),
+        Call("PUT /sabo/ebay/listing-settings", body=policies, fails=(NO_EBAY,)),
+        Call("PUT /sabo/ebay-auto-end", body={"on": False}),
     ]

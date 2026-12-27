@@ -30,6 +30,7 @@ SERIALS_IN_JSON = re.compile(r'"serial": ?"([^"]+)"')  # whatever letters the bu
 WHAT_HAPPENED = {
     "sale_items": "sold",
     "payout_lines": "in a payout",
+    "ebay_group_orders": "sold on eBay",
     "journal_lines": "in Bookkeeping",
     "card_photos": "has a photo",
     "grading_cards": "in a grading submission",

@@ -4,7 +4,7 @@ import { countFilters } from "../cards/cardTableLogic";
 import type { CardFilters } from "../cards/cardsApi";
 import type { Lot } from "../../performance/performanceApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
-import type { LowValueCards, LowValueMove } from "./lowValueApi";
+import type { LowValueCards, LowValueMove, MonthSold } from "./lowValueApi";
 
 /** With their cost: only for someone who may see it (#582). */
 type Pool = { cards: number; cost_cents: number };
@@ -81,6 +81,12 @@ export function checkCount(
   if (counted === null) return { counted, missing: 0, costCents: 0 };
   const missing = expected.cards - counted;
   return { counted, missing, costCents: missing > 0 ? costOf(expected, missing) : 0 };
+}
+
+/** What was sold each month with its price, or null for someone who doesn't get the prices. */
+export function withPrice(sold: MonthSold[]): { cards: number; price_cents: number }[] | null {
+  const priced = sold.flatMap(({ cards, price_cents }) => (price_cents === undefined ? [] : [{ cards, price_cents }]));
+  return priced.length === sold.length ? priced : null;
 }
 
 /** The average price of a low-value card: "12.5¢". */

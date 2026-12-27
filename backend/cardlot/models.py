@@ -8,6 +8,7 @@ next steps of docs/WORK_PLAN.md.
 from __future__ import annotations
 
 import enum
+import re
 from datetime import UTC, date, datetime
 
 from sqlalchemy import (
@@ -22,9 +23,12 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    TypeDecorator,
     UniqueConstraint,
+    func,
     select,
 )
+from sqlalchemy.engine import Dialect
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -83,7 +87,48 @@ class User(Base):
     permissions_added: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     permissions_removed: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
+    # On a server with several businesses, people sign in at its front desk (#443). This is how it names them here:
+    # a long random word, another one at each business. Such a login has no password of its own.
+    desk_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # When the login was switched off (#581), or None while it works. Never deleted: entries keep their name.
+    switched_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The login stops by itself after this day (#435), such as an accountant's. None: it goes on.
+    last_day: Mapped[date | None] = mapped_column(Date, nullable=True)
+
     business_role: Mapped[BusinessRole | None] = relationship()
+
+
+class Invitation(Base):
+    """Someone asked to join, until they do (services/invitations.py). Only a hash of the link is stored. Like a
+    ``User``, they get a ready-made role or one of the business's own."""
+
+    __tablename__ = "invitations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    role: Mapped[Role] = mapped_column(Enum(Role))
+    business_role_id: Mapped[int | None] = mapped_column(ForeignKey("business_roles.id"), nullable=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Who sent it last. It works only while they may still give this role.
+    invited_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+    # The last day of the login it makes, or None (``User.last_day``).
+    last_day: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    business_role: Mapped[BusinessRole | None] = relationship()
+    invited_by: Mapped[User] = relationship()
+
+
+class SupportVisit(Base):
+    """An owner let CARDLOT support look inside (services/support.py). The newest one counts."""
+
+    __tablename__ = "support_visits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    let_in_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class AuthToken(Base):
@@ -101,6 +146,8 @@ class AuthToken(Base):
     address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # When they last typed their password again (deps.ASKS_PASSWORD_AGAIN). Empty: only when they signed in.
     password_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # While they look at CARDLOT as someone else, and can't save anything (services/see_as.py).
+    seeing_as_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
 class KnownDevice(Base):
@@ -148,6 +195,19 @@ class RecoveryCode(Base):
     code_hash: Mapped[str] = mapped_column(String(64))
 
 
+class PaperAgreement(Base):
+    """Who agreed to which version of a paper for the business (services/papers.py). Rows are never changed."""
+
+    __tablename__ = "paper_agreements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    paper: Mapped[str] = mapped_column(String(40))
+    version: Mapped[date] = mapped_column(Date)  # the day that version counts from
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    username: Mapped[str] = mapped_column(String(80))  # as it was then
+    agreed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class SignInTry(Base):
     """One try at a password, right or wrong, kept for 30 days to slow down guessing (services/sign_in_tries.py). Never
     the password. ``username`` is what was typed, so it may not be anyone's."""
@@ -166,7 +226,8 @@ class SignInTry(Base):
 
 
 class AuditLog(Base):
-    """Append-only: rows are never updated or deleted (B0)."""
+    """Append-only: rows are never updated or deleted (B0). One exception: the name of a person who asked to be deleted
+    goes out of ``detail`` (services/person_data.py)."""
 
     __tablename__ = "audit_log"
 
@@ -211,15 +272,59 @@ class Account(Base):
     # Bank accounts only: the account number from the bank, as Jesse wants it shown (often the last 4 digits).
     bank_account_number: Mapped[str] = mapped_column(String(40), default="", server_default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Our own code for what CARDLOT books here, such as "1290", when this chart gives the account another code (#432,
+    # services/chart_matching.py). Empty: its own code says it. "-": its code is one of ours, but means something else.
+    used_for: Mapped[str] = mapped_column(String(20), default="", server_default="")
+
+    @hybrid_property
+    def books_as(self) -> str:
+        """What the posting rules know the account by. Compare this with a code of services/accounts.py, never
+        ``code``: that one is whatever the business's own chart says."""
+        return self.used_for or self.code or self.name
+
+    @books_as.inplace.expression
+    @classmethod
+    def _books_as_in_a_query(cls) -> ColumnElement[str]:
+        return func.coalesce(func.nullif(cls.used_for, ""), cls.code, cls.name)
 
     @property
     def is_bank(self) -> bool:
-        """Money accounts (bank, PayPal, Venmo, cash) are the ones with statement feeds (B7)."""
+        """The business's own money: bank, PayPal, Venmo, cash boxes and other payment apps (B7)."""
         return self.xero_type == "Bank"
+
+    @property
+    def is_credit_card(self) -> bool:
+        return self.xero_type == "Credit Card"
+
+    @property
+    def is_money_account(self) -> bool:
+        """Has statements, and can pay for things. A credit card is one too, but what is on it is owed (#432)."""
+        return self.is_bank or self.is_credit_card
+
+
+class ExpenseKind(Base):
+    """What an expense can be for, such as rent, and the account it goes to (#586). The business's own list, under
+    Settings › My business. Kinds are hidden, never deleted."""
+
+    __tablename__ = "expense_kinds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(40), unique=True)  # never changes, however often it is renamed
+    name: Mapped[str] = mapped_column(String(60))
+    # A code and not a link: a new business picks its chart of accounts after it got this list.
+    account_code: Mapped[str] = mapped_column(String(20))
+    earlier_account_codes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+OWN_PLACE = "place:"
 
 
 class Channel(enum.StrEnum):
-    """Where a sale or event happened (B0: every entry carries a channel)."""
+    """Where a sale or event happened (B0: every entry carries a channel).
+
+    The ones below have always been there. A place the business added itself, such as its own website, is ``place:`` and
+    its id (#493), so it is saved and sent in the same field."""
 
     EBAY = "ebay"
     WHATNOT = "whatnot"
@@ -228,6 +333,55 @@ class Channel(enum.StrEnum):
     TRADE = "trade"
     CONSIGNMENT = "consignment"  # our card, sold by someone else for a fee (#294)
     NONE = "none"
+
+    @classmethod
+    def _missing_(cls, value: object) -> Channel | None:
+        """What ``Channel(value)`` gives for a value that isn't listed above; None refuses it."""
+        if not isinstance(value, str) or not re.fullmatch(OWN_PLACE + r"[1-9][0-9]{0,8}", value):
+            return None
+        channel = str.__new__(cls, value)
+        channel._name_ = channel._value_ = value
+        return channel
+
+    @property
+    def place_id(self) -> int | None:
+        return int(self.value.removeprefix(OWN_PLACE)) if self.value.startswith(OWN_PLACE) else None
+
+    @classmethod
+    def saved_as(cls, name: str) -> Channel:
+        """From the word in the database: "EBAY" or "place:3"."""
+        return cls(name) if name.startswith(OWN_PLACE) else cls[name]
+
+
+class ChannelColumn(TypeDecorator[Channel]):
+    """Saves a channel by its name, as an ``Enum`` column does, and leaves room for the business's own places."""
+
+    impl = String(20)
+    cache_ok = True
+
+    def process_bind_param(self, value: str | None, dialect: Dialect) -> str | None:
+        return None if value is None else Channel(value).name
+
+    def process_result_value(self, value: str | None, dialect: Dialect) -> Channel | None:
+        return None if value is None else Channel.saved_as(value)
+
+
+class SellingPlace(Base):
+    """A place to sell that the business added itself (services/selling_places.py)."""
+
+    __tablename__ = "selling_places"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(40))
+    fee_percent: Mapped[str] = mapped_column(String(10), default="0")  # of everything the buyer pays: "2.9"
+    fee_fixed_cents: Mapped[int] = mapped_column(Integer, default=0)
+    collects_tax: Mapped[bool] = mapped_column(Boolean)
+    payment_method: Mapped[str] = mapped_column(String(30))  # the account it pays into, as a sale saves it
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def channel(self) -> Channel:
+        return Channel(f"{OWN_PLACE}{self.id}")
 
 
 class CardStatus(enum.StrEnum):
@@ -258,7 +412,7 @@ class Card(Base):
     purchase_fees_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # B1 B: cheap similar cards from a bulk lot are one row; cost per card = cost_cents / group_count.
     group_count: Mapped[int] = mapped_column(Integer, default=1)
-    sold_channel: Mapped[Channel | None] = mapped_column(Enum(Channel), nullable=True)
+    sold_channel: Mapped[Channel | None] = mapped_column(ChannelColumn, nullable=True)
     purchase_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Which purchase or lot the card came from (the sheet's 'Details' column, e.g. 'JLJ Curveball').
     lot: Mapped[str] = mapped_column(String(120), default="")
@@ -469,6 +623,17 @@ class EbayConnection(Base):
     location_key: Mapped[str] = mapped_column(String(60), default="")
 
 
+class EbaySignIn(Base):
+    """Someone is on eBay's page to connect the business's account (#444). The code went along and comes back once, and
+    only with the same person at the same business. One row a person at most."""
+
+    __tablename__ = "ebay_sign_ins"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class GoalMetric(enum.StrEnum):
     SALES = "sales"  # cents
     PROFIT = "profit"  # cents
@@ -544,6 +709,26 @@ class LostCard(Base):
     came_back_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     card: Mapped[Card] = relationship()
+
+
+class NotReceivedState(enum.StrEnum):
+    OPEN = "open"
+    WAITING = "waiting"  # closed, but the refund isn't through, or the sale isn't in CARDLOT yet
+    LOOK = "look"  # refunded, but a person has to say which card is lost
+    LOST = "lost"  # refunded, and the card is marked Lost
+    ENDED = "ended"  # closed without a refund: it arrived, or the buyer let it go
+
+
+class NotReceived(Base):
+    """A buyer told eBay that an order never arrived (#318, services/not_received.py). Only the order's number: nothing
+    about the buyer, nor what they wrote."""
+
+    __tablename__ = "ebay_not_received"
+
+    inquiry_id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    order_id: Mapped[str] = mapped_column(String(40), index=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    state: Mapped[NotReceivedState] = mapped_column(Enum(NotReceivedState), default=NotReceivedState.OPEN)
 
 
 class GoalTarget(Base):
@@ -667,6 +852,22 @@ class DoubleSale(Base):
     card: Mapped[Card] = relationship()
 
 
+class EbayGroupOrder(Base):
+    """Cards of a group that an eBay order bought, until the payout takes them out of it (services/ebay_group_orders.py,
+    #476). Nothing about the buyer is kept."""
+
+    __tablename__ = "ebay_group_orders"
+    __table_args__ = (UniqueConstraint("card_id", "ebay_order_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Goes with its card, so emptying the inventory for testing still works.
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    ebay_order_id: Mapped[str] = mapped_column(String(40), index=True)
+    count: Mapped[int] = mapped_column(Integer)
+
+    card: Mapped[Card] = relationship()
+
+
 class EbayHealth(Base):
     """Whether CARDLOT can still work with eBay (#231, step 5): what the last checks said. One row at most, and none
     before eBay is first connected. See services/ebay_health.py."""
@@ -685,6 +886,8 @@ class EbayHealth(Base):
     # Account deletion notices are picked up once an hour (#462).
     notices_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notices_reason: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    # Why buyers' "it never arrived" requests can't be read (#318). Empty when they can.
+    not_received_problem: Mapped[str] = mapped_column(String(255), default="", server_default="")
     # What the notice under the bell is about, so the same problem doesn't ring twice.
     said_kind: Mapped[str] = mapped_column(String(20), default="")
     said_row: Mapped[int] = mapped_column(Integer, default=0)
@@ -746,6 +949,9 @@ class CardShow(Base):
     name: Mapped[str] = mapped_column(String(120))
     show_date: Mapped[date] = mapped_column(Date)
     place: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Where its sales tax goes (services/sales_tax.py): "" is the business's own state, and a state's usual rate.
+    tax_state: Mapped[str] = mapped_column(String(2), default="", server_default="")
+    tax_place: Mapped[str] = mapped_column(String(80), default="", server_default="")
     # The calendar event it was made from, and which of its days (#150). See services/calendar_shows.py.
     calendar_event_id: Mapped[int | None] = mapped_column(
         ForeignKey("calendar_events.id", ondelete="SET NULL"), nullable=True
@@ -787,6 +993,8 @@ class CardShowSale(Base):
     buyer: Mapped[str] = mapped_column(String(120), default="", server_default="")  # only if someone typed it
     # The sales tax that was inside what the buyer paid. None on a sale logged before #233: its tax comes on top.
     tax_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # What the card reader or app kept (#493). None: nobody said.
+    fee_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The sale's own entry. None on a sale logged before #233: closing the show books it.
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
     # When it was sold. A changed sale is a new row that keeps the time of the first one.
@@ -827,6 +1035,8 @@ class CardShowSaleLine(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     sale_id: Mapped[int] = mapped_column(ForeignKey("card_show_sales.id", ondelete="CASCADE"))
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    # The pile with a name that low-value cards came from. Empty: the one without a name.
+    pile_id: Mapped[int | None] = mapped_column(ForeignKey("low_value_piles.id", ondelete="SET NULL"), nullable=True)
     description: Mapped[str] = mapped_column(String(255), default="")
     count: Mapped[int] = mapped_column(Integer, default=1)
     price_cents: Mapped[int] = mapped_column(Integer)  # without the sales tax
@@ -1054,14 +1264,20 @@ class EntrySource(enum.StrEnum):
     WRITE_OFF = "write_off"
     OPENING = "opening"
     XERO_HISTORY = "xero_history"
+    QUICKBOOKS_HISTORY = "quickbooks_history"
     MANUAL = "manual"
     CONSIGNMENT = "consignment"  # settling up with an owner or a seller, not the sale itself (#294)
     BANK = "bank"  # a statement line coded to an account in Reconcile (Xero's spend and receive money)
     REVERSAL = "reversal"
 
 
+# Entries that came over from another program. They are read-only.
+HISTORY_SOURCES = (EntrySource.XERO_HISTORY, EntrySource.QUICKBOOKS_HISTORY)
+
+
 class JournalEntry(Base):
-    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0)."""
+    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0). Only the name
+    of a person who asked to be deleted goes out of its words (services/person_data.py)."""
 
     __tablename__ = "journal_entries"
 
@@ -1069,7 +1285,7 @@ class JournalEntry(Base):
     entry_date: Mapped[date] = mapped_column(Date, index=True)
     reference: Mapped[str] = mapped_column(String(160))
     source: Mapped[EntrySource] = mapped_column(Enum(EntrySource))
-    channel: Mapped[Channel] = mapped_column(Enum(Channel), default=Channel.NONE)
+    channel: Mapped[Channel] = mapped_column(ChannelColumn, default=Channel.NONE)
     contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
     status: Mapped[EntryStatus] = mapped_column(Enum(EntryStatus), default=EntryStatus.DRAFT)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
@@ -1136,6 +1352,10 @@ class JournalLine(Base):
     contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
     # A grading fee added to its card's cost. Empty only on lines saved before this column, until ``init_db`` fills it.
     is_grading: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
+    # Only on sales tax (#431): the state it is for, and in a trade the amount it was worked out on. No state means the
+    # business's own, no amount means everything our cards in the trade sold for.
+    tax_state: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    taxable_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     entry: Mapped[JournalEntry] = relationship(back_populates="lines")
     account: Mapped[Account] = relationship()
@@ -1181,7 +1401,17 @@ class Document(Base):
     renew_at: Mapped[str] = mapped_column(String(500), default="", server_default="")
     # The latest reminder given for this date, in days before it (60, 30, 7 or 0). None: none yet.
     reminded_days_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # What renewing cost, on its way into the books: services/renewal_costs.py. The account is picked once and kept.
+    cost_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    renewed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    cost_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
+    cost_paid_another_way: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    cost_asked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # the notice was given
 
+    cost_account: Mapped[Account | None] = relationship()
+    cost_entry: Mapped[JournalEntry | None] = relationship()
     uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
     deleted_by: Mapped[User | None] = relationship(foreign_keys=[deleted_by_id])
     replaces: Mapped[Document | None] = relationship(remote_side=[id])
@@ -1193,7 +1423,9 @@ class Sale(Base):
     __tablename__ = "sales"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    channel: Mapped[Channel] = mapped_column(Enum(Channel))
+    channel: Mapped[Channel] = mapped_column(ChannelColumn)
+    # At a place of our own (#493) that collects the sales tax itself: then none of it is ours to pay.
+    place_collects_tax: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     sale_date: Mapped[date] = mapped_column(Date, index=True)
     order_number: Mapped[str] = mapped_column(String(60), default="")
     buyer_contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
@@ -1202,6 +1434,8 @@ class Sale(Base):
     shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
     shipping_refunded_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     tax_cents: Mapped[int] = mapped_column(Integer, default=0)
+    # The tax is on the shipping too (#431), so shipping that is refunded brings its tax back.
+    shipping_taxed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True, index=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     # What PayPal or Venmo kept on a sale we took ourselves (#272, part 5). None: not entered yet, so its profit is
@@ -1277,6 +1511,7 @@ class SalePileItem(Base):
     cost_cents: Mapped[int] = mapped_column(Integer)
     refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
     returned: Mapped[int] = mapped_column(Integer, default=0)  # how many are back in the pile
+    net_after_fees_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)  # on eBay, as on ``SaleItem``
     # The pile with a name that they came from, and go back to.
     pile_id: Mapped[int | None] = mapped_column(ForeignKey("low_value_piles.id"), nullable=True)
     # Someone else's cards, as on ``SaleItem``: the deal, the owner's part as agreed, and what of it we owe now.
@@ -1302,7 +1537,7 @@ class Payout(Base):
     __table_args__ = (UniqueConstraint("channel", "payout_ref"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    channel: Mapped[Channel] = mapped_column(Enum(Channel))
+    channel: Mapped[Channel] = mapped_column(ChannelColumn)
     payout_ref: Mapped[str] = mapped_column(String(60))
     payout_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     deposit_date: Mapped[date] = mapped_column(Date)
@@ -1323,6 +1558,7 @@ class MatchMethod(enum.StrEnum):
 
     CUSTOM_LABEL = "custom_label"
     ITEM_ID = "item_id"
+    SHOW = "show"
     MANUAL = "manual"
 
 
@@ -1353,9 +1589,23 @@ class PayoutLine(Base):
     sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), nullable=True, index=True)
     match_method: Mapped[MatchMethod | None] = mapped_column(Enum(MatchMethod), nullable=True)
     review_reason: Mapped[str] = mapped_column(String(255), default="")
+    # Low-value cards sold by count, when that is what the line sold (#476). Then ``card_id`` stays empty.
+    pile_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_pile_items.id"), nullable=True)
+    # How many the buyer took, as the file says. None: it doesn't say, or the line came in before this was kept.
+    quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     payout: Mapped[Payout] = relationship(back_populates="lines")
     card: Mapped[Card | None] = relationship()
+
+
+class PayoutLineItem(Base):
+    """A line that sold several cards (#476): each one after the first, which is on the line itself."""
+
+    __tablename__ = "payout_line_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    payout_line_id: Mapped[int] = mapped_column(ForeignKey("payout_lines.id"), index=True)
+    sale_item_id: Mapped[int] = mapped_column(ForeignKey("sale_items.id"), index=True)
 
 
 class FeedLineStatus(enum.StrEnum):
@@ -1391,6 +1641,21 @@ class FeedLine(Base):
 
     account: Mapped[Account] = relationship()
     matches: Mapped[list[FeedMatch]] = relationship(back_populates="feed_line")
+
+
+class StatementLayout(Base):
+    """How the latest statement of an account was read (#432, imports/any_statement.py), to read the next one the same
+    way. PayPal, Venmo and the business bank's own file have importers of their own and need none."""
+
+    __tablename__ = "statement_layouts"
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), primary_key=True)
+    # Each heading and what it is: {"Trans Date": "date", "Category": null}.
+    columns: Mapped[dict[str, str | None]] = mapped_column(JSON)
+    # What a person answered, or the dates and balances showed. None: it didn't come up.
+    day_first: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    plus_is_out: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class BankConnection(Base):
@@ -1455,6 +1720,17 @@ class NotificationSetting(Base):
     shown: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class AccountClosing(Base):
+    """The owner closed this business's account (#587, services/account_closing.py). One row at most, and none again
+    once they keep it. Only on a server with a front desk, which reads ``delete_on`` before it deletes anything."""
+
+    __tablename__ = "account_closing"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    delete_on: Mapped[date] = mapped_column(Date)
+
+
 class BusinessProfile(Base):
     """Who this CARDLOT belongs to (#428): the names and contact details it prints. One row; none until saved."""
 
@@ -1470,10 +1746,69 @@ class BusinessProfile(Base):
     serial_prefix: Mapped[str] = mapped_column(String(5), default="", server_default="")  # "" means CL
     logo_name: Mapped[str] = mapped_column(String(80), default="", server_default="")  # the file, or "" for none
     first_month: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # of the business year, 1 to 12
-    # Where the business is, as the post office's two letters; "" until picked. Sales tax does not read it yet (#431).
+    # Where the business is, as the post office's two letters; "" until picked. Sales tax reads it (sales_tax.py).
     state: Mapped[str] = mapped_column(String(2), default="", server_default="")
     # The account the business banks in (accounts.id). 0: the one our own books have always used.
     bank_account_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # What the business is and how it files its federal income taxes: two answers, because two one-owner LLCs can file
+    # differently (#429, #514). Keys of business.LEGAL_STRUCTURES and business.TAX_TREATMENTS; "" until answered.
+    legal_structure: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    tax_treatment: Mapped[str] = mapped_column(String(20), default="", server_default="")
+
+
+class TaxChange(Base):
+    """The business files its federal income taxes another way from ``from_day`` on (#514). BusinessProfile has the way
+    from before the first change, so an earlier year keeps its own."""
+
+    __tablename__ = "tax_changes"
+
+    from_day: Mapped[date] = mapped_column(Date, primary_key=True)
+    treatment: Mapped[str] = mapped_column(String(20))  # of business.TAX_TREATMENTS
+
+
+class Owner(Base):
+    """Someone who owns part of the business, now or once (#429). Not a login: an owner may never sign in, and a worker
+    who signs in is no owner. ``key`` is what entries, drives and drafts are saved with, so it never changes."""
+
+    __tablename__ = "owners"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(20), unique=True)
+    name: Mapped[str] = mapped_column(String(60))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # Their own accounts, by code. "" until the chart has them (services/owner_accounts.py).
+    capital_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    draws_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    # Typed by the owner, for their estimate (#430), in hundredths of a percent: 24% is 2400. None: no estimate.
+    tax_rate: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    user: Mapped[User | None] = relationship()
+
+
+class OwnerHours(Base):
+    """Time an owner put in on one day (#430), for profit per hour. Only while the business has that turned on."""
+
+    __tablename__ = "owner_hours"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    minutes: Mapped[int] = mapped_column(Integer)
+
+    owner: Mapped[Owner] = relationship()
+
+
+class OwnerShare(Base):
+    """What an owner has from ``from_day`` on. The rows of one day are the whole business: whoever has no row there
+    is no owner from that day. Nothing is overwritten, so a change in June leaves May alone."""
+
+    __tablename__ = "owner_shares"
+    __table_args__ = (UniqueConstraint("from_day", "owner_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"))
+    from_day: Mapped[date] = mapped_column(Date)
+    share: Mapped[int] = mapped_column(Integer)  # of owners.WHOLE
 
 
 class BusinessChoice(Base):
@@ -1495,6 +1830,15 @@ class ViewSettings(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     view: Mapped[str] = mapped_column(String(40), primary_key=True)
     settings: Mapped[dict] = mapped_column(JSON)
+
+
+class BoardPerson(Base):
+    """The color someone picked for their board on Home (#439). ``person_id`` is as ``Todo.owner``."""
+
+    __tablename__ = "board_people"
+
+    person_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    color: Mapped[str] = mapped_column(String(7))
 
 
 class NotificationRead(Base):
@@ -1588,6 +1932,8 @@ class ShowJob(Base):
     job: Mapped[str] = mapped_column(String(120))
     owner: Mapped[str] = mapped_column(String(40), default="")  # as Todo.owner; "" is picked for each show
     due_after: Mapped[int] = mapped_column(Integer, default=0)  # days after the show; before it is below zero
+    # A part of the business (services/features.py): the job is left out while that is off. "" is suggested always.
+    needs: Mapped[str] = mapped_column(String(20), default="", server_default="")
     # Removed jobs stay, so their number is never given to another one: to-dos remember their job by it.
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -1631,7 +1977,7 @@ class WaitingSale(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     buyer_name: Mapped[str] = mapped_column(String(120))
-    buyer_state: Mapped[str] = mapped_column(String(2), default="MI")
+    buyer_state: Mapped[str] = mapped_column(String(2), default="")
     payment_method: Mapped[str] = mapped_column(String(20), default="paypal")
     shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
     cards: Mapped[list[dict]] = mapped_column(JSON, default=list)
@@ -1823,6 +2169,103 @@ class EbayRequiredDetails(Base):
     environment: Mapped[str] = mapped_column(String(20), unique=True)
     names: Mapped[list[str]] = mapped_column(JSON, default=list)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EbaySkippedListing(Base):
+    """A live eBay listing that isn't one of our cards, so matching doesn't ask about it again (#474). Only its item
+    number is kept, and only while it is live."""
+
+    __tablename__ = "ebay_skipped_listings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ebay_item_id: Mapped[str] = mapped_column(String(30), unique=True)
+
+
+class WorkerKind(enum.StrEnum):
+    EMPLOYEE = "employee"
+    CONTRACTOR = "contractor"
+
+
+class Worker(Base):
+    """Someone who works for the business and doesn't own it (#434, services/workers.py). Never a Social Security or
+    tax ID number: only the day on which their W-9 came in."""
+
+    __tablename__ = "workers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[WorkerKind] = mapped_column(Enum(WorkerKind))
+    started_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    ended_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), unique=True, nullable=True)
+    w9_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # What they were paid in one year before it was logged here, so that year's total is right.
+    earlier_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    earlier_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Their part of the sales they make (services/commission.py). 500 is 5%.
+    commission_basis_points: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class WorkerPayment(Base):
+    """A payment to a contractor. Its entry has the date and the amount, and a payment whose entry is gone or reversed
+    doesn't count any more."""
+
+    __tablename__ = "worker_payments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    worker_id: Mapped[int] = mapped_column(ForeignKey("workers.id"), index=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), unique=True)
+    what_for: Mapped[str] = mapped_column(String(80), default="")
+    paid_with: Mapped[str] = mapped_column(String(40))  # accounts.PaymentMethod
+    # Paid by card, PayPal or Venmo: that company reports it on a 1099-K, so we don't on a 1099-NEC.
+    reported_by_others: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    worker: Mapped[Worker] = relationship()
+    entry: Mapped[JournalEntry] = relationship()
+
+
+class WorkerDebt(Base):
+    """An entry that changes what a worker is owed for their own money (services/worker_debts.py): something they paid
+    or drove, or a pay-back. The entry has the amount."""
+
+    __tablename__ = "worker_debts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    worker_id: Mapped[int] = mapped_column(ForeignKey("workers.id"), index=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), unique=True)
+
+    worker: Mapped[Worker] = relationship()
+    entry: Mapped[JournalEntry] = relationship()
+
+
+class PayRun(Base):
+    """What a payroll company worked out for one payday (#434, services/pay_runs.py). ``entry_id`` books what the
+    workers got, and the taxes too when one withdrawal paid for both. It counts while that entry stands."""
+
+    __tablename__ = "pay_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    gross_cents: Mapped[int] = mapped_column(Integer)
+    # Taxes, and anything else the workers don't get themselves.
+    held_back_cents: Mapped[int] = mapped_column(Integer)
+    # What the business pays on top of the gross pay.
+    employer_tax_cents: Mapped[int] = mapped_column(Integer)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), unique=True)
+    taxes_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), unique=True, nullable=True
+    )
+
+    entry: Mapped[JournalEntry] = relationship(foreign_keys=[entry_id])
+    taxes_entry: Mapped[JournalEntry | None] = relationship(foreign_keys=[taxes_entry_id])
+
+    @property
+    def net_cents(self) -> int:
+        return self.gross_cents - self.held_back_cents
+
+    @property
+    def taxes_cents(self) -> int:
+        """What goes to the tax offices, and to whoever else gets a part of the pay."""
+        return self.held_back_cents + self.employer_tax_cents
 
 
 class MileageLeg(Base):

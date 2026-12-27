@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay, User, utcnow
 from ..permissions import Permission, require
-from . import business, ebay_ending
+from . import business, ebay_ending, ebay_group_orders
 
 SERIAL_DIGITS = 6
 GONE_STATUSES = (CardStatus.SOLD, CardStatus.LOST, CardStatus.GIVEN_AWAY)
@@ -142,11 +142,12 @@ def take_one_sold(card: Card, channel: Channel) -> int:
     return cost
 
 
-def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[Card]:
+def card_leaving(session: Session, cards: Sequence[Card], how: Channel, *, whole_groups: bool = False) -> list[Card]:
     """Call the moment cards leave us, in the same save and before they are marked sold. Gives back the ones that are
     Listed, so whoever is selling can check eBay, and puts each on the "Still live on eBay" list (#231, step 1) until
     its listing is ended. When Jesse's switch is on, CARDLOT ends the listings it made right after this save (step 2,
-    services/ebay_ending.py). It never blocks the sale: the buyer is standing there."""
+    services/ebay_ending.py). It never blocks the sale: the buyer is standing there. ``whole_groups``: a group goes with
+    all its cards, not one of them."""
     listed = [card for card in cards if card.status == CardStatus.LISTED]
     if how == Channel.EBAY:  # eBay sold it: its listing is over
         return listed
@@ -156,6 +157,13 @@ def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[
             f"Sold on eBay, waiting for payout: {', '.join(sold)}. It can't leave another way. "
             "If the eBay order is cancelled, CARDLOT frees it at the next check."
         )
+    for card in cards:
+        waiting = ebay_group_orders.waiting(session, card)
+        if waiting and (whole_groups or waiting >= card.group_count):
+            raise BookkeepingError(
+                f"{card.serial}: eBay sold {waiting} of the {card.group_count} here, waiting for payout. "
+                "They can't leave another way."
+            )
     already = {
         row.card_id: row
         for row in session.scalars(

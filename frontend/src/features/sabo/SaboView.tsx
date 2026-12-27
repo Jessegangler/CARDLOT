@@ -22,7 +22,7 @@ const TABS = {
   home: "Overview",
   sell: "Sell on eBay",
   deals: "Closing soon (not yet)",
-  buy: "Buy check (not yet)",
+  buy: "Buy check",
   ops: "Operations",
   wn: "Whatnot (later)",
   watches: "What Sabo watches",

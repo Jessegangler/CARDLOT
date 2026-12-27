@@ -1,8 +1,11 @@
 // One buyer's sale: find the cards, type what the buyer pays for all of them, pick how, and "Sold". Everything works from
 // the keyboard: Enter adds a card, Enter in the empty search box goes to the price, and Enter there sells.
 
+import { accountsToBePaidInto, paymentName } from "../../../lib/moneyAccounts";
 import { can } from "../../../lib/whoIsIn";
 import { useEffect, useRef } from "react";
+import { hasUsualFee } from "../../../lib/usualFees";
+import { showTax, type TaxRule } from "../../../lib/salesTax";
 import { cardLinkAtShow } from "../cards/cardLink";
 import { CardPicker } from "../cards/CardPicker";
 import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
@@ -10,14 +13,16 @@ import { ownerNote, splitNote } from "../consignment/consignmentLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { PileForm } from "./PileForm";
-import { checkSale, isBelowCost, lineName, saleCard, usedUp, type Draft } from "./saleLogic";
-import { SHOW_PAYMENT_LABELS, taxInsideCents, type ShowPayment } from "./showModeLogic";
+import { checkSale, feeAtShow, isBelowCost, lineName, saleCard, usedUp, type Draft } from "./saleLogic";
+import { SHOW_PAYMENT_LABELS, type ShowPayment } from "./showModeLogic";
 
 const PAYMENTS: ShowPayment[] = ["show_cash", "venmo", "paypal", "zelle"];
 
 interface SellPanelProps {
   draft: Draft;
   setDraft: (change: Partial<Draft>) => void;
+  /** The sales tax where the show is. */
+  tax: TaxRule;
   /** Sales on their way to the server: their cards can't be sold again. */
   onTheirWay?: Draft[];
   /** The buyer can see the screen. */
@@ -30,19 +35,20 @@ interface SellPanelProps {
 }
 
 /** Whose card it is and what they get. Nothing for our own. */
-function ownerText(card: Draft["cards"][number], shareCents: number | undefined): string {
-  const note = splitNote(card, shareCents === undefined ? null : shareCents - taxInsideCents(shareCents));
+function ownerText(card: Draft["cards"][number], priceCents: number | null): string {
+  const note = splitNote(card, priceCents);
   return note ? ` · ${note}` : "";
 }
 
 export function SellPanel(props: SellPanelProps) {
-  const { draft, setDraft, onTheirWay = [], hideCosts, setHideCosts, onSell, changing, busy } = props;
+  const { draft, setDraft, tax, onTheirWay = [], hideCosts, setHideCosts, onSell, changing, busy } = props;
   const search = useRef<HTMLDivElement>(null);
   const total = useRef<HTMLInputElement>(null);
   // Ready to type for each new buyer.
   useEffect(() => search.current?.querySelector("input")?.focus(), [draft.id]);
 
-  const { shares, totalCents, problem } = checkSale(draft);
+  const { shares, totalCents, buyerPaysCents, problem } = checkSale(draft, tax);
+  const isOnTop = tax.percent > 0 && tax.shows_include_tax === false;
   const handed = parseDollarsToCents(draft.handed);
   const sellOnEnter = (key: string) => {
     if (key === "Enter" && !problem && !busy) onSell();
@@ -71,7 +77,9 @@ export function SellPanel(props: SellPanelProps) {
       />
 
       <label>
-        <span className="lbl">What the buyer pays, for everything</span>
+        <span className="lbl">
+          {isOnTop ? "The price for everything, before sales tax" : "What the buyer pays, for everything"}
+        </span>
         <input
           ref={total}
           className="in show-mode-total"
@@ -82,6 +90,11 @@ export function SellPanel(props: SellPanelProps) {
           inputMode="decimal"
         />
       </label>
+      {isOnTop && totalCents > 0 ? (
+        <div role="status">
+          With {formatCents(buyerPaysCents - totalCents)} sales tax the buyer pays <b>{formatCents(buyerPaysCents)}</b>.
+        </div>
+      ) : null}
 
       {draft.cards.length ? (
         <div>
@@ -106,11 +119,17 @@ export function SellPanel(props: SellPanelProps) {
                 <small>
                   {card.serial || "From the low-value pile"}
                   {hideCosts ? null : ownerNote(card) || card.cost_cents === undefined ? (
-                    ownerText(card, shares[index])
+                    ownerText(card, shares.length ? showTax(tax, shares[index]).priceCents : null)
                   ) : (
-                    <span className={shares.length && isBelowCost(card, shares[index]) ? "show-mode-loss" : undefined}>
+                    <span
+                      className={shares.length && isBelowCost(card, shares[index], tax) ? "show-mode-loss" : undefined}
+                    >
                       {` · cost ${formatCents(card.cost_cents)}`}
-                      {shares.length && isBelowCost(card, shares[index]) ? ", a loss after tax" : ""}
+                      {shares.length && isBelowCost(card, shares[index], tax)
+                        ? tax.percent
+                          ? ", a loss after tax"
+                          : ", a loss"
+                        : ""}
                     </span>
                   )}
                   {card.listed ? <b> · Marked Listed. Check eBay.</b> : null}
@@ -140,14 +159,14 @@ export function SellPanel(props: SellPanelProps) {
       <LiveOnEbayWarning cardIds={draft.cards.flatMap((card) => card.id ?? [])} />
 
       <div className="show-mode-tabs" role="group" aria-label="How they paid">
-        {PAYMENTS.map((each) => (
+        {[...PAYMENTS, ...accountsToBePaidInto()].map((each) => (
           <button
             key={each}
             className={draft.payment === each ? "btn show-mode-big" : "btn2 show-mode-big"}
             aria-pressed={draft.payment === each}
-            onClick={() => setDraft({ payment: each })}
+            onClick={() => setDraft({ payment: each, fee: null })}
           >
-            {SHOW_PAYMENT_LABELS[each]}
+            {paymentName(each, SHOW_PAYMENT_LABELS)}
           </button>
         ))}
       </div>
@@ -164,13 +183,25 @@ export function SellPanel(props: SellPanelProps) {
             aria-label="Cash they hand over"
           />
           <strong className="show-mode-change" role="status">
-            {!handed || !totalCents
+            {!handed || !buyerPaysCents
               ? ""
-              : handed < totalCents
-                ? `${formatCents(totalCents - handed)} short`
-                : `Change ${formatCents(handed - totalCents)}`}
+              : handed < buyerPaysCents
+                ? `${formatCents(buyerPaysCents - handed)} short`
+                : `Change ${formatCents(handed - buyerPaysCents)}`}
           </strong>
         </div>
+      ) : null}
+
+      {hasUsualFee(draft.payment) && !hideCosts ? (
+        <label>
+          <span className="lbl">Fee they keep</span>
+          <input
+            className="in"
+            value={feeAtShow(draft, buyerPaysCents).text}
+            onChange={(e) => setDraft({ fee: e.target.value })}
+            inputMode="decimal"
+          />
+        </label>
       ) : null}
 
       <NameBox
@@ -182,7 +213,7 @@ export function SellPanel(props: SellPanelProps) {
       />
 
       <button className="btn show-mode-big" disabled={problem !== "" || busy} onClick={onSell}>
-        {changing ? "Save the change" : problem ? "Sold" : `Sold for ${formatCents(totalCents)}`}
+        {changing ? "Save the change" : problem ? "Sold" : `Sold for ${formatCents(buyerPaysCents)}`}
       </button>
       {problem && draft.cards.length && (draft.total.trim() || draft.cards.some((card) => card.paid.trim())) ? (
         <div role="alert" className="purchase-error">

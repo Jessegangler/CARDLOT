@@ -31,8 +31,9 @@ export interface MonthSold {
   /** "2026-12" */
   month: string;
   cards: number;
-  /** Without tax and refunds, before any selling fees. */
-  price_cents: number;
+  /** Without tax and refunds, before any selling fees. Left out for someone who may not see costs, because at a show one
+   * price is split by what the cards cost (#582). */
+  price_cents?: number;
 }
 
 /** Low-value cards kept apart under a name (#481). */
@@ -145,6 +146,7 @@ export interface PullOutRequest {
     buyer_state: string;
     reference: string;
     post_now: boolean;
+    fee_cents: number | null;
   } | null;
 }
 

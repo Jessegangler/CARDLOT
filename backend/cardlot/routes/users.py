@@ -50,8 +50,9 @@ class NotificationSettingsIn(BaseModel):
 
 @router.get("")
 def list_users(session: DbSession, _user: CurrentUser) -> list[UserOut]:
-    """Everyone with a login, for Settings › Users and roles. Never a password hash."""
-    return [UserOut.of(person) for person in session.scalars(select(User).order_by(User.username))]
+    """Everyone whose login works. Never a password hash. Who was switched off is in /api/people."""
+    working = select(User).where(User.switched_off_at.is_(None))
+    return [UserOut.of(person) for person in session.scalars(working.order_by(User.username))]
 
 
 @router.get("/me/views/{view}")

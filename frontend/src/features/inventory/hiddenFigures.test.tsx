@@ -3,8 +3,12 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { NO_TAX } from "../../lib/salesTax";
 import { setPermissions } from "../../lib/whoIsIn";
+import { FinishedShow } from "../events/FinishedShow";
+import { quietShow } from "../events/quietShow.testData";
 import { RunningShow } from "../events/RunningShow";
+import { ListingsOpen } from "../home/HomeStatsOpen";
 import { SaboOperationsTab } from "../sabo/SaboOperationsTab";
 import { SatTooLong } from "../sabo/SatTooLong";
 import { CardDetails } from "./cards/CardDetails";
@@ -20,6 +24,7 @@ import { LowValueTab } from "./lowValue/LowValueTab";
 import { checkSale, emptyDraft, pileCard, saleCard } from "./showMode/saleLogic";
 import type { OpenShow } from "./showMode/showModeLogic";
 
+const SIX_PERCENT = { ...NO_TAX, state: "MI", percent: 6, shipping_taxed: false, shows_include_tax: true };
 const SELLER = ["own", "see_team", "team", "see_cards", "see_mileage", "log_own", "sell"];
 const LISTER = ["own", "see_team", "team", "see_cards", "see_mileage", "log_own", "edit_cards", "list_on_ebay"];
 
@@ -83,7 +88,7 @@ const ANSWERS: Record<string, unknown> = {
     pile_id: null,
     piles: [{ id: 2, name: "TEST box", asking_price_cents: 100, cards: 90, consignment: null }],
     cards: 300,
-    sold: [{ month: "2026-12", cards: 10, price_cents: 1500 }],
+    sold: [{ month: "2026-12", cards: 10 }],
     idle_since: null,
     old_binders: [],
     moves: [
@@ -102,6 +107,15 @@ const ANSWERS: Record<string, unknown> = {
     consignments: [{ ...DEAL, id: 1, direction: "in", cards: [THEIR_CARD], piles: [PILE] }],
     balances: [{ contact_id: 1, direction: "in" }],
     payments: [{ id: 1, contact_id: 1, direction: "in", paid_date: "2026-12-21", payment_method: "bank" }],
+  },
+  "/api/card-shows/1/results": {
+    ...quietShow,
+    show_id: 1,
+    profit_cents: 1200,
+    cash: undefined,
+    table_fee: undefined,
+    waiting_entries: undefined,
+    money_to_arrive: undefined,
   },
   "/api/inventory/grading": { submissions: [SUBMISSION], without_details: [] },
   "/api/sabo/ebay-health": { connected: false, problem: null, at_risk: [] },
@@ -203,7 +217,8 @@ it("shows the low-value pile by count, and lets a lister pull a card out without
   render(<LowValueTab v={v} />);
   await screen.findByText("Cards left");
   expect(shown()).toMatch(/90 cards, asking \$1\.00 each/);
-  expect(shown()).toContain("$1.50 a card on average. Sold by count");
+  expect(shown()).toMatch(/Sold each month.*10 cards/);
+  expect(shown()).not.toMatch(/on average/);
   expect(shown()).not.toMatch(/Their total cost|Average cost|Which lots they came from/);
   expectNoFigure();
   fireEvent.click(screen.getByRole("button", { name: "Pull a card out" }));
@@ -256,6 +271,9 @@ const SHOW: OpenShow = {
   lot: "TEST show",
   sales: [],
   drafts: [],
+  tax_state: "",
+  tax_place: "",
+  tax: SIX_PERCENT,
 };
 
 it("runs a show without the buys, what should be in the box, or a button for costs", async () => {
@@ -268,6 +286,23 @@ it("runs a show without the buys, what should be in the box, or a button for cos
   expect(shown()).not.toMatch(/should be|short|over\b|NaN/);
 });
 
+it("shows the listings on Home without what they cost", async () => {
+  render(<ListingsOpen today="2026-12-26" />);
+  expect(await screen.findByText("TEST card")).toBeInTheDocument();
+  expect(shown()).toContain("$40.00");
+  expect(shown()).not.toMatch(/cost|difference/i);
+  expectNoFigure();
+});
+
+it("shows a manager what a show made, without the cash box, the table fee and the bookkeeping", async () => {
+  setPermissions([...SELLER, "see_cost", "buy", "refund"]);
+  render(<FinishedShow v={v} show={{ ...SHOW, state: "done", closed: true }} update={async () => SHOW} />);
+  expect(await screen.findByLabelText("What the show made")).toBeInTheDocument();
+  expect(shown()).toContain("before any table fee");
+  expect(shown()).not.toMatch(/cash box|in the books|bookkeeping|which expense|NaN|undefined/i);
+  expect(asked.filter((path) => path.includes("table-fees"))).toEqual([]);
+});
+
 it("splits one price as the server does for a seller: by asking price, and never by a cost", () => {
   const unpriced = saleCard({ ...CARD, listed_price_cents: null });
   const cards = [unpriced, unpriced, pileCard({ cards: 300 }, 5, "")];
@@ -276,5 +311,5 @@ it("splits one price as the server does for a seller: by asking price, and never
     [undefined, 1000],
     [undefined, 500],
   ]);
-  expect(checkSale({ ...emptyDraft(), cards, total: "25" }).shares).toEqual([1000, 1000, 500]);
+  expect(checkSale({ ...emptyDraft(), cards, total: "25" }, SIX_PERCENT).shares).toEqual([1000, 1000, 500]);
 });

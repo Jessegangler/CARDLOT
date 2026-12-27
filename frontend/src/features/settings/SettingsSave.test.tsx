@@ -7,17 +7,26 @@ import { setPermissions } from "../../lib/whoIsIn";
 const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+const ACTIVE = { switched_off: false, last_sign_in_at: null, open_todos: 0 };
+
 describe("Settings that save (#146)", () => {
   const say = vi.fn();
   let users: { id: number; username: string; display_name: string; role: string; business_role_id: null }[];
   const roles = {
+    permissions: [
+      { permission: "see_cost", words: "see what a card cost, and profit" },
+      { permission: "sell", words: "sell, run a show and take a payment" },
+      { permission: "post", words: "post, reverse or lock a month" },
+    ],
     ready_made: [
       { role: "approver", permissions: ["people", "post", "see_cost"], available: true },
-      { role: "partner", permissions: ["see_cost"], available: true },
+      { role: "partner", permissions: ["see_cost", "sell"], available: true },
       { role: "seller", permissions: ["sell"], available: false },
       { role: "accountant", permissions: ["see_cost"], available: true },
     ],
-    business_roles: [{ id: 7, name: "TEST packer", permissions: ["see_cost"], available: true }],
+    business_roles: [
+      { id: 7, name: "TEST packer", started_from: "partner", permissions: ["see_cost"], available: true },
+    ],
   };
   let kinds: { kind: string; label: string; shown: boolean; locked: boolean }[];
   let refuse: string | null;
@@ -39,6 +48,7 @@ describe("Settings that save (#146)", () => {
         if (refuse) return reply({ detail: refuse }, 400);
         const body = init.body ? JSON.parse(String(init.body)) : null;
         if (path === "/api/users") return reply(users);
+        if (path === "/api/people") return reply({ people: users.map((u) => ({ ...u, ...ACTIVE })), invitations: [] });
         if (path === "/api/roles") return reply(roles);
         if (path === "/api/users/2/permissions" && init.method === "PUT") {
           users = users.map((u) => (u.id === 2 ? { ...u, role: body.role } : u));
@@ -76,7 +86,7 @@ describe("Settings that save (#146)", () => {
   });
 
   it("offers only roles that can be given, and nobody their own", async () => {
-    setPermissions(["people", "see_cost"]); // someone who adds people but isn't an approver
+    setPermissions(["people", "see_cost", "sell"]); // someone who adds people but isn't an approver
     render(<UsersTab me={1} say={say} />);
     const role = await screen.findByLabelText("test-partner's role");
     await waitFor(() => expect(role).toBeEnabled());

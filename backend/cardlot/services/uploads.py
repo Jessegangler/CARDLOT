@@ -16,7 +16,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from ..errors import ImportRefused
-from ..imports import bank_csv, ebay_payout, inventory_sheet, paypal, venmo, xero_journals
+from ..imports import bank_csv, ebay_payout, inventory_sheet, paypal, venmo, whatnot_payout, xero_journals
 from ..imports.common import csv_rows, decode
 from ..imports.spreadsheet import is_xlsx, xlsx_rows
 from ..models import Payout, User
@@ -27,6 +27,10 @@ from .backups import UNFINISHED_SUFFIX
 
 UPLOADS_FOLDER = "uploads"
 SAFE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9._-]+")
+WHATNOT_TOGETHER = (
+    "A Whatnot payout needs its Ledger and its weekly reports together. Drop them all at once in Bookkeeping, "
+    'Reconcile, on "Drop your payout files here". Nothing was imported.'
+)
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +79,8 @@ def detect_kind(data: bytes) -> str:
             return "bank_statement"
         if paypal.looks_like(text):
             return "paypal_statement"
+        if whatnot_payout.file_kind(text) is not None:
+            raise ImportRefused(WHATNOT_TOGETHER)
         venmo.refuse_personal(text)
         if venmo.looks_like(text):
             return "venmo_statement"
@@ -184,7 +190,7 @@ def stored_name_for(file_name: str) -> str:
 
 def keep_copy(data: bytes, stored_name: str, files_dir: Path | None) -> None:
     """Store the original file once it imported, under ``stored_name`` from UploadResult (B2 B: the file is
-    stored on the payout). What an eBay file says about buyers is left out (#462)."""
+    stored on the payout). What an eBay or Whatnot file says about buyers is left out (#462)."""
     if files_dir is None:
         return
     folder = files_dir / UPLOADS_FOLDER
@@ -193,9 +199,11 @@ def keep_copy(data: bytes, stored_name: str, files_dir: Path | None) -> None:
 
 
 def _without_buyers(data: bytes) -> bytes:
-    if is_xlsx(data) or not ebay_payout.looks_like(decode(data)):
+    if is_xlsx(data):
         return data
-    return ebay_payout.without_buyers(data)
+    if ebay_payout.looks_like(decode(data)):
+        return ebay_payout.without_buyers(data)
+    return whatnot_payout.without_buyers(data)
 
 
 def forget_buyers(files_dir: Path | None) -> None:

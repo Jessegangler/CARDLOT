@@ -35,6 +35,9 @@ python -m cardlot.manage add-user jaren partner --name Jaren
 python -m cardlot.manage add-user accountant accountant     # read-only, for the year-end review
 ```
 
+Only the first login needs a command. The approver can invite everyone else under **Settings › Users and roles**, and
+switch a login off or hand CARDLOT over there too.
+
 Each command asks for that person's password: 15 characters or more, such as a few words in a row, and not one from a
 known break-in. Passwords made before this rule keep working. After 5 wrong tries the next one has to wait, a minute at
 first and 15 at most.
@@ -75,7 +78,9 @@ by hand: close both windows, `git pull` on `claude/restructure-app`, run the ins
 takes a trial balance from QuickBooks, Xero or another program, a spreadsheet with a balance per account, or, for a
 business without books, a few typed amounts. All of it becomes one entry, dated the day before the first day in CARDLOT.
 Bring in the chart and the cards first, and after it only statements from the first day on. The steps below are for
-bringing in every past entry from Xero; a business does one or the other.
+bringing in every past entry from Xero; a business does one or the other. **Every past entry from QuickBooks** comes in
+from its Journal report, exported to Excel: choose it under **Import a file** and say where each account goes. Its entries
+can't be changed or taken out afterwards, so make a backup first.
 
 Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
 "Import a file" form asks what each file is (and, for the Journal Report, the dates it covers), and refuses a
@@ -169,8 +174,8 @@ With a Plaid account the bank's lines arrive by themselves, so bank statement CS
 1. Sign up at [dashboard.plaid.com](https://dashboard.plaid.com/signup) and apply for the free Trial plan (real
    banks, up to 10 connections ever: removing one does not free its place).
 2. Start the API with `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV=production` set, using the keys from the
-   Plaid dashboard. Keep them out of the repo and out of chats. Bank tokens are stored encrypted with
-   `PLAID_SECRET`: if it changes, connect the bank again.
+   Plaid dashboard. Keep them out of the repo and out of chats. If the secret changes, the bank stays
+   connected: its sign-in is locked with [CARDLOT's own key](#cardlots-own-key).
 3. In **Bank accounts**, connect the account and sign in on the bank's page.
 
 CARDLOT checks when it starts and every 4 hours; Plaid itself looks at the bank only about one to four times a day.
@@ -194,22 +199,26 @@ Sabo's selling assistant (Inventory, bottom of the left menu) lists cards on eBa
 2. Next to the App ID, open **User Tokens**, "Get a Token from eBay via Your Application", and add a redirect name
    (RuName).
 3. Start the API with `EBAY_CLIENT_ID` (App ID), `EBAY_CLIENT_SECRET` (Cert ID), `EBAY_REDIRECT_NAME` (RuName) and
-   `EBAY_ENV=production` set. Keep them out of the repo and out of chats. The eBay sign-in is stored encrypted with
-   `EBAY_CLIENT_SECRET`: if it changes, connect eBay again.
+   `EBAY_ENV=production` set. Keep them out of the repo and out of chats. If the Cert ID changes, eBay stays
+   connected: the sign-in is locked with [CARDLOT's own key](#cardlots-own-key).
 4. On eBay, save a payment, a return and a shipping policy (Business policies).
 5. Open Sabo, sign in on eBay, paste back the address of the page you land on, and pick the policies.
 
 The sign-in asks for every permission CARDLOT will use, all at once, so it only has to be done once: listing and
 policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and changing
 orders (`sell.fulfillment.readonly`, `sell.fulfillment`), payouts and fees (`sell.finances`), messaging buyers
-(`commerce.message`), cancelling orders (`sell.cancellation`) and seeing "item not received" claims
-(`sell.inquiry.read`, #318). Check under Application Keys, "OAuth Scopes", that the
+(`commerce.message`), cancelling orders (`sell.cancellation`), seeing "item not received" claims
+(`sell.inquiry.read`, #318) and reading your own live listings (`sell.listing.read`, #474). Check under Application Keys, "OAuth Scopes", that the
 keyset has all of them. If eBay refuses the sign-in because one is missing, add it to the keyset, or use "Sign in for
 listing only" under the refusal: listing works, and orders, payouts and messages stay by hand until the keyset has them.
-If only the claims permission (`sell.inquiry.read`) is missing, use "Sign in without lost-mail claims" under the
-refusal. If only cancelling orders (`sell.cancellation`, for a card that sold
+If only the claims permission (`sell.inquiry.read`) or the listings one (`sell.listing.read`) is missing, use "Sign in
+without lost-mail claims" under the refusal: it leaves out both, so listings already on eBay can't be matched. If only cancelling orders (`sell.cancellation`, for a card that sold
 twice, #231) is missing, use "Sign in without cancelling orders" under the refusal: everything else works, and orders are
 cancelled on eBay's own page. A sign-in from before this permission was added has to be done again to cancel orders.
+
+**Listings already on eBay:** once connected, open Sabo › Operations, "Match your eBay listings". A listing whose Custom
+Label is a card's serial matches by itself, and you pick the card for the others. It changes nothing on eBay, and you can
+run it again at any time. A sign-in from before this was added has to be done again first.
 
 Sabo suggests a price only from our own sales of the same card away from eBay, in the last 180 days. Nothing from eBay
 is used for advice, because eBay's rules don't allow it (#265). "See this card on eBay" opens eBay's own search for a
@@ -220,15 +229,14 @@ person to look at.
 ### Outside analytics (optional)
 
 Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, a "Not
-connected yet" note stands in its place. CARDLOT only reads them, and each one works without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
+connected yet" note stands in its place. CARDLOT only reads them, and each one works without the others. Keep every key out of the repo and out of chats.
 
 - **eBay**: connect eBay for Sabo (above). An eBay sign-in from before these figures were added has to be done again.
-- **YouTube**: in the [Google Cloud console](https://console.cloud.google.com), make a project, turn on the YouTube
-  Data API v3 and create an API key limited to that API. Set `YOUTUBE_API_KEY`, and `YOUTUBE_CHANNEL` to the channel's
-  @name.
+- **YouTube**: Settings › Connections › **Connect YouTube** leads through it, with a box for each thing (#440). Nothing
+  is set on the PC and nothing restarts. `YOUTUBE_API_KEY` and `YOUTUBE_CHANNEL` from before keep working.
 - **Whatnot**: the account owner makes a personal access token on
   [Whatnot's developer page](https://www.whatnot.com/dashboard/developer?tab=tokens) with only `read:shows` and
-  `read:reports`. Set `WHATNOT_API_TOKEN`. When the token expires, make a new one.
+  `read:reports`. Set `WHATNOT_API_TOKEN` and restart the API. When the token expires, make a new one.
 
 ### Card pictures and scanning
 
@@ -247,7 +255,7 @@ Then lock the month. A locked month cannot change. Unlocking needs a reason, whi
 
 ## 7. Every quarter
 
-**Year end**, Michigan sales tax: pick the quarter. The return figures are there. After paying, record the
+**Tax › Sales tax**: pick the state and the period. The return figures are there. After paying, record the
 payment.
 
 ## 8. Every year
@@ -256,7 +264,7 @@ payment.
 2. **Year end**: "Split the profit" books the year's profit in equal thirds to the partners' capital accounts
    and closes their draws.
 3. **Year end**: "Download the package" saves one zip for the accountant. It holds the P&L, balance sheet,
-   trial balance, general ledger, cost of goods by card, unsold inventory on Dec 31, sales tax by quarter and
+   trial balance, general ledger, cost of goods by card, unsold inventory on Dec 31, sales tax by state and period and
    every file behind them.
 
 ## Backups
@@ -326,10 +334,19 @@ first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore
 are missing come back from the `files` folder next to the backup, so keep the two together. Everything entered after the
 backup was made has to be entered again.
 
-On a new computer, set the same bank and eBay keys as before (they are never in a backup). Then both work without
-connecting them again.
+On a new computer, set the bank and eBay keys again (they are never in a backup), and connect the bank and eBay again:
+[CARDLOT's own key](#cardlots-own-key) isn't in a backup either.
 
 To try it without touching the books, set `CARDLOT_DATA_DIR` to a new, empty folder first and restore into that.
+
+## CARDLOT's own key
+
+CARDLOT locks the saved sign-ins to eBay and the bank with a key it makes by itself. The key is in
+`%LOCALAPPDATA%\CARDLOT\sign-ins.key` on Windows and `~/.config/cardlot/sign-ins.key` elsewhere, or in the folder set
+with `CARDLOT_KEY_DIR`. It is never in the database, the data folder or a backup, so a copy of those opens nothing.
+
+If someone may have seen the key, run `python -m cardlot.manage new-sign-in-key` and start CARDLOT again. The saved
+sign-ins move to the new key, and nobody has to connect anything again. The old key stays in the file, for old backups.
 
 ## Never in git
 

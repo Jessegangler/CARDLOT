@@ -1,6 +1,7 @@
 // PayPal and Venmo sales saved without the fee they kept (#272, part 5): type it here, once. Until then their profit is
 // before fees.
 
+import { paymentName } from "../../../lib/moneyAccounts";
 import { useState } from "react";
 import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
@@ -34,7 +35,7 @@ function FeeRow({ sale, canPost, onAdded }: { sale: SaleWithoutFee; canPost: boo
     <div className="purchase-card-row">
       <span className="purchase-card-name">
         {sale.reference}, {sale.sale_date}: {formatCents(sale.received_cents)} by{" "}
-        {SALE_PAYMENT_LABELS[sale.payment_method]}
+        {paymentName(sale.payment_method, SALE_PAYMENT_LABELS)}
       </span>
       <input
         className="in purchase-card-price"

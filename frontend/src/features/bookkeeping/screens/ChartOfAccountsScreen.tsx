@@ -9,6 +9,7 @@ import { money } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
+import { refreshPaymentAccounts } from "../../settings/businessApi";
 import { AccountFormModal, type AccountFormMode } from "./chart/AccountFormModal";
 import { ChangeTaxRateModal, DeleteAccountsModal } from "./chart/BulkActionModals";
 import { EmptyChartPanel, MissingAccountsWarning } from "./chart/ChartStartPanels";
@@ -23,8 +24,10 @@ import {
   type SortColumn,
 } from "./chart/chartView";
 import { ImportChartModal } from "./chart/ImportChartModal";
+import { MatchAccountsModal } from "./chart/MatchAccountsModal";
 
-type OpenDialog = AccountFormMode | { kind: "import" } | { kind: "tax-rate" } | { kind: "delete" } | null;
+type OpenDialog =
+  AccountFormMode | { kind: "import" } | { kind: "match" } | { kind: "tax-rate" } | { kind: "delete" } | null;
 
 const COLUMNS: { column: SortColumn; label: string; numeric?: boolean }[] = [
   { column: "code", label: "Code" },
@@ -60,6 +63,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
     setSelectedIds(new Set());
     accounts.reload();
     postingRuleCheck.reload();
+    refreshPaymentAccounts();
   }
 
   function toggle(id: number) {
@@ -96,6 +100,11 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
             Import
           </button>
         ) : null}
+        {isApprover && !chartIsEmpty ? (
+          <button className="btn2" onClick={() => setDialog({ kind: "match" })}>
+            What goes where
+          </button>
+        ) : null}
         <button className="btn2" disabled={action.busy} onClick={() => action.run(booksApi.exportChart)}>
           Export
         </button>
@@ -105,6 +114,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
         <MissingAccountsWarning
           missing={postingRuleCheck.data?.missing ?? []}
           isApprover={isApprover}
+          onMatch={() => setDialog({ kind: "match" })}
           onAdded={afterChange}
         />
       )}
@@ -183,17 +193,19 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
             emptyText="No accounts here."
           >
             <div className="wide-table">
-              <table className="bkTable bkChart">
+              <table className="bkTable bkChart bkStack">
                 <thead>
                   <tr>
                     {isApprover ? (
                       <th className="bkTick">
-                        <input
-                          type="checkbox"
-                          aria-label="Tick every account shown"
-                          checked={allTicked}
-                          onChange={() => setSelectedIds(new Set(allTicked ? [] : rows.map((account) => account.id)))}
-                        />
+                        <label className="bkTickBox">
+                          <input
+                            type="checkbox"
+                            aria-label="Tick every account shown"
+                            checked={allTicked}
+                            onChange={() => setSelectedIds(new Set(allTicked ? [] : rows.map((account) => account.id)))}
+                          />
+                        </label>
                       </th>
                     ) : null}
                     {COLUMNS.map((item) => (
@@ -230,6 +242,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
 
       <ChartDialog
         dialog={dialog}
+        accounts={all}
         selected={selected}
         taxRates={options.data?.tax_rates ?? []}
         accountTypes={options.data?.account_types ?? []}
@@ -257,11 +270,13 @@ function AccountRow({
     <tr className={ticked ? "bkRowTicked" : undefined}>
       {isApprover ? (
         <td className="bkTick">
-          <input type="checkbox" aria-label={`Tick ${account.name}`} checked={ticked} onChange={onTick} />
+          <label className="bkTickBox">
+            <input type="checkbox" aria-label={`Tick ${account.name}`} checked={ticked} onChange={onTick} />
+          </label>
         </td>
       ) : null}
       <td>{account.code}</td>
-      <td>
+      <td className="bkStackName">
         {isApprover ? (
           <button className="acctLink bkAccountName" onClick={onOpen}>
             {account.name}
@@ -273,7 +288,9 @@ function AccountRow({
       </td>
       <td>{account.xero_type}</td>
       <td>{account.tax_rate}</td>
-      <td className="num">{money(account.ytd_cents)}</td>
+      <td className="num" data-label="YTD">
+        {money(account.ytd_cents)}
+      </td>
     </tr>
   );
 }
@@ -281,6 +298,7 @@ function AccountRow({
 /** Whichever dialog is open: add or edit an account, import, change tax rate, or delete. */
 function ChartDialog({
   dialog,
+  accounts,
   selected,
   taxRates,
   accountTypes,
@@ -288,6 +306,7 @@ function ChartDialog({
   onDone,
 }: {
   dialog: OpenDialog;
+  accounts: Account[];
   selected: Account[];
   taxRates: string[];
   accountTypes: string[];
@@ -298,6 +317,8 @@ function ChartDialog({
   switch (dialog.kind) {
     case "import":
       return <ImportChartModal onClose={onClose} onImported={onDone} />;
+    case "match":
+      return <MatchAccountsModal accounts={accounts} onClose={onClose} onDone={onDone} />;
     case "tax-rate":
       return <ChangeTaxRateModal accounts={selected} taxRates={taxRates} onClose={onClose} onDone={onDone} />;
     case "delete":

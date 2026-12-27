@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from ..deps import CurrentUser, DbSession
 from ..models import User
 from ..permissions import Permission, require
-from ..services import business, sabo_watches
+from ..services import business, features, sabo_watches
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
 
@@ -58,19 +58,20 @@ class SuggestionsOut(BaseModel):
     last_checked: datetime | None
 
 
-def _watch_out(state: sabo_watches.WatchState) -> WatchOut:
+def _watch_out(state: sabo_watches.WatchState, off: list[str]) -> WatchOut:
     watch = state.watch
+    about, source = watch.words(off)
     return WatchOut(
         key=watch.key,
         job=watch.job,
-        about=watch.about,
+        about=about,
         active=state.active,
         number=state.number,
         number_words=watch.number_words,
         number_min=watch.number_range[0],
         number_max=watch.number_range[1],
         bell=state.bell,
-        source=watch.source,
+        source=source,
         link=sabo_watches.link_of(watch),
         always_on=watch.always_on,
     )
@@ -98,7 +99,8 @@ def _suggestions_out(session: DbSession, user: User) -> SuggestionsOut:
 
 @router.get("/watches")
 def list_watches(session: DbSession, user: CurrentUser) -> list[WatchOut]:
-    return [_watch_out(state) for state in sabo_watches.states_for(session, user)]
+    off = features.turned_off(session)
+    return [_watch_out(state, off) for state in sabo_watches.states_for(session, user)]
 
 
 @router.patch("/watches/{key}")
@@ -107,7 +109,7 @@ def change_watch(key: str, body: WatchIn, session: DbSession, user: CurrentUser)
     state = sabo_watches.change_watch(session, user, key, active=body.active, number=body.number, bell=body.bell)
     sabo_watches.run_checks(session, business.today(session))
     session.commit()
-    return _watch_out(state)
+    return _watch_out(state, features.turned_off(session))
 
 
 @router.get("/suggestions")

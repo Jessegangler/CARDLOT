@@ -3,7 +3,7 @@
 import { uses } from "../../lib/features";
 import type { InventorySummary } from "../inventory/dashboard/summaryApi";
 import type { ExpenseRow, Sale } from "./performanceApi";
-import { CHANNEL_LABELS, periodLabel } from "./purchases/purchasesLogic";
+import { channelName, periodLabel } from "./purchases/purchasesLogic";
 
 export type ChartMetric = "sales" | "gross" | "profit" | "cards" | "fees";
 /** Rates and averages: worked out per bar from its own sales, never added up. */
@@ -170,7 +170,7 @@ export function groupOf(sale: Sale, split: Split): string {
     if (sale.channel === "unknown") return "Imported, unknown";
     // The business sells on eBay, on Whatnot and in person. The books keep a sale we take ourselves as "direct".
     const channel = sale.channel === "direct" ? "in_person" : sale.channel;
-    return CHANNEL_LABELS[channel] ?? channel;
+    return channelName(channel);
   }
   return sale[split] || (split === "sport" ? "No sport" : "No lot");
 }

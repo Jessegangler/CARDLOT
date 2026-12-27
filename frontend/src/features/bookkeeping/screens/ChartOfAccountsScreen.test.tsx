@@ -18,6 +18,11 @@ const ADVERTISING = {
   used_by_posting_rules: false,
 };
 
+const USES = [
+  { code: "6010", name: "Ads", kind: "expense", account_id: null, suggested_account_id: 7, is_fixed: false },
+  { code: "5300", name: "Postage", kind: "expense", account_id: null, suggested_account_id: null, is_fixed: false },
+];
+
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 }
@@ -31,6 +36,7 @@ function respond(path: string, accounts: unknown[], missing: string[]): Promise<
   if (path.endsWith("/accounts/options"))
     return Promise.resolve(jsonResponse({ account_types: ["Expense"], tax_rates: ["Tax Exempt (0%)"] }));
   if (path.endsWith("/accounts/posting-rule-check")) return Promise.resolve(jsonResponse({ missing }));
+  if (path.endsWith("/accounts/uses")) return Promise.resolve(jsonResponse(USES));
   if (path.endsWith("/accounts/archive")) return Promise.resolve(jsonResponse({ archived: 1 }));
   if (path.endsWith("/accounts/recommended")) return Promise.resolve(jsonResponse({ added: missing }));
   return Promise.resolve(jsonResponse(accounts));
@@ -86,5 +92,16 @@ describe("ChartOfAccountsScreen", () => {
 
     const call = vi.mocked(fetch).mock.calls.find(([path]) => String(path).endsWith("/accounts/recommended"));
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ posting_rule_accounts_only: true });
+  });
+
+  it("matches what is missing to an account of the chart, or has a new one made", async () => {
+    vi.stubGlobal("fetch", vi.fn(fakeServer([ADVERTISING], ["6010 Ads", "5300 Postage"])));
+    render(<ChartOfAccountsScreen isApprover={true} go={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "pick accounts you already have" }));
+    await screen.findByLabelText("Account for Postage");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const call = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ accounts: { "6010": 7, "5300": null } });
   });
 });

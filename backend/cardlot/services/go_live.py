@@ -99,6 +99,8 @@ def import_xero_journals(
             "The books already have their starting balances, and the history would count that money twice. Undo the "
             "starting balances first. Nothing was imported."
         )
+    if session.scalar(select(JournalEntry.id).where(JournalEntry.source == EntrySource.QUICKBOOKS_HISTORY).limit(1)):
+        raise ImportRefused("The books already have their history from QuickBooks. Nothing was imported.")
     journals = read_journal_report(rows, covering, "Nothing was imported.")
     dates = sorted(journal.journal_date for journal in journals if journal.journal_date)
     _refuse_already_imported(session, [journal.journal_id for journal in journals])
@@ -318,6 +320,8 @@ def account_lookup(session: Session) -> dict[str, Account]:
         lookup[f"name:{account.name}"] = account
         if account.code:
             lookup[f"code:{account.code}"] = account
+    if own_bank := acct.chosen_bank(session):  # our own history has our bank account by its old name
+        lookup.setdefault(f"name:{acct.BUSINESS_BANK}", own_bank)
     return lookup
 
 

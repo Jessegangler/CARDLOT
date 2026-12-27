@@ -20,6 +20,7 @@ from ..money import dollars
 from ..permissions import Permission, require
 from . import lot_shares
 from .card_names import name_key
+from .known_names import DELETED_NAME
 from .lot_history import lot_changes
 from .lots import lot_figures
 
@@ -101,6 +102,8 @@ def undo_change(session: Session, user: User | None, change_id: int) -> None:
     change = next((each for each in changes if each.id == change_id), None)
     if change is None:
         raise NotFound("That change does not exist, or it is already undone.")
+    if DELETED_NAME in change.from_lot or DELETED_NAME in change.to_lot:
+        raise BookkeepingError("This lot had the name of a person who was deleted, so it can't be undone.")
     old, new = name_key(change.from_lot), name_key(change.to_lot)
     if any(each.id > change.id and {name_key(each.from_lot), name_key(each.to_lot)} & {old, new} for each in changes):
         raise BookkeepingError("One of these lots was split, joined or renamed again since. Undo that first.")

@@ -33,6 +33,7 @@ class Permission(enum.StrEnum):
     BUY = "buy"  # buy cards, spend money
     GOALS = "goals"  # goals, and the seasons of each sport
     SEE_BOOKS = "see_books"  # the bank, reports and bookkeeping
+    SEE_OWNERS = "see_owners"  # what each owner gets, took out and put in
     KEEP_BOOKS = "keep_books"  # enter and match what has not been posted, and book a card show
     SET_UP_BOOKS = "set_up_books"  # the chart of accounts, bank rules and the start from Xero
     POST = "post"  # post, reverse, lock a month
@@ -64,6 +65,7 @@ WORDS: dict[Permission, str] = {
     Permission.BUY: "buy cards and spend money",
     Permission.GOALS: "change goals and seasons",
     Permission.SEE_BOOKS: "see the bank, reports and bookkeeping",
+    Permission.SEE_OWNERS: "see what each owner gets",
     Permission.KEEP_BOOKS: "enter bookkeeping that isn't posted yet",
     Permission.SET_UP_BOOKS: "change the chart of accounts and bank rules",
     Permission.POST: "post, reverse or lock a month",
@@ -93,6 +95,7 @@ _OWNERS_ONLY = {
 _LOOKING = _EVERYONE | {
     Permission.SEE_COST,
     Permission.SEE_BOOKS,
+    Permission.SEE_OWNERS,
     Permission.SEE_MILEAGE,
     Permission.EXPORT,
     Permission.TAX_DOCUMENTS,
@@ -136,6 +139,7 @@ _NEED_COST = {
 }
 _NEED_BOOKS = {
     Permission.KEEP_BOOKS,
+    Permission.SEE_OWNERS,
     Permission.SET_UP_BOOKS,
     Permission.POST,
     Permission.TAX_DOCUMENTS,
@@ -201,8 +205,12 @@ _ROUTES: dict[Permission, str] = {
         P /auth/sign-out
         P /auth/forgot-password
         P /auth/new-password
+        P /auth/invitation
+        P /auth/accept-invitation
         G /version
         G /health
+        G /papers
+        G /papers/{key}
     """,
     Permission.OWN: """
         D /purchase-draft/{client_id}
@@ -212,13 +220,19 @@ _ROUTES: dict[Permission, str] = {
         G /auth/email
         U /auth/email
         P /auth/sign-out-others
+        D /auth/see-as
         G /auth/me
+        G /home
+        U /home
+        D /home
         G /auth/second-step
         P /auth/second-step/start
         P /auth/second-step/confirm
         P /auth/second-step/recovery-codes
         P /auth/second-step/off
         P /auth/password-again
+        G /papers/to-agree
+        G /support
         G /users
         G /users/me/views/{view}
         U /users/me/views/{view}
@@ -230,7 +244,13 @@ _ROUTES: dict[Permission, str] = {
         U /users/me/notification-settings
         G /business
         G /business/logo
+        G /business/bundle-box
         G /business/home-links
+        G /bookkeeping/expense-kinds
+        G /business/sales-tax
+        G /business/sales-tax/on/{day}
+        G /business/owners
+        G /workers/names
         G /notifications
         P /notifications/read
     """,
@@ -241,6 +261,7 @@ _ROUTES: dict[Permission, str] = {
         P /calendar/events
         A /calendar/events/{event_id}
         D /calendar/events/{event_id}
+        U /team/{person_id}/color
         P /tasks
         A /tasks/{todo_id}
         D /tasks/{todo_id}
@@ -273,6 +294,7 @@ _ROUTES: dict[Permission, str] = {
         G /inventory/low-value
         G /inventory/low-value/count
         G /inventory/lost-cards
+        G /inventory/lost-cards/not-received
         G /inventory/lots/changes
         G /inventory/grading
         G /sabo/ebay
@@ -296,6 +318,7 @@ _ROUTES: dict[Permission, str] = {
         G /sabo/listed-prices
         G /purchase-draft
         P /sabo/price-checks
+        P /sabo/table-prices
         G /card-shows/{show_id}/results
         G /performance/purchases
         G /performance/sales
@@ -340,6 +363,7 @@ _ROUTES: dict[Permission, str] = {
         P /card-shows
         P /card-shows/plan
         U /card-shows/{show_id}
+        U /card-shows/{show_id}/tax-place
         D /card-shows/{show_id}
         P /card-shows/{show_id}/start
         P /card-shows/{show_id}/sales
@@ -361,6 +385,7 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/events/sales/{sale_id}/cancel
         P /bookkeeping/events/sales/{sale_id}/refund
         P /bookkeeping/events/sale-items/{sale_item_id}/return-received
+        P /bookkeeping/events/sale-pile-items/{pile_item_id}/returned
         P /sabo/double-sales/{row_id}/cancel
         P /sabo/double-sales/{row_id}/cancelled
         P /sabo/double-sales/{row_id}/refunded
@@ -369,6 +394,9 @@ _ROUTES: dict[Permission, str] = {
     Permission.LIST_ON_EBAY: """
         P /sabo/listings
         P /sabo/cards/{card_id}/listed-by-hand
+        P /sabo/ebay/matches
+        P /sabo/ebay/matches/confirm
+        U /sabo/ebay/matches/skipped
         P /sabo/still-live/{row_id}/end
         P /sabo/double-sales/{row_id}/keep
         P /sabo/list-again/{row_id}
@@ -385,6 +413,7 @@ _ROUTES: dict[Permission, str] = {
         P /inventory/lots/join
         A /inventory/lost-cards/{card_id}
         P /inventory/lost-cards/{card_id}/came-back
+        P /inventory/lost-cards/not-received/{inquiry_id}/done
         P /inventory/low-value/count
         P /consignments/{consignment_id}/lost
         P /bookkeeping/events/write-off
@@ -399,6 +428,7 @@ _ROUTES: dict[Permission, str] = {
         D /inventory/lots/changes/{change_id}
     """,
     Permission.BUY: """
+        P /sabo/buy-check
         U /inventory/low-value/lots
         P /consignments/payments
         U /inventory/low-value/moves/{move_id}
@@ -420,14 +450,19 @@ _ROUTES: dict[Permission, str] = {
         G /card-shows/{show_id}/booking
         G /card-shows/{show_id}/table-fees
         G /connections
+        P /connections/{service}/check
         G /performance/expenses
         G /performance/beside-profit
+        G /workers
+        G /workers/pay-runs
+        G /workers/commission
         G /bookkeeping/accounts/pdf
         G /bookkeeping/accounts/export
         G /bookkeeping/year-end/{year}/package
         G /bookkeeping/accounts
         G /bookkeeping/accounts/options
         G /bookkeeping/accounts/posting-rule-check
+        G /bookkeeping/accounts/uses
         G /bookkeeping/dashboard
         G /bookkeeping/sales
         G /bookkeeping/tasks
@@ -453,7 +488,7 @@ _ROUTES: dict[Permission, str] = {
         G /bookkeeping/bank-connections
         G /bookkeeping/bank-connections/{connection_id}/bank-accounts
         G /bookkeeping/periods/{month}/close-checks
-        G /bookkeeping/tax-quarters/{quarter}
+        G /bookkeeping/sales-tax/{state}/{period}
         G /bookkeeping/year-end/{year}/summary
         G /bookkeeping/reports/profit-and-loss
         G /bookkeeping/reports/balance-sheet
@@ -464,6 +499,15 @@ _ROUTES: dict[Permission, str] = {
         G /audit-log
     """,
     Permission.KEEP_BOOKS: """
+        P /workers
+        U /workers/{worker_id}
+        D /workers/{worker_id}
+        P /workers/{worker_id}/payments
+        D /workers/payments/{payment_id}
+        P /workers/{worker_id}/pay-back
+        P /workers/pay-runs
+        P /workers/pay-runs/file
+        D /workers/pay-runs/{pay_run_id}
         P /performance/expense-notes
         D /performance/expense-notes/{note_id}
         P /bookkeeping/events/mileage
@@ -486,6 +530,8 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/events/pay-back
         P /bookkeeping/events/transfer
         P /bookkeeping/uploads
+        P /bookkeeping/statements
+        P /bookkeeping/statements/preview
         P /bookkeeping/payouts/from-ebay
         P /bookkeeping/payouts/{payout_id}/lines/{line_id}/match
         U /bookkeeping/feed-lines/{line_id}/note
@@ -506,7 +552,7 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/feed-lines/approve-matched
         P /bookkeeping/periods/{month}/lock
         P /bookkeeping/periods/{month}/unlock
-        P /bookkeeping/tax-quarters/{quarter}/payment
+        P /bookkeeping/sales-tax/{state}/{period}/payment
         P /bookkeeping/year-end/{year}/profit-split
     """,
     Permission.LOG_OWN: """
@@ -516,21 +562,29 @@ _ROUTES: dict[Permission, str] = {
         U /mileage/shows/{show_id}/no-drive
         P /mileage/shows/{show_id}/legs
         D /mileage/legs/{leg_id}
+        U /performance/owners/{owner_id}/tax-rate
+        P /performance/owners/{owner_id}/hours
+        D /performance/owners/hours/{hours_id}
     """,
     Permission.EXPORT: """
         G /bookkeeping/accounts/import-template
+        G /mileage/legs/file
     """,
     Permission.DOCUMENTS: """
         P /documents
         P /documents/{document_id}/versions
         P /documents/{document_id}/renew
         U /documents/{document_id}/expiry
+        U /documents/{document_id}/cost
         A /documents/{document_id}
         D /documents/{document_id}
         P /documents/{document_id}/restore
     """,
     Permission.CONNECT: """
         G /connections/ebay-notices
+        P /connections/youtube/key
+        P /connections/youtube/channel
+        D /connections/youtube
         P /bookkeeping/bank-connections/link
         P /bookkeeping/bank-connections/finish
         P /bookkeeping/bank-connections/{connection_id}/bank-account
@@ -543,9 +597,21 @@ _ROUTES: dict[Permission, str] = {
         P /roles
         U /roles/{role_id}
         D /roles/{role_id}
+        G /home/roles
+        U /home/roles/{role_key}
+        D /home/roles/{role_key}
         G /users/{user_id}/permissions
         U /users/{user_id}/permissions
         A /users/{user_id}
+        P /users/{user_id}/see-as
+        G /people
+        P /people/invitations
+        P /people/invitations/{invitation_id}/send-again
+        D /people/invitations/{invitation_id}
+        P /people/{user_id}/switch-off
+        P /people/{user_id}/switch-on
+        U /people/{user_id}/last-day
+        P /people/{user_id}/hand-over
     """,
     Permission.BUSINESS: """
         P /note-subjects
@@ -554,14 +620,34 @@ _ROUTES: dict[Permission, str] = {
         U /business
         U /business/logo
         D /business/logo
+        U /business/bundle-box
+        U /business/sports
         U /business/home-links
+        U /business/usual-fees
+        P /business/selling-places
+        U /business/selling-places/{place_id}
+        U /business/selling-places/{place_id}/on
+        U /business/price-groups
+        U /business/sales-tax
         G /business/features
+        U /business/tax-changes/{from_day}
+        D /business/tax-changes/{from_day}
+        G /business/owners/shares
+        U /business/owners/shares
+        D /business/owners/shares
+        U /business/owners/{owner_id}
         U /business/features/{key}
+        U /performance/owners/who-sees
+        U /performance/owners/log-hours
         U /show-jobs
         U /sabo/ebay/listing-settings
         U /sabo/ebay-auto-end
     """,
     Permission.ACCOUNT: """
+        P /papers/agree
+        P /support
+        D /support
+        G /papers/agreements
         G /backups/{name}/download
         G /backups/zips/{name}/download
         G /backups
@@ -579,6 +665,8 @@ _ROUTES: dict[Permission, str] = {
         G /download-everything
         P /download-everything
         G /download-everything/{name}
+        P /person-data/find
+        P /person-data/delete
         G /beta-testing
         P /beta-testing/clear
         G /beta-testing/dummy-files/{name}/download
@@ -595,7 +683,14 @@ _ROUTES: dict[Permission, str] = {
         G /notes
         G /note-subjects
         G /show-jobs
+        G /team
         G /names/suggestions
+    """,
+    Permission.SEE_OWNERS: """
+        G /performance/owners
+        G /performance/owners/pay-out
+        G /performance/owners/{owner_id}/hours
+        G /performance/owners/{owner_id}/pdf
     """,
     Permission.GOALS: """
         U /performance/goals
@@ -611,7 +706,11 @@ _ROUTES: dict[Permission, str] = {
         D /update
     """,
     Permission.SET_UP_BOOKS: """
+        G /bookkeeping/expense-kinds/accounts
+        P /bookkeeping/expense-kinds
+        A /bookkeeping/expense-kinds/{key}
         P /bookkeeping/accounts/recommended
+        U /bookkeeping/accounts/uses
         P /bookkeeping/accounts
         U /bookkeeping/accounts/{account_id}
         P /bookkeeping/accounts/archive
@@ -622,6 +721,8 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/starting-balances
         P /bookkeeping/starting-balances/preview
         P /bookkeeping/starting-balances/undo
+        P /bookkeeping/quickbooks-history
+        P /bookkeeping/quickbooks-history/preview
         P /bookkeeping/rules
         U /bookkeeping/rules/{rule_id}
         D /bookkeeping/rules/{rule_id}
@@ -635,6 +736,7 @@ _ROUTES: dict[Permission, str] = {
     Permission.TAX_DOCUMENTS: """
         G /documents
         G /documents/expiring
+        G /documents/cost-accounts
         G /documents/{document_id}/file
     """,
 }
