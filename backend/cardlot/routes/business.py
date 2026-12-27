@@ -119,6 +119,7 @@ class BusinessOut(BusinessIn):
     bank_choices: list[BankChoice] = []
     bank_fixed_because: str = ""
     price_group_tops: list[int] = []  # where each price group ends, in cents (#494)
+    main_color: str = business_choices.STARTING_MAIN_COLOR  # of business_choices.MAIN_COLORS (#494)
     features_off: list[str] = []  # what the business doesn't use, so the screens leave it out (#492)
     sports: SportChoices = SportChoices()  # what the sport pick lists offer (#494)
     collects_sales_tax: bool = False  # false: no screen mentions sales tax (#431)
@@ -205,6 +206,7 @@ def _out(session: DbSession, user: User, row: BusinessProfile) -> BusinessOut:
     out.bank_choices = [BankChoice.model_validate(row) for row in business.bank_choices(session)]
     out.bank_fixed_because = business.bank_fixed_because(session)
     out.price_group_tops = business_choices.price_group_tops(session)
+    out.main_color = business_choices.main_color(session)
     out.features_off = features.turned_off(session)
     out.sports = SportChoices(**business_choices.sport_choices(session))
     out.collects_sales_tax = bool(sales_tax.states(session))
@@ -344,6 +346,17 @@ def save_price_groups(body: list[int], session: DbSession, user: CurrentUser) ->
     tops = business_choices.save_price_group_tops(session, user, body)
     session.commit()
     return tops
+
+
+class MainColor(BaseModel):
+    color: str
+
+
+@router.put("/main-color")
+def save_main_color(body: MainColor, session: DbSession, user: CurrentUser) -> MainColor:
+    color = business_choices.save_main_color(session, user, body.color)
+    session.commit()
+    return MainColor(color=color)
 
 
 @router.get("/features")

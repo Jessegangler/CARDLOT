@@ -81,6 +81,7 @@ APPROVER_ONLY = """
     PUT /business/selling-places/{place_id}
     PUT /business/selling-places/{place_id}/on
     PUT /business/price-groups
+    PUT /business/main-color
     PUT /business/sales-tax
     GET /business/features
     PUT /business/features/{key}
