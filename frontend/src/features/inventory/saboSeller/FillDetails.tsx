@@ -5,14 +5,17 @@ import { useAction } from "../../bookkeeping/useLoad";
 import { offeredSports } from "../cards/cardEditLogic";
 import { TEXT_FACT_FIELDS } from "../cards/cardFacts";
 import { saveCard } from "../cards/cardsApi";
+import type { CardKind } from "../cards/kinds";
 
 interface FillDetailsProps {
   cardId: number;
+  /** Which sports or games are offered. */
+  kind: CardKind;
   toFill: { field: string; label: string }[];
   onSaved: () => void;
 }
 
-export function FillDetails({ cardId, toFill, onSaved }: FillDetailsProps) {
+export function FillDetails({ cardId, kind, toFill, onSaved }: FillDetailsProps) {
   const [typed, setTyped] = useState<Record<string, string>>({});
   const { busy, error, run } = useAction();
   const filled = toFill.flatMap(({ field }) => (typed[field]?.trim() ? [[field, typed[field].trim()]] : []));
@@ -33,7 +36,7 @@ export function FillDetails({ cardId, toFill, onSaved }: FillDetailsProps) {
             {field === "sport" ? (
               <select {...box}>
                 <option value="">Pick one</option>
-                {offeredSports(typed[field])
+                {offeredSports(typed[field], kind)
                   .filter(({ name }) => name)
                   .map(({ name }) => (
                     <option key={name}>{name}</option>

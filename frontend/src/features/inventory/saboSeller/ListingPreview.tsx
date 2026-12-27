@@ -58,6 +58,9 @@ export function ListingPreview(props: ListingPreviewProps) {
       <h4 className="saboSeller-preview-title">{preview.title}</h4>
       {preview.title_was_cut ? <p className="saboSeller-block">Cut to eBay's 80 characters, at a word.</p> : null}
       <dl className="saboSeller-preview-facts">
+        {preview.category && (preview.kind ?? "sports") !== "sports" ? (
+          <DetailRow name="eBay category" value={preview.category} />
+        ) : null}
         <dt>Price</dt>
         <dd>{priceCents === null ? "—" : formatCents(priceCents)}</dd>
         <dt>{preview.graded ? "Grade" : "Condition"}</dt>

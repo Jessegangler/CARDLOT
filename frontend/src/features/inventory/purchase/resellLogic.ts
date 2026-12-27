@@ -7,6 +7,7 @@
 
 import { entryTitle, isCardGroup, type CardEntry } from "../addCards/cardEntryLogic";
 import type { TextFact } from "../cards/cardFacts";
+import { hasSport, isSealed, sportLabel } from "../cards/kinds";
 import { LOWEST_EBAY_PRICE_CENTS, MOST_CARDS_PER_CHECK, isGraded } from "../saboSeller/saboSellerLogic";
 import { parseDollarsToCents } from "./purchaseLogic";
 
@@ -42,10 +43,13 @@ function cardProblems(entry: CardEntry, requiredByEbay: string[]): string[] {
   if (isCardGroup(entry)) return ["one card per row, not a group"];
   const problems: string[] = [];
   if (!entryTitle(entry)) problems.push("title");
-  if (!entry.facts.player.trim()) problems.push("player");
-  if (!entry.sport) problems.push("sport");
+  // A game card's character may stay empty, as on the form.
+  if (entry.kind === "sports" && !entry.facts.player.trim()) problems.push("player");
+  if (hasSport(entry.kind) && !entry.sport) problems.push(sportLabel(entry.kind).toLowerCase());
   if (!entry.front) problems.push("front picture");
-  problems.push(...gradingProblems(entry), ...requiredProblems(entry, requiredByEbay));
+  if (!isSealed(entry.kind)) problems.push(...gradingProblems(entry));
+  // eBay's list is the one for sports cards. What it needs for another kind shows on the listing itself.
+  if (entry.kind === "sports") problems.push(...requiredProblems(entry, requiredByEbay));
   if ((parseDollarsToCents(entry.listedPrice) ?? 0) < LOWEST_EBAY_PRICE_CENTS) {
     problems.push("listed price of $0.99 or more");
   }

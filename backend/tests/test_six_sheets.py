@@ -1,8 +1,7 @@
 """The spreadsheets of the six made-up businesses (#442) come into CARDLOT as they are (#433).
 
 What should come out is in each ``expected.json``, which was worked out by hand. No column is changed first. The big
-seller also has Pokémon, which CARDLOT doesn't fully handle yet (#436). What doesn't work yet is an expected failure
-here, so the results keep showing it.
+seller also has Pokémon (#436).
 """
 
 import pytest
@@ -55,7 +54,8 @@ def test_their_sheet_comes_in_as_it_is_and_can_be_undone(client, headers, scratc
         saved = session.query(Card.group_count, Card.cost_cents, Card.status).all()
     in_stock = sum(count for count, _, status in saved if status != CardStatus.SOLD)
     assert (in_stock, sum(cost for _, cost, _ in saved)) == (expected["in_stock"], expected["cost_cents"])
-    assert client.post(f"{IMPORTS}/{made['id']}/undo", headers=headers).status_code == 200
+    undone = client.post(f"{IMPORTS}/{made['id']}/undo", headers=headers)
+    assert undone.status_code == 200, undone.text
     assert whole_database(client) == before
 
 
@@ -87,7 +87,6 @@ def test_the_mixed_shop_keeps_every_pokemon_card_and_its_game(client, headers, s
         assert sum(card.cost_cents for card in cards) == sum(expected.values())
 
 
-@pytest.mark.xfail(strict=True, reason="#436: every card goes to eBay's category for sports cards")
 def test_a_pokemon_card_is_not_listed_as_a_sports_card(client, headers, some_rows):
     bring_in(client, headers, some_rows)
     with session_scope(client.app.state.session_factory) as session:

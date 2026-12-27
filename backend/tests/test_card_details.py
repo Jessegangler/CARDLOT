@@ -32,6 +32,7 @@ def card(title=PLAIN_TITLE, **fields):
 
 
 BLANK = {
+    "kind": "sports",
     "player": "",
     "year": "",
     "card_number": "",

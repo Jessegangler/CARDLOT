@@ -15,6 +15,7 @@ from . import business_choices
 
 LISTING_TEXT = "ebay_listing_text"
 STARTING_TEXT = "The photos show the exact card you will receive."
+STARTING_TEXT_SEALED = "The photos show the exact item you will receive."  # for a sealed box or pack
 MOST_LETTERS = 1000
 # eBay takes a listing down for contact details or a web address in it:
 # https://www.ebay.com/help/policies/member-behaviour-policies/publishing-contact-information-policy?id=4373
