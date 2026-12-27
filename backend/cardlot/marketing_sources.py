@@ -25,7 +25,9 @@ WHATNOT_PAUSE_SECONDS = 0.1
 WHATNOT_PAGE_SIZE = 50
 
 
+HTTP_TOO_MANY_REQUESTS = 429
 HTTP_SERVER_ERROR = 500
+LIMIT_USED_UP = {"RATE_LIMIT_EXCEEDED", "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"}
 # What to do for each of Google's own names for a problem (https://cloud.google.com/apis/design/errors, and the YouTube
 # Data API's older names). Any other problem is shown in Google's words.
 YOUTUBE_PROBLEMS: tuple[tuple[set[str], str], ...] = (
@@ -54,24 +56,30 @@ YOUTUBE_PROBLEMS: tuple[tuple[set[str], str], ...] = (
         "restrictions” to “None”.",
     ),
     (
-        {"RATE_LIMIT_EXCEEDED", "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"},
+        {"CONSUMER_SUSPENDED"},
+        "Google suspended the project that this YouTube key belongs to. Open the project on Google's page to see why.",
+    ),
+    (
+        LIMIT_USED_UP,
         "YouTube's daily limit for this key is used up. The key is fine: try again tomorrow.",
     ),
 )
 
 
 class SourceError(BookkeepingError):
-    """YouTube or Whatnot refused a request or could not be reached. ``reasons`` are Google's names for why."""
+    """YouTube or Whatnot refused a request or could not be reached. ``reasons`` are Google's names for why.
+    ``passes_by_itself``: nobody has to do anything, such as when the service is down for a while."""
 
-    def __init__(self, message: str, reasons: frozenset[str] = frozenset()) -> None:
+    def __init__(self, message: str, reasons: frozenset[str] = frozenset(), passes_by_itself: bool = False) -> None:
         super().__init__(message)
         self.reasons = reasons
+        self.passes_by_itself = passes_by_itself or bool(reasons & LIMIT_USED_UP)
 
 
 class YouTubeClient:
     def __init__(self, api_key: str, handle: str, api: str = YOUTUBE_API) -> None:
         """``handle`` is the channel's @name, with or without the @."""
-        self._headers = {"X-Goog-Api-Key": api_key}
+        self._api_key = api_key
         self._handle = handle
         self._api = api
 
@@ -90,8 +98,9 @@ class YouTubeClient:
         self._get("i18nLanguages", {"part": "snippet"})
 
     def _get(self, what: str, query: dict[str, str]) -> dict[str, Any]:
+        url = f"{self._api}/{what}?{urllib.parse.urlencode(query)}"
         try:
-            return _get_json("YouTube", f"{self._api}/{what}?{urllib.parse.urlencode(query)}", self._headers)
+            return _get_json("YouTube", url, {"X-Goog-Api-Key": self._api_key}, self._api_key)
         except SourceError as error:
             for names, what_to_do in YOUTUBE_PROBLEMS:
                 if error.reasons & names:
@@ -101,7 +110,7 @@ class YouTubeClient:
 
 class WhatnotClient:
     def __init__(self, token: str, api: str = WHATNOT_API) -> None:
-        self._headers = {"Authorization": f"Bearer {token}"}
+        self._token = token
         self._api = api
 
     def ended_shows(self) -> Iterator[dict[str, Any]]:
@@ -120,10 +129,12 @@ class WhatnotClient:
 
     def _get(self, path: str) -> dict[str, Any]:
         time.sleep(WHATNOT_PAUSE_SECONDS)
-        return _get_json("Whatnot", self._api + path, self._headers)
+        return _get_json("Whatnot", self._api + path, {"Authorization": f"Bearer {self._token}"}, self._token)
 
 
-def _get_json(source: str, url: str, headers: dict[str, str]) -> dict[str, Any]:
+def _get_json(source: str, url: str, headers: dict[str, str], key: str) -> dict[str, Any]:
+    """``key`` is taken out of what the service says: some of Google's sentences name it, and an error is shown and
+    saved in a notice."""
     request = urllib.request.Request(url, headers={"Accept": "application/json", **headers})
     try:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
@@ -132,12 +143,18 @@ def _get_json(source: str, url: str, headers: dict[str, str]) -> dict[str, Any]:
         if error.code >= HTTP_SERVER_ERROR:
             raise SourceError(
                 f"{source} isn't answering right now (error {error.code}). Your key is fine. Try again in a few "
-                "minutes."
+                "minutes.",
+                passes_by_itself=True,
             ) from error
         message, reasons = _reason(error)
-        raise SourceError(f"{source} refused: {message}", reasons) from error
+        if key:
+            message = message.replace(key, "(your key)")
+        too_many = error.code == HTTP_TOO_MANY_REQUESTS
+        raise SourceError(f"{source} refused: {message}", reasons, passes_by_itself=too_many) from error
     except (OSError, ValueError) as error:
-        raise SourceError(f"Could not reach {source}. Check the internet and try again.") from error
+        raise SourceError(
+            f"Could not reach {source}. Check the internet and try again.", passes_by_itself=True
+        ) from error
 
 
 def _reason(error: urllib.error.HTTPError) -> tuple[str, frozenset[str]]:

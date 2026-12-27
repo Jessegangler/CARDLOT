@@ -26,7 +26,7 @@ export function CompareWithXero({ isApprover }: { isApprover: boolean }) {
   }
 
   return (
-    <Card title="Compare with Xero" flow="B10 D">
+    <Card title="Compare with Xero">
       {isApprover ? (
         <>
           <p className="bkMuted">

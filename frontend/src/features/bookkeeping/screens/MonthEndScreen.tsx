@@ -18,7 +18,7 @@ export function MonthEndScreen({ isApprover, go }: ScreenProps) {
 
   return (
     <div className="bkGrid">
-      <Card title="Close checks" flow="B8 A">
+      <Card title="Close checks">
         <div className="bkRow" style={{ margin: "8px 0" }}>
           <input
             className="in"
@@ -54,7 +54,7 @@ export function MonthEndScreen({ isApprover, go }: ScreenProps) {
           </table>
         </LoadState>
       </Card>
-      <Card title="Lock the month" flow="B8 A">
+      <Card title="Lock the month">
         {isApprover ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "8px" }}>
             <button

@@ -15,6 +15,8 @@ export interface ConnectionState {
   from_settings: boolean;
   /** What it is connected to, such as the channel. */
   account: string;
+  /** A key is saved, but someone stopped before the channel. */
+  unfinished: boolean;
 }
 
 /** The services the server can check when asked. The bank and eBay are checked all day by themselves. */
