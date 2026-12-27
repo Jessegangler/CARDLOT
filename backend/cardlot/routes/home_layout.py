@@ -18,11 +18,12 @@ BoxNames = Annotated[list[BoxName], Field(max_length=40)]
 
 class Layout(BaseModel):
     """``hidden``: the boxes switched off. ``desktop`` and ``compact`` (phone and tablet): the order of the others.
-    Empty lists are the way CARDLOT starts."""
+    ``figures``: the ones added at the top. Empty lists are the way CARDLOT starts."""
 
     hidden: BoxNames = []
     desktop: BoxNames = []
     compact: BoxNames = []
+    figures: BoxNames = []
 
 
 class HomeOut(BaseModel):

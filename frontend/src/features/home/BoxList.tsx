@@ -3,7 +3,17 @@
 
 import { useState } from "react";
 import type { Permission } from "../../lib/whoIsIn";
-import { moveUnit, PICTURES, placesFor, switchBox, type BoxId, type HomeLayout, type LayoutKind } from "./homeBoxes";
+import { FIGURES, figuresFor } from "./homeFigures";
+import {
+  moveUnit,
+  PICTURES,
+  placesFor,
+  switchBox,
+  switchFigure,
+  type BoxId,
+  type HomeLayout,
+  type LayoutKind,
+} from "./homeBoxes";
 import "./home.css";
 
 interface BoxListProps {
@@ -79,6 +89,23 @@ export function BoxList({ layout, kind, may, change }: BoxListProps) {
           })}
         </section>
       ))}
+      <section aria-label="More figures at the top">
+        <h3 className="lbl">More figures at the top</h3>
+        <div className="box-row">
+          <div className="box-ticks box-figures">
+            {figuresFor(may).map((id) => (
+              <label key={id}>
+                <input
+                  type="checkbox"
+                  checked={layout.figures.includes(id)}
+                  onChange={() => change(switchFigure(layout, id))}
+                />
+                {FIGURES[id].name}
+              </label>
+            ))}
+          </div>
+        </div>
+      </section>
       <section aria-label="In the room that is left">
         <h3 className="lbl">In the room that is left</h3>
         <div className="box-row">

@@ -20,10 +20,12 @@ import { ChangeHome } from "./ChangeHome";
 import { ComingUp } from "./ComingUp";
 import { Headlines } from "./Headlines";
 import { kindOf, shownBoxes, STANDARD_LAYOUT } from "./homeBoxes";
+import { pickedFigures } from "./homeFigures";
 import { HomeCompact } from "./HomeCompact";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { MOST_OPEN_BOARDS, splitTeam, type HomeMember } from "./homeTeam";
 import { KeepingUp } from "./KeepingUp";
+import { MyFigures } from "./MyFigures";
 import { NoteFilters } from "./NoteFilters";
 import { OutsideImpressions } from "./OutsideImpressions";
 import { notConnected, outsideHighlights } from "./outsideNews";
@@ -46,7 +48,8 @@ import { WeekReel } from "./WeekReel";
 
 export function HomeView({ v }: ViewProps) {
   const today = todayLocal();
-  // The dates only change Total sales: listings are always now, and each impressions line names its own dates.
+  // The dates change Total sales and the picked figures that name them. Listings are always now, and each impressions
+  // line names its own dates.
   const [range, setRange] = useState(() => firstRange(today));
   const outside = useOutsideNow();
   const own = useOwnFigures(today);
@@ -55,18 +58,23 @@ export function HomeView({ v }: ViewProps) {
   const lost = useLoad(loadLostCards).data ?? [];
   const size = useScreenSize();
   const members: HomeMember[] = v.members ?? [];
-  const { shows, places } = shownBoxes(v.homeSettings?.layout ?? STANDARD_LAYOUT, kindOf(size), can);
+  const layout = v.homeSettings?.layout ?? STANDARD_LAYOUT;
+  const { shows, places } = shownBoxes(layout, kindOf(size), can);
+  const myFigures = pickedFigures(layout.figures, can);
   const greeting = <Greeting v={v} />;
   const dates = !can("see_cost") ? null : <DateRangePicker range={range} today={today} change={setRange} />;
   // Before changing what these two boxes show, settle issue #268 first: see HomeStats.tsx.
   const figures = (
-    <HomeStatsRow
-      range={range}
-      today={today}
-      impressions={can("see_cost") ? <OutsideImpressions now={outside} /> : null}
-      openPerformance={() => v.goTo({ screen: "performance" })}
-      openBooks={(tab: string) => v.goTo({ screen: "bookkeeping", books: { tab } })}
-    />
+    <>
+      <HomeStatsRow
+        range={range}
+        today={today}
+        impressions={can("see_cost") ? <OutsideImpressions now={outside} /> : null}
+        openPerformance={() => v.goTo({ screen: "performance" })}
+        openBooks={(tab: string) => v.goTo({ screen: "bookkeeping", books: { tab } })}
+      />
+      {myFigures.length ? <MyFigures ids={myFigures} range={range} today={today} /> : null}
+    </>
   );
   const sabo = <SaboBanner me={String(v.meName ?? "")} tips={own.data ? saboTips(own.data) : []} goTo={v.goTo} />;
   const headlines = (

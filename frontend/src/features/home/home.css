@@ -2105,6 +2105,11 @@ button.note-card-open .note-card-words {
   min-height: 36px;
   cursor: pointer;
 }
+.box-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  column-gap: 12px;
+}
 .box-row .btn2 {
   min-width: 40px;
 }
