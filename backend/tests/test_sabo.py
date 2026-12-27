@@ -390,6 +390,24 @@ def test_one_click_lists_the_card_from_the_database(client, ebay):
     assert again.status_code == 400 and "listed" in again.json()["detail"]
 
 
+def test_the_business_own_text_stands_under_the_title_without_contact_details(client, ebay):
+    text_of_listings = "/api/business/ebay-listing-text"
+    connect(client)
+    card_id = add_card(client, "2023 TEST Optic")
+    add_photo(client, card_id)
+    for refused in ("Call 555 010 0199", "(555) 010-0199", "TEST@example.com", "See www.example.com", "cards.shop"):
+        assert client.put(text_of_listings, json={"text": refused}).status_code == 400, refused
+    assert client.get(text_of_listings).json() == {"text": "The photos show the exact card you will receive."}
+
+    own = "Ships in 1 day, for $4.99.\n\n<b>Sleeved</b> & boxed. Over $100? Signed for."
+    assert client.put(text_of_listings, json={"text": own}).json() == {"text": own}
+    assert list_it(client, card_id).status_code == 201
+    assert ebay.items["CL-000001"]["product"]["description"] == (
+        "<p>2023 TEST Optic</p><p>Ships in 1 day, for $4.99.</p>"
+        "<p>&lt;b&gt;Sleeved&lt;/b&gt; &amp; boxed. Over $100? Signed for.</p>"
+    )
+
+
 def test_a_graded_card_sends_its_grader_and_grade(client, ebay):
     connect(client)
     card_id = add_card(client, "PSA9 2023 TEST Optic - Sam Testman #236 (128000000000)")

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import enum
-import html
 import re
 import threading
 from dataclasses import dataclass
@@ -21,7 +20,7 @@ from ..errors import BookkeepingError, Figures
 from ..models import Card, CardKind, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, fmt, to_cents
 from ..permissions import Permission, require
-from . import business, card_photos, ebay_account, restore_pending, still_live
+from . import business, card_photos, ebay_account, ebay_listing_text, restore_pending, still_live
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
 from .cards import card_leaving
@@ -149,7 +148,8 @@ def list_card(
         photos = _photo_files(session, card, files_dir)
         token = ebay_account.seller_token(session, ebay)
         shipping = _shipping_policy(ebay, token, connected, shipping_policy_id)
-        published = _publish(ebay, token, connected, card, price_cents, condition, photos, shipping)
+        text = ebay_listing_text.listing_text(session)
+        published = _publish(ebay, token, connected, card, price_cents, condition, photos, shipping, text)
         listing_id, live_price_cents = published.listing_id, published.price_cents
         is_test = ebay.environment != REAL_SITE
         left = False
@@ -349,6 +349,7 @@ def _publish(
     condition: Condition,
     photos: list[card_photos.PhotoFile],
     shipping_policy_id: str,
+    text: str,
 ) -> _Published:
     """The listing's offer, eBay item number and price. When an earlier try stopped halfway, this carries on from where
     it got to; a listing that did go live is taken over as it is, instead of made twice."""
@@ -358,7 +359,7 @@ def _publish(
         live_price_cents = to_cents(live["pricingSummary"]["price"]["value"])
         return _Published(live["offerId"], live["listing"]["listingId"], live_price_cents)
     image_urls = [ebay.upload_image(token, photo.data, photo.content_type) for photo in photos]
-    ebay.save_item(token, card.serial, item_details(card, condition, image_urls))
+    ebay.save_item(token, card.serial, item_details(card, condition, image_urls, text))
     offer = offer_details(connected, card, price_cents, shipping_policy_id)
     if offers:
         offer_id = offers[0]["offerId"]
@@ -476,15 +477,17 @@ def offer_details(
     }
 
 
-def item_details(card: Card, condition: Condition, image_urls: list[str]) -> dict[str, Any]:
+def item_details(card: Card, condition: Condition, image_urls: list[str], text: str) -> dict[str, Any]:
+    """``text``: what stands under the title (ebay_listing_text.py)."""
     title = listing_title(card.description)
-    what = "item" if is_sealed(card) else "card"
+    if is_sealed(card) and text == ebay_listing_text.STARTING_TEXT:
+        text = ebay_listing_text.STARTING_TEXT_SEALED
     return {
         "availability": {"shipToLocationAvailability": {"quantity": 1}},
         **_condition(card, condition),
         "product": {
             "title": title,
-            "description": f"<p>{html.escape(title)}</p><p>The photos show the exact {what} you will receive.</p>",
+            "description": ebay_listing_text.description(title, text),
             "aspects": item_specifics(card),
             "imageUrls": image_urls,
         },

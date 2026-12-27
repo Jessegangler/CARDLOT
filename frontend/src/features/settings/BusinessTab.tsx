@@ -10,8 +10,10 @@ import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from 
 import { BundleBoxCard } from "./BundleBox";
 import { BusinessGoals } from "./BusinessGoals";
 import { BusinessLogo } from "./BusinessLogo";
+import { EbayListingText } from "./EbayListingText";
 import { ExpenseKinds } from "./ExpenseKinds";
 import { HomeLinks } from "./HomeLinks";
+import { MainColor } from "./MainColor";
 import { NoteSubjects } from "./NoteSubjects";
 import { Owners } from "./Owners";
 import { PriceGroups } from "./PriceGroups";
@@ -103,6 +105,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       ) : null}
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
       {isApprover && uses("whatnot") ? <BundleBoxCard say={say} /> : null}
+      {isApprover && uses("ebay") ? <EbayListingText say={say} /> : null}
       {isApprover ? <SellingPlaces say={say} reload={business.reload} /> : null}
       {isApprover ? <UsualFees say={say} reload={business.reload} /> : null}
       <SalesTaxCard isApprover={isApprover} say={say} />
@@ -117,6 +120,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       ) : null}
       {can("account") ? <Agreements /> : null}
       {isApprover ? <HomeLinks say={say} /> : null}
+      {isApprover ? <MainColor saved={business.data.main_color} say={say} reload={business.reload} /> : null}
       {isApprover ? (
         <PriceGroups saved={business.data.price_group_tops ?? []} say={say} reload={business.reload} />
       ) : null}
