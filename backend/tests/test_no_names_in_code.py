@@ -29,7 +29,6 @@ ALLOWED: dict[str, dict[str, int]] = {
     "backend/cardlot/services/accounts.py": {"jljcardlot": 1},
     # Michigan and its sales tax (the state, #428, and sales tax, #431).
     "backend/cardlot/services/chart.py": {"michigan": 1},
-    "frontend/src/app/LoginView.tsx": {"jesse": 1},  # the example in the Username box
     f"{SCREENS}/operations/mileage/mileageLogic.ts": {"lucas": 1},  # the saved meeting place
 }
 

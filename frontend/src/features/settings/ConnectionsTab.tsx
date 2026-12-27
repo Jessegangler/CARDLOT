@@ -193,6 +193,7 @@ function ConnectionCard({ row, button, reload, openGuide }: CardProps) {
         <p className="set-about">Its key is in the settings of the computer CARDLOT runs on, and keeps working.</p>
       ) : null}
       {button}
+      {row.unfinished && can("connect") ? <UnfinishedKey reload={reload} /> : null}
       {guide && row.state !== "not_connected" && can("connect") ? (
         <ChangeConnection row={row} guide={guide} reload={reload} openGuide={openGuide} />
       ) : null}
@@ -206,6 +207,22 @@ const STATE_WORDS = {
   not_checked: "Checking…",
   broken: "Needs you",
 };
+
+/** Someone stopped after the key. Only YouTube has a guide so far, so this speaks of YouTube. */
+function UnfinishedKey({ reload }: { reload: () => void }) {
+  const { busy, error, run } = useAction();
+  return (
+    <>
+      <p className="set-about">Your key is saved, but the channel isn&apos;t yet.</p>
+      <ErrorNote text={error} />
+      <div className="guide-buttons">
+        <button className="btn2" disabled={busy} onClick={() => void run(disconnectYouTube, reload)}>
+          Remove the key
+        </button>
+      </div>
+    </>
+  );
+}
 
 /** Another key, or none. Only YouTube has a guide so far, so this speaks of YouTube. */
 function ChangeConnection({ row, guide, reload, openGuide }: Omit<CardProps, "button"> & { guide: Guide }) {

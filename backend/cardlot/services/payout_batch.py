@@ -23,11 +23,11 @@ from ..db import start_transaction
 from ..errors import BookkeepingError, ImportRefused
 from ..imports import ebay_payout, whatnot_payout
 from ..imports.common import decode
-from ..models import Account, Channel, FeedLine, FeedLineStatus, JournalEntry, JournalLine, Payout, PayoutStatus, User
+from ..models import Channel, FeedLine, JournalEntry, JournalLine, Payout, PayoutStatus, User
 from ..money import dollars
 from ..permissions import Permission, require
-from . import accounts as acct
 from . import ebay_payouts, feeds, uploads, whatnot_payouts
+from .payout_deposits import FindDeposit, named_deposit, named_in, open_deposits
 
 # The money goes out on the payout date; weekends and holidays can hold it back at the bank.
 DEPOSIT_WINDOW = timedelta(days=7)
@@ -63,8 +63,9 @@ class Source(Protocol):
 
     def refs(self) -> list[str]: ...
 
-    def book(self, session: Session, user: User | None, ref: str, kept: bool) -> Payout:
-        """Make the payout, or say why not. ``kept``: the files will be kept, so the payout names its copy."""
+    def book(self, session: Session, user: User | None, ref: str, kept: bool, find_deposit: FindDeposit) -> Payout:
+        """Make the payout, or say why not. ``kept``: the files will be kept, so the payout names its copy.
+        ``find_deposit``: the entries get the day of that bank line."""
 
     def keep(self, ref: str, files_dir: Path | None) -> None: ...
 
@@ -83,11 +84,13 @@ class EbaySource:
             raise ImportRefused("Not an eBay payout CSV, and not a Whatnot Ledger or weekly report.")
         return ebay_payouts.payout_refs(self.file.data)
 
-    def book(self, session: Session, user: User | None, ref: str, kept: bool) -> Payout:
+    def book(self, session: Session, user: User | None, ref: str, kept: bool, find_deposit: FindDeposit) -> Payout:
         name = self.name
         if kept:
             name = self.stored_names[ref] = uploads.stored_name_for(f"{ref}-{self.name}")
-        (payout,) = ebay_payouts.import_ebay_file(session, user, self.file.data, name, only_payout=ref)
+        (payout,) = ebay_payouts.import_ebay_file(
+            session, user, self.file.data, name, only_payout=ref, find_deposit=find_deposit
+        )
         return payout
 
     def keep(self, ref: str, files_dir: Path | None) -> None:
@@ -109,13 +112,13 @@ class WhatnotSource:
             self.payouts = whatnot_payouts.read_payouts([(file.name, file.data) for file in self.files])
         return list(self.payouts)
 
-    def book(self, session: Session, user: User | None, ref: str, kept: bool) -> Payout:
+    def book(self, session: Session, user: User | None, ref: str, kept: bool, find_deposit: FindDeposit) -> Payout:
         self.refs()
         if kept and not self.stored_names:
             self.stored_names = [uploads.stored_name_for(f"Whatnot-{file.name}") for file in self.files]
         ledger = next(i for i, file in enumerate(self.files) if whatnot_payout.is_ledger(file.data))
         name = self.stored_names[ledger] if kept else self.files[ledger].name
-        return whatnot_payouts.import_payout(session, user, self.payouts[ref], name)
+        return whatnot_payouts.import_payout(session, user, self.payouts[ref], name, find_deposit)
 
     def keep(self, ref: str, files_dir: Path | None) -> None:
         """All the files are kept, once, whichever of their payouts is booked."""
@@ -224,7 +227,7 @@ def _review_source(session: Session, user: User | None, source: Source, seen: se
 
 
 def _review_payout(session: Session, user: User | None, source: Source, ref: str) -> ReviewedPayout:
-    payout = source.book(session, user, ref, kept=False)
+    payout = source.book(session, user, ref, kept=False, find_deposit=_certain_deposit)
     _require_amounts_to_add_up(payout)
     entries = _entries_to_show(session, payout)
     if payout.status != PayoutStatus.POSTED:
@@ -265,17 +268,8 @@ def _find_deposits(session: Session, payout: Payout) -> tuple[tuple[FeedLine, ..
     """The open bank lines that could be this payout, and why Jesse must pick; no reason when it is certain."""
     first, last = payout.payout_date, payout.payout_date + DEPOSIT_WINDOW
     no_deposit = NO_DEPOSIT.format(amount=dollars(payout.net_cents), first=first, last=last)
-    lines = session.scalars(
-        select(FeedLine)
-        .join(Account)
-        .where(
-            Account.id == acct.find_account_id(session, acct.BUSINESS_BANK),
-            FeedLine.status == FeedLineStatus.UNMATCHED,
-            FeedLine.amount_cents == payout.net_cents,
-        )
-        .order_by(FeedLine.line_date, FeedLine.id)
-    ).all()
-    named = tuple(line for line in lines if payout.payout_ref.upper() in line.description.upper())
+    lines = open_deposits(session, payout)
+    named = tuple(named_in(payout, lines))
     if len(named) == 1:
         return named, ""
     in_time = tuple(line for line in lines if first <= line.line_date <= last)
@@ -287,6 +281,11 @@ def _find_deposits(session: Session, payout: Payout) -> tuple[tuple[FeedLine, ..
     if in_time:
         return in_time, NOT_FROM_EBAY
     return (), no_deposit
+
+
+def _certain_deposit(session: Session, payout: Payout) -> FeedLine | None:
+    deposits, reason = _find_deposits(session, payout)
+    return deposits[0] if deposits and not reason else None
 
 
 def _split_shared_deposits(rows: list[ReviewedPayout]) -> list[ReviewedPayout]:
@@ -301,11 +300,16 @@ def _split_shared_deposits(rows: list[ReviewedPayout]) -> list[ReviewedPayout]:
 
 
 def _book(session: Session, user: User | None, source: Source, item: ApprovedPayout) -> BatchResult:
-    payout = source.book(session, user, item.payout_ref, kept=True)
+    line = session.get(FeedLine, item.line_id) if item.line_id is not None else None
+
+    def find_deposit(session: Session, payout: Payout) -> FeedLine | None:
+        fits = line is not None and line.amount_cents == payout.net_cents
+        return line if fits else named_deposit(session, payout)
+
+    payout = source.book(session, user, item.payout_ref, kept=True, find_deposit=find_deposit)
     _require_amounts_to_add_up(payout)
     if payout.status != PayoutStatus.POSTED:
         return BatchResult(payout.payout_ref, reconciled=False, payout=payout)
-    line = session.get(FeedLine, item.line_id) if item.line_id is not None else None
     if line is None:
         raise BookkeepingError(f"Pick the deposit for payout {payout.payout_ref}.")
     feeds.match_line(session, user, line, [payout.entry_id])

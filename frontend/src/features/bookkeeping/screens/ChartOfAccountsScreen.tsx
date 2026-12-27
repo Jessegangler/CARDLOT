@@ -120,7 +120,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
       )}
 
       {chartIsEmpty ? (
-        <Card title="Accounts" flow="B10 D">
+        <Card title="Accounts">
           <EmptyChartPanel
             isApprover={isApprover}
             onImport={() => setDialog({ kind: "import" })}
@@ -129,7 +129,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
           />
         </Card>
       ) : (
-        <Card title="Accounts" flow="B9 B">
+        <Card title="Accounts">
           <div className="bkTabs" role="tablist">
             {CHART_TABS.map((item) => (
               <button

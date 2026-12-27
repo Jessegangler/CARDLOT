@@ -25,7 +25,7 @@ export function salesToday(ebay: EbayStatus | null | undefined, error: string): 
   if (!ebay) return { works: "part", text: "Checking the eBay connection…" };
   if (ebay.connected)
     return { works: "yes", text: "Checks prices against our own sales, and lists on eBay with a click." };
-  const waitsFor = ebay.environment ? "the approver's eBay sign-in, under Sell on eBay" : "the eBay keys (#91)";
+  const waitsFor = ebay.environment ? "the approver's eBay sign-in, under Sell on eBay" : "CARDLOT's eBay keys";
   return {
     works: "part",
     text: `The price check works. Listing on eBay with a click waits for ${waitsFor}.`,

@@ -105,7 +105,7 @@ export function JournalsScreen({ isApprover, focus }: ScreenProps) {
           </button>
         </div>
       ) : null}
-      <Card title="Manual journal entries" flow="B0">
+      <Card title="Manual journal entries">
         <div className="bkTabs" role="tablist">
           {JOURNAL_TABS.map((item) => (
             <button

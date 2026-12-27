@@ -22,7 +22,8 @@ router = APIRouter(prefix="/api/connections", tags=["connections"])
 class ConnectionOut(BaseModel):
     """``key`` is "bank", "ebay", "whatnot" or "youtube"; ``state`` and ``problem`` are explained in
     services/connections.py. ``from_settings``: its key comes from the computer's own settings, so it can't be removed
-    here. ``account``: what it is connected to, such as the channel."""
+    here. ``account``: what it is connected to, such as the channel. ``unfinished``: a key is saved, but someone stopped
+    before the channel."""
 
     key: str
     state: connections.State
@@ -30,6 +31,7 @@ class ConnectionOut(BaseModel):
     checked_at: datetime | None = None
     from_settings: bool = False
     account: str = ""
+    unfinished: bool = False
 
 
 def _out(key: str, found: connections.Connection, from_settings: bool = False, account: str = "") -> ConnectionOut:
@@ -47,7 +49,9 @@ def _youtube(request: Request) -> ConnectionOut:
     youtube = request.app.state.youtube_connection
     found = connections.figures(request.app.state.outside_analytics, Source.YOUTUBE)
     account = "" if found.state == connections.State.NOT_CONNECTED else youtube.saved().get("channel", "")
-    return _out(Source.YOUTUBE, found, youtube.is_from_settings(), account)
+    row = _out(Source.YOUTUBE, found, youtube.is_from_settings(), account)
+    row.unfinished = bool(youtube.saved().get("key")) and not youtube.saved().get("channel")
+    return row
 
 
 def _whatnot(request: Request) -> ConnectionOut:
@@ -77,7 +81,7 @@ def check_connection(
     themselves."""
     analytics = request.app.state.outside_analytics
     analytics.forget_failure(Source(service))
-    analytics.figures(session, Source(service))
+    connections.keep_notice(session, Source(service), analytics.figures(session, Source(service)))
     return _youtube(request) if service == Source.YOUTUBE else _whatnot(request)
 
 
@@ -115,6 +119,7 @@ def save_youtube_channel(body: ChannelIn, request: Request, session: DbSession, 
     _may_connect(request, user)
     request.app.state.youtube_connection.save_channel(session, user, body.channel)
     session.commit()
+    connections.keep_notice(session, Source.YOUTUBE, request.app.state.outside_analytics.last_look(Source.YOUTUBE))
     return _youtube(request)
 
 
@@ -124,6 +129,7 @@ def disconnect_youtube(request: Request, session: DbSession, user: CurrentUser) 
     _may_connect(request, user)
     request.app.state.youtube_connection.disconnect(session, user)
     session.commit()
+    connections.keep_notice(session, Source.YOUTUBE, None)
     return _youtube(request)
 
 

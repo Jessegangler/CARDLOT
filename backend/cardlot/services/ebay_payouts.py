@@ -14,7 +14,6 @@ import re
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -30,6 +29,7 @@ from ..models import (
     EntryStatus,
     JournalEntry,
     JournalLine,
+    LowValueMove,
     MatchMethod,
     Payout,
     PayoutLine,
@@ -47,10 +47,9 @@ from . import consigned_sales, ebay_group_orders, ebay_matching, ledger, low_val
 from .cards import SELLABLE_STATUSES, card_leaving, take_one_sold
 from .ledger import LineInput
 from .named_piles import check_pile
+from .payout_deposits import DEPOSIT_LAG, FindDeposit, date_by_bank, named_deposit
 from .show_prices import card_weight
 
-# B7 D: the deposit lands one day after eBay's payout date; entries are dated then (B10 A, cash basis).
-DEPOSIT_LAG = timedelta(days=1)
 REVIEW_CONSIGNED_REFUND = (
     "This order has a card that belongs to someone else. The refund is held in 9000 until you say in Returns whether "
     "the card came back."
@@ -112,9 +111,11 @@ def import_ebay_file(
     file_name: str = "",
     only_payout: str | None = None,
     by_itself: bool = False,
+    find_deposit: FindDeposit = named_deposit,
 ) -> list[Payout]:
     """Import every payout in the file, or only the one named, all or nothing. Raises ImportRefused with the reason.
-    ``by_itself``: CARDLOT fetched it without a person (#229). Then it always stays a draft for Jesse."""
+    ``by_itself``: CARDLOT fetched it without a person (#229). Then it always stays a draft for Jesse.
+    ``find_deposit``: how the deposit is known, for the day of the entries."""
     if not by_itself:
         require(user, "import payouts", Permission.KEEP_BOOKS)
     parsed = ebay_payout.parse(data)
@@ -137,6 +138,7 @@ def import_ebay_file(
         payout = _create_payout(session, ref, rows, parsed.file_amount if single_payout else None, file_name)
         for line in payout.lines:
             _auto_match(session, payout, line)
+        date_by_bank(session, payout, find_deposit)
         rebuild_entries(session, user, payout)
         payouts.append(payout)
     return payouts
@@ -158,7 +160,7 @@ def match_line_to_cards(
     session: Session, user: User | None, payout: Payout, line_id: int, picked: Sequence[PickedCard]
 ) -> Payout:
     """The same for a lot: every card that this line sold."""
-    line = _line_to_match(user, payout, line_id)
+    line = _line_to_match(session, user, payout, line_id)
     if not picked or any(each.count < 1 for each in picked):
         raise BookkeepingError("Pick at least one card.")
     if len({each.card_id for each in picked}) != len(picked):
@@ -180,7 +182,7 @@ def match_line_to_pile(
     session: Session, user: User | None, payout: Payout, line_id: int, picked: ebay_matching.FromPile
 ) -> Payout:
     """The same for low-value cards sold by count: which pile, and how many cards in all."""
-    line = _line_to_match(user, payout, line_id)
+    line = _line_to_match(session, user, payout, line_id)
     if picked.count < 1:
         raise BookkeepingError("Say how many low-value cards were sold.")
     _attach_pile(session, payout, line, picked, MatchMethod.MANUAL)
@@ -189,12 +191,13 @@ def match_line_to_pile(
     return rebuild_entries(session, user, payout)
 
 
-def _line_to_match(user: User | None, payout: Payout, line_id: int) -> PayoutLine:
+def _line_to_match(session: Session, user: User | None, payout: Payout, line_id: int) -> PayoutLine:
     require(user, "match payout lines", Permission.KEEP_BOOKS)
     _require_draft(payout)
     line = next((line for line in payout.lines if line.id == line_id), None)
     if line is None or line.kind != ORDER or _is_placed(line):
         raise BookkeepingError(f"Line {line_id} is not an unmatched order line of this payout.")
+    date_by_bank(session, payout)  # the entries are made again
     return line
 
 
@@ -209,8 +212,23 @@ def approve_payout(session: Session, user: User | None, payout: Payout) -> Payou
     _require_draft(payout)
     if payout.failed_checks:
         raise BookkeepingError(f"Fix the failed checks first: {payout.failed_checks}")
+    _follow_bank(session, payout)
     _post_both(session, user, payout)
     return payout
+
+
+def _follow_bank(session: Session, payout: Payout) -> None:
+    """The bank may show the deposit only since the drafts were made. Both get its day, and so do the low-value cards
+    that left their pile with them: stock on a date goes by that."""
+    expected = payout.deposit_date
+    date_by_bank(session, payout)
+    if payout.deposit_date == expected:
+        return
+    for entry in _entries(session, payout):
+        ledger.require_after_start(session, payout.deposit_date, entry.source)
+        entry.entry_date = payout.deposit_date
+        for move in session.scalars(select(LowValueMove).where(LowValueMove.entry_id == entry.id)):
+            move.move_date = payout.deposit_date
 
 
 def is_waiting_payout_entry(session: Session, entry: JournalEntry) -> bool:
@@ -668,10 +686,13 @@ def _draft(
 
 
 def _post_both(session: Session, user: User | None, payout: Payout) -> None:
-    for entry_id in (payout.entry_id, payout.cogs_entry_id):
-        if entry_id is not None:
-            ledger.post_entry(session, user, session.get(JournalEntry, entry_id))
+    for entry in _entries(session, payout):
+        ledger.post_entry(session, user, entry)
     payout.status = PayoutStatus.POSTED
+
+
+def _entries(session: Session, payout: Payout) -> list[JournalEntry]:
+    return [session.get(JournalEntry, each) for each in (payout.entry_id, payout.cogs_entry_id) if each is not None]
 
 
 def _delete_draft_entries(session: Session, user: User | None, payout: Payout) -> None:
