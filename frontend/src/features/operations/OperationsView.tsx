@@ -66,7 +66,9 @@ export function OperationsView({ v }: ViewProps) {
         {v.opsMiles ? <MileageLog v={v} /> : null}
         {v.opsWorkers ? <WorkersTab say={v.sayMileage} /> : null}
         {v.opsHistory ? <BusinessHistory v={v} /> : null}
-        {v.opsTrack ? <WhatWeTrack openSaboWatches={v.openSaboWatches} /> : null}
+        {v.opsTrack ? (
+          <WhatWeTrack openSaboWatches={v.openSaboWatches} openGoals={() => v.openSettings("business")} />
+        ) : null}
       </main>
     </>
   );
