@@ -27,6 +27,7 @@ ACHIEVEMENTS = "achievements"
 CALENDAR_REMINDER = "calendar_reminder"
 STICKY_NOTE = "sticky_note"
 TODO_OVERDUE = "todo_overdue"
+SHOW_JOB = "show_job"
 SHOW_MONEY = "show_money"
 SHOW_DRIVE = "show_drive"
 PAPER_EXPIRES = "paper_expires"
@@ -47,6 +48,7 @@ KINDS = {
     CALENDAR_REMINDER: "Calendar reminders",
     STICKY_NOTE: "A sticky note for you",
     TODO_OVERDUE: "A to-do went overdue",
+    SHOW_JOB: "A card show job for you",
     SHOW_MONEY: "Money from a card show never came",
     SHOW_DRIVE: "Log the drive to a card show",
     PAPER_EXPIRES: "A company paper runs out, or its renewal wasn't paid yet",
@@ -74,6 +76,7 @@ WHO_GETS = {
     CALENDAR_REMINDER: Permission.OWN,
     STICKY_NOTE: Permission.OWN,
     TODO_OVERDUE: Permission.OWN,
+    SHOW_JOB: Permission.OWN,
     SHOW_MONEY: Permission.SEE_BOOKS,
     SHOW_DRIVE: Permission.SEE_MILEAGE,
     PAPER_EXPIRES: Permission.DOCUMENTS,  # it names papers from folders that login may not see
