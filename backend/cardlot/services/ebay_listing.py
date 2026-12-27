@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..db import start_transaction
 from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayError
-from ..errors import BookkeepingError
+from ..errors import BookkeepingError, Figures
 from ..models import Card, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, fmt, to_cents
 from ..permissions import Permission, require
@@ -156,7 +156,7 @@ def list_card(
     require(user, "list cards on eBay", Permission.LIST_ON_EBAY)
     restore_pending.check_ebay_allowed(session)
     if price_cents < LOWEST_PRICE_CENTS:
-        raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
+        raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.", Figures.TYPED)
     with _one_at_a_time:
         session.refresh(card)
         missing = what_is_missing(session, ebay, card)
@@ -557,7 +557,7 @@ def listed_by_hand(session: Session, user: User, card: Card, link: str, price_ce
     if found is None:
         raise BookkeepingError("Paste the link of the listing on eBay, such as https://www.ebay.com/itm/123456789012.")
     if price_cents < LOWEST_PRICE_CENTS:
-        raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
+        raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.", Figures.TYPED)
     if card.status not in (CardStatus.HOLD, CardStatus.LISTED):
         raise BookkeepingError(f"Card {card.serial} is {card.status.value}; only a Hold or Listed card can be listed.")
     if card.ebay_order_id:

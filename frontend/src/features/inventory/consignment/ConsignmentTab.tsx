@@ -22,6 +22,7 @@ import {
 import {
   balanceLabel,
   feeLabel,
+  knowsFee,
   openCards,
   peopleOf,
   statementText,
@@ -133,12 +134,12 @@ function PersonCard({ person, direction, ...shared }: SharedProps & { person: Pe
           {balanceLabel(direction, person.openCents)}
         </strong>
         <div className="consign-buttons">
-          {person.openCents > 0 && !paying ? (
+          {(person.openCents ?? 0) > 0 && !paying ? (
             <button className="btn" hidden={!can("buy")} onClick={() => setPaying(true)}>
               {direction === "in" ? "We paid them" : "They paid us"}
             </button>
           ) : null}
-          {direction === "in" ? (
+          {direction === "in" && person.openCents !== null ? (
             <button className="btn2" onClick={() => void copy()}>
               Copy statement
             </button>
@@ -204,7 +205,8 @@ function Deal({ deal, today, postNow, saved }: SharedProps & { deal: Consignment
     <div className="consign-deal">
       <div className="consign-deal-head">
         <span>
-          Since {dayLabel(deal.start_date)} · {isIn ? "we keep" : "they keep"} {feeLabel(deal)} · {open} still to sell
+          Since {dayLabel(deal.start_date)}
+          {knowsFee(deal) ? ` · ${isIn ? "we keep" : "they keep"} ${feeLabel(deal)}` : ""} · {open} still to sell
         </span>
         {open && deal.due_date ? (
           <b className={`consign-${dueNote(deal.due_date, today).look}`}>{dueNote(deal.due_date, today).text}</b>
@@ -267,9 +269,9 @@ function Deal({ deal, today, postNow, saved }: SharedProps & { deal: Consignment
 }
 
 function CardState({ card, isIn }: { card: ConsignedCard; isIn: boolean }) {
-  if (card.sold.length) {
-    const price = card.sold.reduce((sum, sale) => sum + sale.price_cents, 0);
-    const owner = card.sold.reduce((sum, sale) => sum + sale.owner_cents, 0);
+  if (card.sold.some((sale) => sale.price_cents !== undefined)) {
+    const price = card.sold.reduce((sum, sale) => sum + (sale.price_cents ?? 0), 0);
+    const owner = card.sold.reduce((sum, sale) => sum + (sale.owner_cents ?? 0), 0);
     return (
       <span>
         Sold for {formatCents(price)}, {isIn ? "theirs" : "ours"} {formatCents(owner)}

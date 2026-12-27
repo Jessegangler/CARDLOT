@@ -1,5 +1,6 @@
 /** The columns the card table can show, and each person's own pick and order of them (#221). Pure functions. */
 
+import { can } from "../../../lib/whoIsIn";
 import { formatCents } from "../purchase/purchaseLogic";
 import { sportIcon } from "./cardEditLogic";
 import type { FlagFact, TextFact } from "./cardFacts";
@@ -37,6 +38,7 @@ const tick = (key: FlagFact, label: string): Column => ({
   sort: key,
 });
 
+/** Every column there is. Which ones this person can pick: `columnsToPick`. */
 export const COLUMNS: Column[] = [
   { key: "status", label: "Status", cell: (card) => statusLabel(card), sort: "status" },
   {
@@ -123,6 +125,12 @@ export const STANDARD_COLUMNS: ColumnKey[] = [
   "listed_price_cents",
   "days_in_stock",
 ];
+/** Without the cost for someone who may not see it (#582). */
+export const columnsToPick = (): Column[] => COLUMNS.filter(({ key }) => key !== "cost_cents" || can("see_cost"));
+
+export const standardColumns = (): ColumnKey[] =>
+  STANDARD_COLUMNS.filter((key) => columnsToPick().some((column) => column.key === key));
+
 /** Always shown, so a row can be recognized. */
 export const FIXED_COLUMN: ColumnKey = "description";
 
@@ -132,14 +140,16 @@ function daysLabel(card: CardRow): string {
 }
 
 export function columnsFor(keys: ColumnKey[]): Column[] {
-  return keys.flatMap((key) => COLUMNS.find((column) => column.key === key) ?? []);
+  return keys.flatMap((key) => columnsToPick().find((column) => column.key === key) ?? []);
 }
 
 /** A saved layout without what this version doesn't know, or the standard one when nothing was saved. */
 export function cleanColumns(saved: unknown): ColumnKey[] {
-  if (!Array.isArray(saved)) return STANDARD_COLUMNS;
-  const known = [...new Set(saved)].filter((key) => COLUMNS.some((column) => column.key === key)) as ColumnKey[];
-  if (known.length === 0) return STANDARD_COLUMNS;
+  if (!Array.isArray(saved)) return standardColumns();
+  const known = [...new Set(saved)].filter((key) =>
+    columnsToPick().some((column) => column.key === key),
+  ) as ColumnKey[];
+  if (known.length === 0) return standardColumns();
   return known.includes(FIXED_COLUMN) ? known : [FIXED_COLUMN, ...known];
 }
 

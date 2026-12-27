@@ -57,6 +57,7 @@ export interface TradePreview {
 
 /** What leaves inventory: one card out of a group takes its even share (backend cards.py `cost_per_card_cents`). */
 export function costLeavingCents({ cost_cents, group_count }: TradedCardInput["card"]): number {
+  if (cost_cents === undefined) return 0; // a trade needs "buy", and that needs seeing costs
   return group_count > 1 ? Math.floor(cost_cents / group_count) : cost_cents;
 }
 

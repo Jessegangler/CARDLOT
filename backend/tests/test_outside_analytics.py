@@ -248,7 +248,8 @@ def test_youtube_hidden_subscribers(tmp_path, server):
     ("answer", "reason"),
     [
         ((400, {"error": {"message": "API key not valid."}}), "YouTube refused: API key not valid."),
-        ((500, []), "YouTube refused: error 500"),
+        ((500, []), "YouTube isn't answering right now (error 500)"),
+        ((400, []), "YouTube refused: error 400"),
         ((200, {"items": []}), "no channel called @testman"),
     ],
 )

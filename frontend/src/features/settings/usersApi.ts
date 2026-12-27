@@ -51,6 +51,8 @@ export interface Invitation {
 export interface People {
   people: Person[];
   invitations: Invitation[];
+  /** "See as" works on this server. */
+  can_see_as: boolean;
 }
 
 /** ``link`` is there only when CARDLOT couldn't email it, and only this once. */
@@ -89,18 +91,53 @@ export interface ReadyMadeRole {
   available: boolean;
 }
 
+/** A line that can be ticked, in the words that follow "can". */
+export interface PermissionLine {
+  permission: string;
+  words: string;
+}
+
 export interface BusinessRole {
   id: number;
   name: string;
+  /** The ready-made role it was made from. */
+  started_from: Role;
   permissions: string[];
   available: boolean;
 }
 
-export const loadRoles = () => getJson<{ ready_made: ReadyMadeRole[]; business_roles: BusinessRole[] }>("/api/roles");
+export interface Roles {
+  permissions: PermissionLine[];
+  ready_made: ReadyMadeRole[];
+  business_roles: BusinessRole[];
+}
+
+export type RoleToSave = Pick<BusinessRole, "name" | "started_from" | "permissions">;
+
+export const loadRoles = () => getJson<Roles>("/api/roles");
+
+export const addRole = (role: RoleToSave) => postJson<BusinessRole>("/api/roles", role);
+
+/** Counts at once for everybody who has it. */
+export const saveRole = (id: number, role: RoleToSave) => putJson<BusinessRole>(`/api/roles/${id}`, role);
+
+export const deleteRole = (id: number) => deleteJson(`/api/roles/${id}`);
 
 export const loadUsers = () => getJson<Login[]>("/api/users");
 
-export const changeRole = (id: number, role: RoleGiven) => putJson(`/api/users/${id}/permissions`, role);
+/** What is ticked on and off for one person, on top of their role. */
+export interface Ticks {
+  added: string[];
+  removed: string[];
+}
+
+/** Everything someone may do: their role with their own ticks. */
+export const loadPermissions = (id: number) =>
+  getJson<{ permissions: string[] }>(`/api/users/${id}/permissions`).then(({ permissions }) => permissions);
+
+/** Without ``ticks`` they get just the role. */
+export const changeRole = (id: number, role: RoleGiven, ticks?: Ticks) =>
+  putJson(`/api/users/${id}/permissions`, { ...role, ...ticks });
 
 export const loadPeople = () => getJson<People>("/api/people");
 

@@ -34,7 +34,7 @@ from ..models import (
     utcnow,
 )
 from ..money import split_proportional
-from ..permissions import Permission, require
+from ..permissions import Permission, may, require
 from . import (
     ebay_ending,
     entry_undo,
@@ -281,11 +281,12 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
         raise BookkeepingError("Say how many cards there are.")
     piles = _piles_of(session, sale)
     pools = {pile_id: low_value_cards.pool(session, pile_id=pile_id) for pile_id in piles}
+    by_cost = may(user, Permission.SEE_COST)
     parts = [
         show_prices.Part(
-            show_prices.pile_weight(pools[each.pile_id], each.count)
+            show_prices.pile_weight(pools[each.pile_id], each.count, by_cost=by_cost)
             if each.card_id is None
-            else show_prices.card_weight(cards[each.card_id]),
+            else show_prices.card_weight(cards[each.card_id], by_cost=by_cost),
             each.paid_cents,
         )
         for each in sale.cards

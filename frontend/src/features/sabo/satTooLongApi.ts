@@ -7,8 +7,8 @@ export interface SatCard {
   serial: string;
   description: string;
   status: string;
-  /** The asking price, or the cost when there is none. */
-  price_cents: number;
+  /** The asking price, or the cost when there is none. Null instead of a cost for someone who may not see it (#582). */
+  price_cents: number | null;
   /** "Owned 480 days, through 1 full season". */
   owned: string;
   /** One short suggestion: "Try a lower price", "List it, or take it to a show" or "Try a card show". */
@@ -20,8 +20,8 @@ export interface SatPurchase {
   lot: string;
   card_ids: number[];
   cards: number;
-  /** Every card under the cheap line: these only go in Monday's summary. */
-  cheap: boolean;
+  /** Every card under the cheap line: these only go in Monday's summary. Left out without costs. */
+  cheap?: boolean;
   /** "31 of the 50 cards from the Dallas show (August 2025) haven't sold". */
   words: string;
   rows: SatCard[];

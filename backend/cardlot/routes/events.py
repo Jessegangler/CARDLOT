@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, field_validator
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Card, CardStatus, Channel, JournalEntry, LowValuePile, Sale
+from ..permissions import Permission, require
 from ..services import accounts as acct
 from ..services import (
     expenses,
@@ -347,6 +348,10 @@ class FeeIn(BaseModel):
     post_now: bool = False
 
 
+# What should be in the box says what was paid for the cards bought at the show, and here the screen sends it.
+EXPECTED_CASH = "count a cash box against what should be in it"
+
+
 class ShowSaleIn(BaseModel):
     card_id: int
     price_cents: int
@@ -457,6 +462,7 @@ def add_sale_fee(sale_id: int, body: FeeIn, session: DbSession, user: CurrentUse
 @router.post("/show-sales")
 def show_sales(body: ShowSalesIn, session: DbSession, user: CurrentUser) -> EventOut:
     """B4 B: close a show. One summary entry; over or short cash goes to 9000."""
+    require(user, EXPECTED_CASH, Permission.SEE_COST)
     entry = sales.record_show_sales(
         session,
         user,
@@ -479,6 +485,7 @@ class ShowCashCountIn(EventIn):
 @router.post("/show-cash-count")
 def show_cash_count(body: ShowCashCountIn, session: DbSession, user: CurrentUser) -> EventOut | None:
     """B1 C: close a buying show. Over or short goes to 9000; returns null when the count matches."""
+    require(user, EXPECTED_CASH, Permission.SEE_COST)
     entry = sales.record_show_cash_count(
         session,
         user,

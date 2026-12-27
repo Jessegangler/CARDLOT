@@ -16,20 +16,25 @@ interface PersonBoardProps extends BoardProps {
   score?: Score;
 }
 
-export function PersonBoard({ member, recaps, lost, openRecap, size, score }: PersonBoardProps) {
+export function PersonBoard({ member, recaps, lost, shows, openRecap, size, score }: PersonBoardProps) {
   const tasks = todayTasks(member.tasks);
-  if (!member.isYou && !tasks.length && !member.notes.length) {
+  const isEmpty = !(shows.todos && tasks.length) && !(shows.notes && member.notes.length);
+  if (!member.isYou && isEmpty) {
     return (
       <p className="person-board-empty" style={{ borderLeftColor: member.color }}>
         Nothing on {member.name}&apos;s board right now.{score ? ` This month: ${scoreWords(score)}.` : ""}
       </p>
     );
   }
-  const list = <TodoPart key="list" member={member} tasks={tasks} score={score} />;
-  const notes = <NotesPart key="notes" member={member} recaps={recaps} lost={lost} openRecap={openRecap} />;
+  const list = shows.todos ? <TodoPart key="list" {...{ member, tasks, score }} canTakeNotes={shows.notes} /> : null;
+  const notes = shows.notes ? <NotesPart key="notes" {...{ member, recaps, lost, openRecap }} /> : null;
   return (
     <section
-      className={member.isYou ? "card person-board" : "card person-board person-board-read"}
+      className={[
+        "card person-board",
+        member.isYou ? "" : "person-board-read",
+        shows.todos && shows.notes ? "" : "person-board-half",
+      ].join(" ")}
       aria-label={member.isYou ? "My board" : `${member.name}'s board`}
       style={{ borderTopColor: member.color }}
     >
@@ -40,7 +45,14 @@ export function PersonBoard({ member, recaps, lost, openRecap, size, score }: Pe
 
 const SHOWN = 6;
 
-function TodoPart({ member, tasks, score }: { member: HomeMember; tasks: Item[]; score?: Score }) {
+interface TodoPartProps {
+  member: HomeMember;
+  tasks: Item[];
+  score?: Score;
+  canTakeNotes: boolean;
+}
+
+function TodoPart({ member, tasks, score, canTakeNotes }: TodoPartProps) {
   const [showsAll, setShowsAll] = useState(false);
   const late = tasks.filter((task) => task.overdue).length;
   const today = tasks.filter((task) => task.dueToday).length;
@@ -57,7 +69,9 @@ function TodoPart({ member, tasks, score }: { member: HomeMember; tasks: Item[];
       </div>
       {tasks.length ? null : (
         <p className="home-stat-note">
-          {member.isYou ? "Nothing to do. Write a note and make it a to-do." : "Nothing to do right now."}
+          {member.isYou && canTakeNotes
+            ? "Nothing to do. Write a note and make it a to-do."
+            : "Nothing to do right now."}
         </p>
       )}
       {shown.map((task) => (

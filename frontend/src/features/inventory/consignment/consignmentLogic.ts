@@ -8,14 +8,19 @@ import type { Consignment, ConsignmentPage, Direction, Fee, NewPile, Payment } f
 
 /** As `fee_cents` on the server: never more than the price. */
 export function feeCents(fee: Fee, priceCents: number, cards = 1): number {
-  if (fee.fee_per_card_cents !== null) return Math.min(fee.fee_per_card_cents * cards, priceCents);
+  const perCard = fee.fee_per_card_cents ?? null;
+  if (perCard !== null) return Math.min(perCard * cards, priceCents);
   return Math.floor((priceCents * (fee.fee_basis_points ?? 0) + 5000) / 10_000);
 }
 
 export function feeLabel(fee: Fee): string {
-  if (fee.fee_per_card_cents !== null) return `${formatCents(fee.fee_per_card_cents)} a card`;
+  const perCard = fee.fee_per_card_cents ?? null;
+  if (perCard !== null) return `${formatCents(perCard)} a card`;
   return `${(fee.fee_basis_points ?? 0) / 100}%`;
 }
+
+/** Someone who may not see what we earn isn't sent the fee (#582). */
+export const knowsFee = (fee: Fee): boolean => fee.fee_per_card_cents !== undefined;
 
 export type FeeKind = "percent" | "amount";
 
@@ -60,8 +65,9 @@ export function splitNote(card: OwnedCard, priceCents: number | null, cards = 1)
   const lowest = card.lowest_price_cents ?? null;
   const least = lowest === null ? "" : ` Lowest price ${formatCents(lowest)}.`;
   if (!priceCents) return `${ownerNote(card)}.${least}`;
-  const kept = feeCents(card.consignment, priceCents, cards);
   const low = lowest !== null && priceCents < lowest ? ` Below their lowest price, ${formatCents(lowest)}.` : "";
+  if (!knowsFee(card.consignment)) return `${ownerNote(card)}.${low || least}`;
+  const kept = feeCents(card.consignment, priceCents, cards);
   return `${ownerNote(card)}. They get ${formatCents(priceCents - kept)}, we keep ${formatCents(kept)}.${low}`;
 }
 
@@ -69,8 +75,8 @@ export interface Person {
   contact_id: number;
   name: string;
   reach: string;
-  /** Still to be paid. Below zero: too much was paid, as after a refund. */
-  openCents: number;
+  /** Still to be paid. Below zero: too much was paid, as after a refund. Null for someone who may not see it (#582). */
+  openCents: number | null;
   consignments: Consignment[];
   payments: Payment[];
 }
@@ -85,14 +91,14 @@ export function peopleOf(page: ConsignmentPage, direction: Direction): Person[] 
       contact_id: deal.contact_id,
       name: deal.name,
       reach: deal.reach,
-      openCents: page.balances.find(same)?.open_cents ?? 0,
+      openCents: knowsFee(deal) ? (page.balances.find(same)?.open_cents ?? 0) : null,
       consignments: [],
       payments: page.payments.filter(same),
     };
     person.consignments.push(deal);
     people.set(deal.contact_id, person);
   }
-  const isBusy = (person: Person) => person.openCents !== 0 || openCards(person.consignments) > 0;
+  const isBusy = (person: Person) => Boolean(person.openCents) || openCards(person.consignments) > 0;
   return [...people.values()].sort(
     (a, b) => Number(isBusy(b)) - Number(isBusy(a)) || a.name.localeCompare(b.name, "en-US"),
   );
@@ -110,48 +116,51 @@ export function countCards(count: number): string {
 }
 
 /** "We owe them $80.00", seen from our side. */
-export function balanceLabel(direction: Direction, openCents: number): string {
+export function balanceLabel(direction: Direction, openCents: number | null): string {
+  if (openCents === null) return "";
   if (openCents === 0) return "Settled up";
   const weOwe = (direction === "in") === openCents > 0;
   return `${weOwe ? "We owe them" : "They owe us"} ${formatCents(Math.abs(openCents))}`;
 }
 
-/** A statement to send to an owner: what sold, what we kept, and what they still get. Names nobody else. */
+/** A statement to send to an owner: what sold, what we kept, and what they still get. Names nobody else. Only for someone
+ * who may see the fee, so every amount is there. */
 export function statementText(person: Person, today: string, seller: string): string {
+  const cents = (amount: number | undefined) => formatCents(amount ?? 0);
   const cards = person.consignments.flatMap((deal) => deal.cards);
   const sales = cards.flatMap((card) =>
     card.sold.map((sale) => {
-      const refunded = sale.refunded_cents ? `, ${formatCents(sale.refunded_cents)} refunded` : "";
-      const split = `our fee ${formatCents(sale.fee_cents)}, yours ${formatCents(sale.owner_cents)}`;
-      return `${dayLabel(sale.sold_date)}: ${card.description}, sold for ${formatCents(sale.price_cents)}${refunded}, ${split}`;
+      const refunded = sale.refunded_cents ? `, ${cents(sale.refunded_cents)} refunded` : "";
+      const split = `our fee ${cents(sale.fee_cents)}, yours ${cents(sale.owner_cents)}`;
+      return `${dayLabel(sale.sold_date)}: ${card.description}, sold for ${cents(sale.price_cents)}${refunded}, ${split}`;
     }),
   );
   const lost = cards
     .filter((card) => card.lost_owed_cents)
-    .map((card) => `${card.description}, lost with us, yours ${formatCents(card.lost_owed_cents)}`);
+    .map((card) => `${card.description}, lost with us, yours ${cents(card.lost_owed_cents)}`);
   const piles = person.consignments.flatMap((deal) => deal.piles ?? []);
   const soldByCount = piles
     .filter((pile) => pile.sold || pile.owner_cents)
     .map((pile) => {
-      const fee = Math.max(pile.price_cents - pile.owner_cents, 0);
-      const split = `our fee ${formatCents(fee)}, yours ${formatCents(pile.owner_cents)}`;
-      return `${pile.name}: ${countCards(pile.sold)} sold for ${formatCents(pile.price_cents)}, ${split}`;
+      const fee = Math.max((pile.price_cents ?? 0) - (pile.owner_cents ?? 0), 0);
+      const split = `our fee ${cents(fee)}, yours ${cents(pile.owner_cents)}`;
+      return `${pile.name}: ${countCards(pile.sold)} sold for ${cents(pile.price_cents)}, ${split}`;
     });
   const lostByCount = piles
     .filter((pile) => pile.lost_owed_cents)
-    .map((pile) => `${pile.name}: ${countCards(pile.lost)} lost with us, yours ${formatCents(pile.lost_owed_cents)}`);
+    .map((pile) => `${pile.name}: ${countCards(pile.lost)} lost with us, yours ${cents(pile.lost_owed_cents)}`);
   const leftByCount = piles.filter((pile) => pile.left).map((pile) => `${pile.name}: ${countCards(pile.left)}`);
-  const paid = person.payments.map((each) => `${dayLabel(each.paid_date)}: paid ${formatCents(each.amount_cents)}`);
+  const paid = person.payments.map((each) => `${dayLabel(each.paid_date)}: paid ${cents(each.amount_cents)}`);
   const unsold = cards.filter((card) => card.state === "open").map((card) => card.description);
   const part = (title: string, lines: string[]) => (lines.length ? ["", title, ...lines] : []);
-  const open = Math.abs(person.openCents);
+  const open = Math.abs(person.openCents ?? 0);
   return [
     `${seller}, consignment statement for ${person.name}, ${dayLabel(today)}`,
     ...part("Sold", [...sales, ...soldByCount, ...lost, ...lostByCount]),
     ...part("Paid to you", paid),
     ...part("Still for sale", [...unsold, ...leftByCount]),
     "",
-    `${person.openCents < 0 ? "Paid too much, to be settled" : "Still to be paid to you"}: ${formatCents(open)}`,
+    `${(person.openCents ?? 0) < 0 ? "Paid too much, to be settled" : "Still to be paid to you"}: ${cents(open)}`,
   ].join("\n");
 }
 

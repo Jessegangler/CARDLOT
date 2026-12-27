@@ -3,6 +3,7 @@
 
 import { useState, type FormEvent } from "react";
 import { allOwners, type Owner } from "../../lib/owners";
+import { loadTeam } from "../../lib/team";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { shortDate } from "../bookkeeping/format";
 import { editOwner, loadOwners, loadShares, removeShares, saveShares, type OwnerShares } from "./ownersApi";
@@ -14,7 +15,7 @@ const nameOf = (id: number) => allOwners().find((owner) => owner.id === id)?.nam
 
 export function Owners({ say }: { say: (text: string) => void }) {
   const shares = useLoad(async () => {
-    const [, loaded] = await Promise.all([loadOwners(), loadShares()]);
+    const [, loaded] = await Promise.all([loadOwners(), loadShares(), loadTeam().catch(() => null)]);
     return loaded;
   });
   const logins = useLoad(loadUsers);

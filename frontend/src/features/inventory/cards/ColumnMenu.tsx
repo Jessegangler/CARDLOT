@@ -7,9 +7,9 @@ import { useState } from "react";
 import { useClickAway } from "../../../lib/useClickAway";
 import "./cardFilters.css";
 import {
-  COLUMNS,
+  columnsToPick,
   FIXED_COLUMN,
-  STANDARD_COLUMNS,
+  standardColumns,
   columnsFor,
   moveColumn,
   toggleColumn,
@@ -25,7 +25,7 @@ export function ColumnMenu({ shown, change }: ColumnMenuProps) {
   const [open, setOpen] = useState(false);
   const [dragged, setDragged] = useState<ColumnKey | null>(null);
   const menu = useClickAway(open, () => setOpen(false));
-  const hidden = COLUMNS.filter(
+  const hidden = columnsToPick().filter(
     (column) =>
       !shown.includes(column.key) &&
       (column.key !== "times_shown" || uses("whatnot")) &&
@@ -85,7 +85,7 @@ export function ColumnMenu({ shown, change }: ColumnMenuProps) {
               </label>
             ))}
           </div>
-          <button className="btn2" onClick={() => change(STANDARD_COLUMNS)}>
+          <button className="btn2" onClick={() => change(standardColumns())}>
             Reset columns
           </button>
         </div>

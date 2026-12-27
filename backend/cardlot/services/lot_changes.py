@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..errors import BookkeepingError, NotFound
+from ..errors import BookkeepingError, Figures, NotFound
 from ..models import Card, LotChange, LotChangeKind, LowValueLotShare, LowValueMove, User
 from ..money import dollars
 from ..permissions import Permission, require
@@ -51,7 +51,7 @@ def split_lot(
     if not going and not low_value_cost_cents:
         raise BookkeepingError("Choose the cards for the new lot, or how much of the low-value cards goes along.")
     if not 0 <= low_value_cost_cents <= share.cost_cents:
-        raise BookkeepingError(f'"{lot}" has {dollars(share.cost_cents)} in low-value cards.')
+        raise BookkeepingError(f'"{lot}" has {dollars(share.cost_cents)} in low-value cards.', Figures.COST)
     if low_value_cards is not None and (low_value_cards < 1 or not low_value_cost_cents):
         raise BookkeepingError("Type both how many low-value cards go along and what they cost, or neither.")
     if low_value_cost_cents and share.cards is not None:

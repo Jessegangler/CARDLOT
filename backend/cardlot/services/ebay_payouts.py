@@ -440,7 +440,7 @@ def attach_cards(
     sale = _sale_of(session, payout, line)
     items = []
     weights = [
-        count * ((waiting[card.id].sold_cents if card.id in waiting else 0) or card_weight(card))
+        count * ((waiting[card.id].sold_cents if card.id in waiting else 0) or card_weight(card, by_cost=True))
         for card, count in sold
     ]
     prices = split_proportional(line.item_cents, weights)

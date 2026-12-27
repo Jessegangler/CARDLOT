@@ -29,7 +29,7 @@ import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { loadCard, type CardRow } from "../cards/cardsApi";
 import { FrontPicture } from "../cards/FrontPicture";
 import { loadLowValueCards } from "../lowValue/lowValueApi";
-import { costOf, parseCards } from "../lowValue/lowValueLogic";
+import { costOf, parseCards, withCost } from "../lowValue/lowValueLogic";
 import { todayLocal } from "../../performance/dateRange";
 import { FeeBox } from "./FeeBox";
 import { FeesToAdd } from "./FeesToAdd";
@@ -109,7 +109,8 @@ export function NewSaleModal({ v }: ViewProps) {
   const pileCount = Math.min(parseCards(fromPile?.count ?? "") ?? 0, soldPile?.cards ?? 0);
   const pilePrice = parseDollarsToCents(fromPile?.price ?? "") ?? 0;
   const theirDeal = namedPile?.consignment ?? null;
-  const ourCost = soldPile ? costOf(soldPile, pileCount) : 0;
+  const known = soldPile && withCost(soldPile);
+  const ourCost = known ? costOf(known, pileCount) : 0;
   // Of what someone else's cards sell for, only our fee is ours.
   const pileCost = theirDeal ? pilePrice - feeCents(theirDeal, pilePrice, pileCount) : ourCost;
   const profit = saleProfit(input, payment, feeText(payment, fee, preview.totalCents), preview.totalCents, pileCost);
@@ -505,7 +506,11 @@ export function NewSaleModal({ v }: ViewProps) {
         ) : null}
 
         {mayOnlyLook && !opened ? null : (
-          <div className="sale-totals" role="status" aria-label="What the buyer pays and what we keep">
+          <div
+            className="sale-totals"
+            role="status"
+            aria-label={can("see_cost") ? "What the buyer pays and what we keep" : "What the buyer pays"}
+          >
             <span>
               Buyer pays <b>{formatCents(preview.totalCents)}</b>
             </span>
@@ -513,7 +518,7 @@ export function NewSaleModal({ v }: ViewProps) {
             {keepsFee(payment) ? (
               <span>{profit.feeCents === null ? "Fee not entered yet" : `Fee ${formatCents(profit.feeCents)}`}</span>
             ) : null}
-            <span>
+            <span hidden={!can("see_cost")}>
               Our profit{keepsFee(payment) && profit.feeCents === null ? " before fees" : ""}{" "}
               <b>{money(profit.profitCents)}</b>
             </span>

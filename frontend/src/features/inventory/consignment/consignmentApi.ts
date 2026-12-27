@@ -5,10 +5,11 @@ import type { SalePayment } from "../sale/saleLogic";
 
 export type Direction = "in" | "out";
 
-/** The fee: a share of the price in hundredths of a percent (2000 is 20%), or an amount per card. */
+/** The fee: a share of the price in hundredths of a percent (2000 is 20%), or an amount per card. Left out, like every
+ * amount of a sale, for someone who may not see what we earn (#582). */
 export interface Fee {
-  fee_basis_points: number | null;
-  fee_per_card_cents: number | null;
+  fee_basis_points?: number | null;
+  fee_per_card_cents?: number | null;
 }
 
 export interface Terms extends Fee {
@@ -21,10 +22,10 @@ export interface Terms extends Fee {
 export interface ConsignedSale {
   sale_item_id: number;
   sold_date: string;
-  price_cents: number;
-  refunded_cents: number;
-  fee_cents: number;
-  owner_cents: number;
+  price_cents?: number;
+  refunded_cents?: number;
+  fee_cents?: number;
+  owner_cents?: number;
 }
 
 export interface ConsignedCard {
@@ -36,7 +37,7 @@ export interface ConsignedCard {
   listed_price_cents: number | null;
   lowest_price_cents: number | null;
   ended_date: string | null;
-  lost_owed_cents: number;
+  lost_owed_cents?: number;
   sold: ConsignedSale[];
 }
 
@@ -47,12 +48,12 @@ export interface TheirPile {
   asking_price_cents: number | null;
   left: number;
   sold: number;
-  price_cents: number;
-  owner_cents: number;
+  price_cents?: number;
+  owner_cents?: number;
   given_back: number;
   lost: number;
   /** What we owe for the ones we lost. */
-  lost_owed_cents: number;
+  lost_owed_cents?: number;
 }
 
 export interface Consignment extends Terms {
@@ -68,7 +69,7 @@ export interface Consignment extends Terms {
 export interface Balance {
   contact_id: number;
   direction: Direction;
-  open_cents: number;
+  open_cents?: number;
 }
 
 export interface Payment {
@@ -76,7 +77,7 @@ export interface Payment {
   contact_id: number;
   direction: Direction;
   paid_date: string;
-  amount_cents: number;
+  amount_cents?: number;
   payment_method: string;
 }
 
@@ -132,7 +133,7 @@ export const markLost = (id: number, cardId: number, owedCents: number, day: str
 
 export const soldBySeller = (
   id: number,
-  sale: { card_id: number; sale_date: string; price_cents: number; fee_cents: number },
+  sale: { card_id: number; sale_date: string; price_cents: number; fee_cents: number | null },
   postNow: boolean,
 ) => postJson<Changed>(`${PATH}/${id}/sold`, { ...sale, post_now: postNow });
 

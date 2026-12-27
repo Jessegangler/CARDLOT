@@ -25,8 +25,47 @@ WHATNOT_PAUSE_SECONDS = 0.1
 WHATNOT_PAGE_SIZE = 50
 
 
+HTTP_SERVER_ERROR = 500
+# What to do for each of Google's own names for a problem (https://cloud.google.com/apis/design/errors, and the YouTube
+# Data API's older names). Any other problem is shown in Google's words.
+YOUTUBE_PROBLEMS: tuple[tuple[set[str], str], ...] = (
+    (
+        {"API_KEY_INVALID", "keyInvalid"},
+        "Google doesn't know this YouTube key. Copy it again with the copy button on Google's page.",
+    ),
+    (
+        {"SERVICE_DISABLED", "accessNotConfigured"},
+        "“YouTube Data API v3” is still off in the key's Google project. Turn it on there. Just did that? Wait a few "
+        "minutes, then try again.",
+    ),
+    (
+        {"API_KEY_SERVICE_BLOCKED"},
+        "This key isn't allowed to read YouTube. On Google's page, open the key, and under “API restrictions” tick "
+        "“YouTube Data API v3”.",
+    ),
+    (
+        {
+            "API_KEY_HTTP_REFERRER_BLOCKED",
+            "API_KEY_IP_ADDRESS_BLOCKED",
+            "API_KEY_ANDROID_APP_BLOCKED",
+            "API_KEY_IOS_APP_BLOCKED",
+        },
+        "This key only works from certain websites or apps. On Google's page, open the key, and set “Application "
+        "restrictions” to “None”.",
+    ),
+    (
+        {"RATE_LIMIT_EXCEEDED", "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"},
+        "YouTube's daily limit for this key is used up. The key is fine: try again tomorrow.",
+    ),
+)
+
+
 class SourceError(BookkeepingError):
-    """YouTube or Whatnot refused a request or could not be reached."""
+    """YouTube or Whatnot refused a request or could not be reached. ``reasons`` are Google's names for why."""
+
+    def __init__(self, message: str, reasons: frozenset[str] = frozenset()) -> None:
+        super().__init__(message)
+        self.reasons = reasons
 
 
 class YouTubeClient:
@@ -38,11 +77,26 @@ class YouTubeClient:
 
     def channel_statistics(self) -> dict[str, Any]:
         """``viewCount`` and ``subscriberCount`` as text, and ``hiddenSubscriberCount``."""
-        query = urllib.parse.urlencode({"part": "statistics", "forHandle": self._handle})
-        channels = _get_json("YouTube", f"{self._api}/channels?{query}", self._headers).get("items")
+        channels = self._get("channels", {"part": "statistics", "forHandle": self._handle}).get("items")
         if not channels:
-            raise SourceError(f"YouTube has no channel called {self._handle}. Check YOUTUBE_CHANNEL.")
+            raise SourceError(
+                f"YouTube has no channel called {self._handle}. Copy the @name from the channel's page: its title can "
+                "be different."
+            )
         return channels[0]["statistics"]
+
+    def check_key(self) -> None:
+        """Raises SourceError unless the key may read YouTube. Asks for the list of languages, the smallest answer."""
+        self._get("i18nLanguages", {"part": "snippet"})
+
+    def _get(self, what: str, query: dict[str, str]) -> dict[str, Any]:
+        try:
+            return _get_json("YouTube", f"{self._api}/{what}?{urllib.parse.urlencode(query)}", self._headers)
+        except SourceError as error:
+            for names, what_to_do in YOUTUBE_PROBLEMS:
+                if error.reasons & names:
+                    raise SourceError(what_to_do, error.reasons) from error
+            raise
 
 
 class WhatnotClient:
@@ -75,19 +129,28 @@ def _get_json(source: str, url: str, headers: dict[str, str]) -> dict[str, Any]:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
-        raise SourceError(f"{source} refused: {_reason(error)}") from error
+        if error.code >= HTTP_SERVER_ERROR:
+            raise SourceError(
+                f"{source} isn't answering right now (error {error.code}). Your key is fine. Try again in a few "
+                "minutes."
+            ) from error
+        message, reasons = _reason(error)
+        raise SourceError(f"{source} refused: {message}", reasons) from error
     except (OSError, ValueError) as error:
         raise SourceError(f"Could not reach {source}. Check the internet and try again.") from error
 
 
-def _reason(error: urllib.error.HTTPError) -> str:
-    """YouTube answers {error: {message}}; Whatnot answers {title, detail}."""
+def _reason(error: urllib.error.HTTPError) -> tuple[str, frozenset[str]]:
+    """YouTube answers {error: {message, errors: [{reason}], details: [{reason}]}}; Whatnot answers {title, detail}."""
     try:
         body = json.load(error)
     except ValueError:
         body = None
     if not isinstance(body, dict):
-        return f"error {error.code}"
+        return f"error {error.code}", frozenset()
     google = body.get("error")
-    message = google.get("message") if isinstance(google, dict) else body.get("detail") or body.get("title")
-    return str(message or f"error {error.code}")
+    if isinstance(google, dict):
+        each = [*google.get("errors", []), *google.get("details", [])]
+        reasons = frozenset(str(row["reason"]) for row in each if isinstance(row, dict) and row.get("reason"))
+        return str(google.get("message") or f"error {error.code}"), reasons
+    return str(body.get("detail") or body.get("title") or f"error {error.code}"), frozenset()

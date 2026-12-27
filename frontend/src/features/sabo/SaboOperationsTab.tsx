@@ -12,7 +12,7 @@ import { useLoad } from "../bookkeeping/useLoad";
 import { costLabel } from "../inventory/cards/cardTableLogic";
 import { loadCards } from "../inventory/cards/cardsApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
-import { HOLD_BY_COST } from "./saboLogic";
+import { holdFirst } from "./saboLogic";
 import { ShippingWatch } from "./ShippingWatch";
 import { EbayAutoEndSwitch } from "./EbayAutoEndSwitch";
 import { EbayConnection } from "./EbayConnection";
@@ -120,14 +120,14 @@ function StillLiveSection() {
 }
 
 function RunSheet() {
+  const seesCost = can("see_cost");
   const [limit, setLimit] = useState(ROWS_PER_STEP);
-  const cards = useLoad(() => loadCards({ ...HOLD_BY_COST, limit }), String(limit));
+  const cards = useLoad(() => loadCards({ ...holdFirst(), limit }), String(limit));
   useCardSaved(cards.reload);
   const rows = cards.data?.items ?? [];
   const total = cards.data?.total ?? rows.length;
-  const seesPrices = can("see_cost");
   const ids = rows.map((card) => card.id);
-  const prices = useLoad(async () => (seesPrices && ids.length ? loadTablePrices(ids) : null), JSON.stringify(rows));
+  const prices = useLoad(async () => (seesCost && ids.length ? loadTablePrices(ids) : null), JSON.stringify(rows));
   return (
     <div className="card" style={{ padding: "0", overflow: "auto" }}>
       <div style={{ padding: "12px 14px" }} className="lbl">
@@ -138,7 +138,7 @@ function RunSheet() {
           {cards.error || prices.error}
         </div>
       ) : null}
-      {rows.length && seesPrices ? (
+      {rows.length && seesCost ? (
         <p className="sbWhat" style={{ padding: "0 14px" }}>
           Ask goes by what we sold the same card for away from eBay in the last 180 days. The lowest price leaves us 20%
           of it. Both are before sales tax, and you decide.
@@ -152,9 +152,9 @@ function RunSheet() {
               <tr>
                 <th>Card</th>
                 <th>Location</th>
-                <th>We paid</th>
-                {seesPrices ? (
+                {seesCost ? (
                   <>
+                    <th>We paid</th>
                     <th>Lowest</th>
                     <th>Ask</th>
                     <th>We sold one for</th>
@@ -174,8 +174,12 @@ function RunSheet() {
                     {card.description}
                   </td>
                   <td style={{ fontSize: "13px" }}>{card.location || "—"}</td>
-                  <td style={{ fontWeight: "700", whiteSpace: "nowrap" }}>{costLabel(card, formatCents)}</td>
-                  {seesPrices ? <Prices price={prices.data?.get(card.id)} /> : null}
+                  {seesCost ? (
+                    <>
+                      <td style={{ fontWeight: "700", whiteSpace: "nowrap" }}>{costLabel(card, formatCents)}</td>
+                      <Prices price={prices.data?.get(card.id)} />
+                    </>
+                  ) : null}
                 </tr>
               ))}
             </tbody>

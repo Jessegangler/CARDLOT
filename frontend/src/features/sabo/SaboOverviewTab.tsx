@@ -9,7 +9,7 @@ import { booksApi } from "../bookkeeping/api";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadCards } from "../inventory/cards/cardsApi";
 import { loadEbayStatus } from "../inventory/saboSeller/saboSellerApi";
-import { HOLD_BY_COST, salesToday, TODAY_WORDS, type Today } from "./saboLogic";
+import { holdFirst, salesToday, TODAY_WORDS, type Today } from "./saboLogic";
 import { SaboSuggestions } from "./SaboSuggestions";
 import type { SaboTab } from "./SaboView";
 
@@ -21,7 +21,7 @@ interface Props {
 
 export function SaboOverviewTab({ openTab, openBooks, goTo }: Props) {
   const seesBooks = can("see_books");
-  const hold = useLoad(() => loadCards({ ...HOLD_BY_COST, limit: 1 }));
+  const hold = useLoad(() => loadCards({ ...holdFirst(), limit: 1 }));
   const drafts = useLoad(async () => (seesBooks ? booksApi.payouts("draft") : null));
   const ebay = useLoad(loadEbayStatus);
   const problem = hold.error || drafts.error;

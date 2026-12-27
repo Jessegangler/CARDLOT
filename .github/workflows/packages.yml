@@ -1,0 +1,51 @@
+name: Packages
+
+# Each week: does a package from outside that CARDLOT uses have a known security hole (#445)? Then there is an issue for
+# it, once.
+on:
+  schedule:
+    - cron: "17 11 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  known-holes:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TITLE: A package that CARDLOT uses has a known security hole
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # In a place of their own, so the check looks at CARDLOT's packages and not at its own.
+      - run: |
+          python -m venv "$RUNNER_TEMP/cardlot"
+          "$RUNNER_TEMP/cardlot/bin/pip" install --quiet ./backend
+          "$RUNNER_TEMP/cardlot/bin/pip" uninstall --quiet --yes cardlot
+          pip install --quiet pip-audit
+      - name: Look
+        id: look
+        run: |
+          holes=no
+          packages=$("$RUNNER_TEMP/cardlot/bin/python" -c 'import site; print(site.getsitepackages()[0])')
+          pip-audit --path "$packages" --format json --output found.json || test -s found.json # it fails when it finds one
+          # Only what has a version that solves it: nobody can do anything about the others yet.
+          jq -e '.dependencies | map({name, version, solved_by: (.vulns // [] | map(select(.fix_versions != []) | .fix_versions[-1]))} | select(.solved_by != []))
+            | if . == [] then empty else . end' found.json && holes=yes
+          for folder in frontend receiver watcher; do
+            (cd "$folder" && npm audit --package-lock-only --audit-level=high) || holes=yes
+          done
+          echo "holes=$holes" >> "$GITHUB_OUTPUT"
+      - if: steps.look.outputs.holes == 'yes'
+        run: |
+          if [ "$(gh issue list --state open --json title --jq "map(select(.title == \"$TITLE\")) | length")" = 0 ]; then
+            gh issue create --title "$TITLE" --label "Jesse's Claude" --label "2 next" --body "The weekly check found it: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID says which package, and which version solves it. Update that package only, run the tests that touch it, and close this once it is merged."
+          fi

@@ -2,8 +2,8 @@
 // Nothing is added until "Add to to-dos" is pressed.
 
 import { useState } from "react";
-import { boardIds } from "../../lib/owners";
 import { goTo } from "../../lib/goTo";
+import { teamToPick } from "../../lib/team";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadEvents, loadPaperDates } from "../calendar/calendarApi";
 import { addTodo, loadBoard, type HomeTask } from "../home/todosApi";
@@ -118,8 +118,10 @@ function Checklist({ deadline, lists, canChange, onAdded }: ChecklistProps) {
             style={{ width: "auto" }}
           >
             <option value="">Pick who</option>
-            {boardIds().map((name) => (
-              <option key={name}>{name}</option>
+            {teamToPick().map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
             ))}
           </select>
           <button className="btn" disabled={!owner || !lists || allAdded || add.busy} onClick={addMissing}>

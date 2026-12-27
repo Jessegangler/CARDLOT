@@ -18,12 +18,13 @@ from .. import audit
 from ..db import start_transaction
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import BusinessRole, Invitation, Role, User
-from ..permissions import READY_MADE, WORDS, Permission, known, permissions_of, require, shows_figures
+from ..permissions import READY_MADE, WORDS, Permission, known, out_of_reach, permissions_of, require, shows_figures
+from . import home_layout
 
 MAX_ROLE_NAME = 60
-# Until part 3 of #437 leaves cost, profit and bank figures out of what the server sends, nobody gets a role that may
-# not see them. Part 3 sets this to True.
-FIGURES_ARE_LEFT_OUT = False
+# The server leaves cost, profit and bank figures out of what it sends to people who may not see them (visibility.py).
+# test_hidden_figures.py proves it. Set to False, nobody gets a role that relies on it.
+FIGURES_ARE_LEFT_OUT = True
 
 
 def is_available(permissions: frozenset[Permission]) -> bool:
@@ -32,6 +33,11 @@ def is_available(permissions: frozenset[Permission]) -> bool:
 
 
 def check_figures(permissions: frozenset[Permission]) -> None:
+    if missing := out_of_reach(permissions):
+        seeing, without = missing
+        raise BookkeepingError(
+            f'"{WORDS[seeing]}" is needed for: {_words(without)}. Give them that too, or take these away.'
+        )
     if not is_available(permissions):
         raise BookkeepingError(
             "This can't be given yet: CARDLOT doesn't hide costs, profit and bank figures from anyone so far, and this "
@@ -135,6 +141,7 @@ def save_role(
     wanted = _tickable(permissions) | {Permission.OWN}
     row = _load(session, role_id) if role_id is not None else BusinessRole(permissions=sorted(wanted))
     check_may_give(actor, known(row.permissions) | wanted)
+    check_figures(wanted)
     holders = _holders(session, row)
     before = {person.id: permissions_of(person) for person in holders}
     row.name, row.started_from, row.permissions = name, started_from, sorted(wanted)
@@ -157,6 +164,7 @@ def delete_role(session: Session, actor: User, role_id: int) -> None:
     if invited := session.scalars(select(Invitation.name).where(Invitation.business_role_id == row.id)).all():
         raise BookkeepingError(f'"{row.name}" is in the invitation of {", ".join(invited)}. Cancel that first.')
     audit.log(session, actor, "role.delete", "business_role", row.id, row.name)
+    home_layout.forget_role(session, actor, row)
     session.delete(row)
     session.flush()
 

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setFeaturesOff } from "../../lib/features";
+import { setTeam } from "../../lib/team";
 import { todayLocal } from "../performance/dateRange";
 import { ShowDayTodos } from "./ShowDayTodos";
 
@@ -38,6 +39,7 @@ describe("ShowDayTodos", () => {
   it("adds nothing until clicked, and Add all after a failure adds only what is missing", async () => {
     const saved: { id: number; owner: string; text: string; due: string; done_at: null }[] = [];
     let posts = 0;
+    setTeam({ members: ["Lucas", "Jaren"].map((name) => ({ id: name, name, color: "#475569", active: true })) });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -85,4 +87,53 @@ it("leaves out a job about something the business has turned off", async () => {
   expect(await screen.findByText("Deposit (TEST show)")).toBeInTheDocument();
   expect(screen.queryByText("Mileage (TEST show)")).toBeNull();
   setFeaturesOff([]);
+});
+
+it("suggests nobody in place of someone who left, also while a to-do of theirs is still open", async () => {
+  const sam = { name: "Sam (Lucas)", color: "#475569" };
+  setTeam({
+    members: [
+      { ...sam, id: "Lucas", active: false },
+      { ...sam, id: "Sam", name: "Sam (Sam)", active: true },
+    ],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const body = String(input) === "/api/calendar/events" ? [SHOW] : String(input) === "/api/show-jobs" ? JOBS : [];
+      return new Response(JSON.stringify(body));
+    }),
+  );
+  render(<ShowDayTodos onTodosAdded={() => undefined} canChange />);
+  const who = await screen.findByLabelText("Who does: Ship (TEST show)");
+  expect(who).toHaveValue("");
+  expect(who).toHaveTextContent("Pick whoSam (Sam)");
+  expect(who).not.toHaveTextContent("Lucas");
+  expect(screen.getByRole("button", { name: "Add all" })).toBeDisabled();
+});
+
+it("says who can't be picked any more, and puts nobody else in their place", async () => {
+  setTeam({
+    members: [
+      { id: "Casey-two", name: "Casey (Casey-two)", color: "#475569", active: false },
+      { id: "Casey-one", name: "Casey (Casey-one)", color: "#475569", active: true },
+    ],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      const body =
+        path === "/api/calendar/events"
+          ? [SHOW]
+          : path === "/api/show-jobs"
+            ? [{ id: 1, job: "Cash box", owner: "Casey-two", due_after: 0 }]
+            : [];
+      return new Response(JSON.stringify(body));
+    }),
+  );
+  render(<ShowDayTodos onTodosAdded={() => undefined} canChange />);
+  expect(await screen.findByText(/Casey \(Casey-two\) can't be picked any more/)).toBeInTheDocument();
+  expect(screen.getByRole("combobox")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Add all" })).toBeDisabled();
 });

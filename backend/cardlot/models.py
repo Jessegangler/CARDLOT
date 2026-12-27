@@ -121,6 +121,16 @@ class Invitation(Base):
     invited_by: Mapped[User] = relationship()
 
 
+class SupportVisit(Base):
+    """An owner let CARDLOT support look inside (services/support.py). The newest one counts."""
+
+    __tablename__ = "support_visits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    let_in_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class AuthToken(Base):
     """A signed-in session. Only a hash of the token is stored, so a leaked database cannot sign anyone in."""
 
@@ -136,6 +146,8 @@ class AuthToken(Base):
     address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # When they last typed their password again (deps.ASKS_PASSWORD_AGAIN). Empty: only when they signed in.
     password_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # While they look at CARDLOT as someone else, and can't save anything (services/see_as.py).
+    seeing_as_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
 class KnownDevice(Base):
@@ -1831,6 +1843,15 @@ class ViewSettings(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     view: Mapped[str] = mapped_column(String(40), primary_key=True)
     settings: Mapped[dict] = mapped_column(JSON)
+
+
+class BoardPerson(Base):
+    """The color someone picked for their board on Home (#439). ``person_id`` is as ``Todo.owner``."""
+
+    __tablename__ = "board_people"
+
+    person_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    color: Mapped[str] = mapped_column(String(7))
 
 
 class NotificationRead(Base):

@@ -1,7 +1,7 @@
 /** What a split does to both lots, worked out before it is saved, and the words for each change. Whole cents. */
 
 import type { Lot } from "../../performance/performanceApi";
-import type { CardRow } from "../cards/cardsApi";
+import { costOfCard, type CardRow } from "../cards/cardsApi";
 import { parseCards } from "../lowValue/lowValueLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { LotChange } from "./lotChangesApi";
@@ -29,7 +29,7 @@ export function checkSplit(lot: Lot, going: CardRow[], share: string, count: str
   const cents = parseDollarsToCents(share);
   const shareCents = cents ?? 0;
   const shareCards = count.trim() ? parseCards(count) : null;
-  const cost = going.reduce((sum, card) => sum + card.cost_cents, 0);
+  const cost = going.reduce((sum, card) => sum + costOfCard(card), 0);
   const check = { shareCents, shareCards, newCostCents: cost + shareCents };
   const problem = () => {
     if (cents === null) return "Type a dollar amount.";

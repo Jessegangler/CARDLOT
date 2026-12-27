@@ -26,6 +26,7 @@ from ..services import (
     invitations,
     new_business,
     second_step,
+    support,
 )
 from ..troubles import Trouble
 from .auth import InvitationIn, InvitationPageOut, SignedInOut, read_invitation
@@ -106,6 +107,24 @@ def enter(body: EnterIn, request: Request, session: DbSession) -> EnteredOut:
         user=SignedInOut.for_browser(request, user),
         name=profile.display_name or profile.legal_name,
         needs_second_step=is_online(request) and second_step.is_required(user),
+    )
+
+
+class SupportIn(BaseModel):
+    """``name``: who comes, for the business's own History."""
+
+    name: str
+
+
+@router.post("/enter-as-support")
+def enter_as_support(body: SupportIn, request: Request, session: DbSession) -> EnteredOut:
+    user = support.enter(session, body.name)
+    session.commit()
+    profile = business.profile(session)
+    return EnteredOut(
+        user=SignedInOut.for_browser(request, user),
+        name=profile.display_name or profile.legal_name,
+        needs_second_step=True,
     )
 
 
@@ -218,6 +237,7 @@ class HowItGoesOut(BaseModel):
     backed_up_at: datetime | None
     broken_connections: list[str]
     still_to_set_up: list[str]
+    support_until: datetime | None
     errors: list[Trouble]
     slow: list[Trouble]
 

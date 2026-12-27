@@ -2,6 +2,7 @@
 // the keyboard: Enter adds a card, Enter in the empty search box goes to the price, and Enter there sells.
 
 import { accountsToBePaidInto, paymentName } from "../../../lib/moneyAccounts";
+import { can } from "../../../lib/whoIsIn";
 import { useEffect, useRef } from "react";
 import { hasUsualFee } from "../../../lib/usualFees";
 import { showTax, type TaxRule } from "../../../lib/salesTax";
@@ -31,6 +32,12 @@ interface SellPanelProps {
   /** Correcting a sale that is in the books. */
   changing?: boolean;
   busy?: boolean;
+}
+
+/** Whose card it is and what they get. Nothing for our own. */
+function ownerText(card: Draft["cards"][number], priceCents: number | null): string {
+  const note = splitNote(card, priceCents);
+  return note ? ` · ${note}` : "";
 }
 
 export function SellPanel(props: SellPanelProps) {
@@ -93,7 +100,7 @@ export function SellPanel(props: SellPanelProps) {
         <div>
           <div className="show-mode-row show-mode-between">
             <span className="lbl">This buyer&apos;s cards ({draft.cards.length})</span>
-            {setHideCosts ? (
+            {setHideCosts && can("see_cost") ? (
               <button className="btn2" onClick={() => setHideCosts(!hideCosts)}>
                 {hideCosts ? "Show costs" : "Hide costs"}
               </button>
@@ -111,8 +118,8 @@ export function SellPanel(props: SellPanelProps) {
                 </span>
                 <small>
                   {card.serial || "From the low-value pile"}
-                  {hideCosts ? null : ownerNote(card) ? (
-                    ` · ${splitNote(card, shares.length ? showTax(tax, shares[index]).priceCents : null)}`
+                  {hideCosts ? null : ownerNote(card) || card.cost_cents === undefined ? (
+                    ownerText(card, shares.length ? showTax(tax, shares[index]).priceCents : null)
                   ) : (
                     <span
                       className={shares.length && isBelowCost(card, shares[index], tax) ? "show-mode-loss" : undefined}

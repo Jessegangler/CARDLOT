@@ -17,7 +17,15 @@ import {
   type Direction,
   type Terms,
 } from "./consignmentApi";
-import { countCards, newPileOf, readFee, withEbayNote, type FeeKind, type PileBoxes } from "./consignmentLogic";
+import {
+  countCards,
+  knowsFee,
+  newPileOf,
+  readFee,
+  withEbayNote,
+  type FeeKind,
+  type PileBoxes,
+} from "./consignmentLogic";
 import { FormEnd } from "./FormEnd";
 import { NewPileRows } from "./TheirPiles";
 
@@ -41,20 +49,22 @@ function startingTerms(deal?: Consignment): TermsBoxes {
   };
 }
 
-/** Null when the fee isn't one. */
-function termsOf(boxes: TermsBoxes): Terms | null {
-  const fee = readFee(boxes.feeKind, boxes.fee);
+/** Null when the fee isn't one. Without `sendFee` the server keeps the fee there is. */
+function termsOf(boxes: TermsBoxes, sendFee = true): Terms | null {
+  const fee = sendFee ? readFee(boxes.feeKind, boxes.fee) : {};
   return fee && { ...fee, reach: boxes.reach, due_date: boxes.due || null, notes: boxes.notes };
 }
 
 interface TermsFieldsProps {
+  /** False when changing a deal whose fee this person may not see (#582). */
+  askFee?: boolean;
   direction: Direction;
   boxes: TermsBoxes;
   change: (boxes: TermsBoxes) => void;
   start: string;
 }
 
-function TermsFields({ direction, boxes, change, start }: TermsFieldsProps) {
+function TermsFields({ askFee = true, direction, boxes, change, start }: TermsFieldsProps) {
   const set = (changed: Partial<TermsBoxes>) => change({ ...boxes, ...changed });
   return (
     <>
@@ -68,7 +78,7 @@ function TermsFields({ direction, boxes, change, start }: TermsFieldsProps) {
           placeholder="Phone, email or handle"
         />
       </label>
-      <label>
+      <label hidden={!askFee}>
         <span className="lbl">{direction === "in" ? "We keep" : "They keep"} *</span>
         <span className="consign-fee">
           <input
@@ -271,19 +281,26 @@ interface TermsFormProps {
 export function TermsForm({ deal, saved, close }: TermsFormProps) {
   const [boxes, setBoxes] = useState(() => startingTerms(deal));
   const { busy, error, run } = useAction();
-  const terms = termsOf(boxes);
+  const askFee = knowsFee(deal);
+  const terms = termsOf(boxes, askFee);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (terms)
       void run(
         () => changeTerms(deal.id, terms),
-        () => saved("Saved. A new fee counts for what sells from now on."),
+        () => saved(askFee ? "Saved. A new fee counts for what sells from now on." : "Saved."),
       );
   };
   return (
     <form className="consign-form" onSubmit={submit} aria-label="Change the deal">
       <div className="purchase-grid">
-        <TermsFields direction={deal.direction} boxes={boxes} change={setBoxes} start={deal.start_date} />
+        <TermsFields
+          askFee={askFee}
+          direction={deal.direction}
+          boxes={boxes}
+          change={setBoxes}
+          start={deal.start_date}
+        />
       </div>
       <FormEnd error={terms ? error : NO_FEE} busy={busy || !terms} save="Save" close={close} />
     </form>

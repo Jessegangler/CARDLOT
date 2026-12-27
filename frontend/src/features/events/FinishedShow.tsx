@@ -67,7 +67,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
       ) : null}
       {seesFigures ? null : <section className="card">This show is finished.</section>}
       {made ? <Stats made={made} hasCashBox={show.has_cash_box} reload={results.reload} /> : null}
-      {made ? (
+      {made?.waiting_entries !== undefined ? (
         <div className="events-wrap-up">
           <span>
             {made.waiting_entries > 0
@@ -116,6 +116,7 @@ function Stats({ made, hasCashBox, reload }: StatsProps) {
           {collectsSalesTax() ? ", after tax" : ""}
           {refunds ? " and refunds" : ""}
           {made.table_fee ? ", before the table fee" : ""}
+          {made.table_fee === undefined ? ", before any table fee" : ""}
           {made.cards_without_cost > 0 ? `, without ${cards(made.cards_without_cost)} whose cost we don't know` : ""}
         </small>
       </div>
@@ -148,7 +149,7 @@ function Stats({ made, hasCashBox, reload }: StatsProps) {
             ) : null}
           </Box>
         ) : null}
-        {hasCashBox ? (
+        {hasCashBox && cash ? (
           <Box title="Cash box" amount={cash.counted_cents === null ? "Not counted" : formatCents(cash.counted_cents)}>
             <Line label="At the start" value={formatCents(cash.start_cents)} />
             <Line label="Should have been" value={signedCents(cash.expected_cents)} />
@@ -178,12 +179,12 @@ function Stats({ made, hasCashBox, reload }: StatsProps) {
             ) : null}
           </Box>
         ) : null}
-        {money_to_arrive.length ? (
+        {money_to_arrive?.length ? (
           <Box title="Still to arrive in the bank" amount="">
             <PaidLines paid={money_to_arrive} />
           </Box>
         ) : null}
-        <TableFeeBox made={made} changed={reload} />
+        {can("see_books") ? <TableFeeBox made={made} changed={reload} /> : null}
       </div>
     </section>
   );

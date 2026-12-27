@@ -1,8 +1,9 @@
 // The reminder on Home and in Events: a card show nobody wrapped up isn't in the books, so its sales and its sales tax
-// are missing there. A show that is on today doesn't need one.
+// are missing there. A show that is on today doesn't need one, and only who can do the next step hears of it.
 
 import type { ViewProps } from "../../app/types";
 import "./events.css";
+import { can } from "../../lib/whoIsIn";
 import { useLoad } from "../bookkeeping/useLoad";
 import { dayLabel, todayLocal } from "../performance/dateRange";
 import { loadShowsToWrapUp } from "./eventsApi";
@@ -11,7 +12,7 @@ export function ShowsToWrapUp({ v }: ViewProps) {
   const shows = useLoad(loadShowsToWrapUp);
   const today = todayLocal();
   return shows.data
-    ?.filter((show) => show.finished || show.show_date < today)
+    ?.filter((show) => (show.finished ? can("see_books") : can("sell") && show.show_date < today))
     .map((show) => (
       <div key={show.show_id} role="status" className="events-wrap-up">
         <span>

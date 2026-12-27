@@ -209,8 +209,8 @@ export function writeOffCostCents(card: { cost_cents: number; group_count: numbe
 }
 
 /** Whether a card can be written off or given away together with others, as the server checks it. */
-export function canWriteOff(card: { status: string; cost_cents: number }): boolean {
-  return (card.status === "hold" || card.status === "listed") && card.cost_cents > 0;
+export function canWriteOff(card: { status: string; cost_cents?: number }): boolean {
+  return (card.status === "hold" || card.status === "listed") && (card.cost_cents ?? 0) > 0;
 }
 
 export function writeOffLines(costCents: number, givenAway = false): PreviewLine[] {
