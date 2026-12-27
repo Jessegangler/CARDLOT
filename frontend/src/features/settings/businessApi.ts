@@ -169,6 +169,13 @@ export const loadBundleBox = () => getJson<BundleBox>(BUNDLE_BOX);
 
 export const saveBundleBox = (box: BundleBox) => putJson<BundleBox>(BUNDLE_BOX, box);
 
+const LISTING_TEXT = "/api/business/ebay-listing-text";
+
+/** The text under every new eBay listing. */
+export const loadListingText = () => getJson<{ text: string }>(LISTING_TEXT);
+
+export const saveListingText = (text: string) => putJson<{ text: string }>(LISTING_TEXT, { text });
+
 export const saveSports = (choices: SportChoices) =>
   putJson<SportChoices>("/api/business/sports", choices).then(setSportChoices);
 export const savePriceGroups = (tops: number[]) =>
