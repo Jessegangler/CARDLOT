@@ -2,6 +2,7 @@
 
 import { setSportChoices, type SportChoices } from "../inventory/cards/cardEditLogic";
 import { setFirstMonth } from "../../lib/businessYear";
+import { setMainColor } from "../../lib/mainColor";
 import { setPlaces, type SellingPlace } from "../../lib/places";
 import { setPriceGroups } from "../../lib/priceGroups";
 import { setFeaturesOff } from "../../lib/features";
@@ -41,6 +42,8 @@ export interface Business {
   sports?: SportChoices;
   /** Where each price group ends, in cents, lowest first. */
   price_group_tops?: number[];
+  /** A key of MAIN_COLORS in lib/mainColor.ts. */
+  main_color?: string;
   /** What the business is, and how it files its federal taxes: two answers (#429). "" until answered. */
   legal_structure?: string;
   tax_treatment?: string;
@@ -71,6 +74,7 @@ export const NO_NAME = "Your business";
 function keep(business: Business): Business {
   setFirstMonth(business.first_month);
   setPriceGroups(business.price_group_tops);
+  setMainColor(business.main_color);
   setFeaturesOff(business.features_off);
   setSportChoices(business.sports);
   setCollectsSalesTax(business.collects_sales_tax);
@@ -165,7 +169,17 @@ export const loadBundleBox = () => getJson<BundleBox>(BUNDLE_BOX);
 
 export const saveBundleBox = (box: BundleBox) => putJson<BundleBox>(BUNDLE_BOX, box);
 
+const LISTING_TEXT = "/api/business/ebay-listing-text";
+
+/** The text under every new eBay listing. */
+export const loadListingText = () => getJson<{ text: string }>(LISTING_TEXT);
+
+export const saveListingText = (text: string) => putJson<{ text: string }>(LISTING_TEXT, { text });
+
 export const saveSports = (choices: SportChoices) =>
   putJson<SportChoices>("/api/business/sports", choices).then(setSportChoices);
 export const savePriceGroups = (tops: number[]) =>
   putJson<number[]>("/api/business/price-groups", tops).then(setPriceGroups);
+
+export const saveMainColor = (color: string) =>
+  putJson<{ color: string }>("/api/business/main-color", { color }).then((saved) => setMainColor(saved.color));
