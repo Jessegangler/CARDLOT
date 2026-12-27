@@ -114,6 +114,11 @@ export function ShowDayTodos({ canChange, onTodosAdded }: Props) {
                         ))}
                       </select>
                     )}
+                    {!has && draft.gone ? (
+                      <div style={{ fontWeight: "400", color: "var(--muted)", fontSize: "13px" }}>
+                        {nameOf(draft.gone)} can&apos;t be picked any more.
+                      </div>
+                    ) : null}
                   </td>
                   <td style={{ fontSize: "13px" }}>{draft.text}</td>
                   <td style={{ fontSize: "13px", whiteSpace: "nowrap" }}>{dayWords(draft.due)}</td>

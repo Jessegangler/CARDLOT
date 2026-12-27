@@ -107,6 +107,7 @@ def test_warnings_cant_be_switched_off_and_unknown_kinds_are_refused(client):
         "calendar_reminder": False,
         "sticky_note": False,
         "todo_overdue": False,
+        "show_job": False,
         "show_money": False,
         "show_drive": False,
         "paper_expires": False,
