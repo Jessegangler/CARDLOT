@@ -64,3 +64,16 @@
 .help-words dd {
   margin: 2px 0 0;
 }
+.book-words {
+  max-width: 640px;
+  margin: 6px 0;
+  font-size: 13px;
+}
+.book-words summary {
+  color: var(--link);
+  cursor: pointer;
+}
+.book-words p {
+  margin: 6px 0;
+  line-height: 1.5;
+}

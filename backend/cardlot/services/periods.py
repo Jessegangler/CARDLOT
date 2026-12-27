@@ -81,32 +81,41 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
     owed = -books.get(acct.account_id(session, acct.DUE_TO_MEMBER), 0)
     return [
         CloseCheck(
-            "feeds_matched", "Every feed line in the month is matched", unmatched == 0, f"{unmatched} unmatched"
+            "feeds_matched",
+            "Every line on the bank statement is matched",
+            unmatched == 0,
+            f"{unmatched} still to match, under Reconcile",
         ),
         CloseCheck(
             "bank_reconciled",
-            "Bank statement = books at month end",
+            "The books agree with the bank statement at month end",
             bank_difference == 0,
             "no bank balance for this month end: import the bank statement"
             if bank_difference is None
             else f"difference {dollars(bank_difference)}",
         ),
-        CloseCheck("no_drafts", "No drafts dated in the month", drafts == 0, f"{drafts} drafts"),
+        CloseCheck("no_drafts", "No drafts are left in the month", drafts == 0, f"{drafts} still to post or delete"),
         CloseCheck(
             "payouts_reconciled",
             "Every payout is booked and matched to its deposit",
             not open_payouts,
             ", ".join(open_payouts) or "all matched",
         ),
-        CloseCheck("clearing_empty", "9000 Clearing is empty", clearing == 0, f"{dollars(clearing)} in 9000"),
+        CloseCheck("clearing_empty", "Clearing is empty", clearing == 0, f"{dollars(clearing)} still to sort out"),
         CloseCheck(
             "inventory_matches",
-            "1290 = cost of unsold cards at month end",
+            "The books and your cards agree on what the unsold cards cost",
             inventory_books == inventory_cards,
             f"books {dollars(inventory_books)}, cards {dollars(inventory_cards)}",
         ),
         *_holds_check(session, books),
-        CloseCheck("due_to_member", "2220 Due to Member paid", owed == 0, f"{dollars(owed)} owed", blocking=False),
+        CloseCheck(
+            "due_to_member",
+            "Owners are paid back what they paid for the business",
+            owed == 0,
+            f"{dollars(owed)} owed",
+            blocking=False,
+        ),
         *([_profit_split_check(session, year)] if _split_is_due(session, year, last) else []),
     ]
 

@@ -11,9 +11,13 @@ import { noteVersion } from "./version";
 
 const SERVER_RETRY_MS = 1000;
 const REFUSED = 403;
+/** A box holds something the server can't read, so it did nothing. */
+const NOT_FILLED_IN_RIGHT = 422;
 /** Someone else signed in from another tab, so the server did nothing. */
 const SOMEONE_ELSE_NOW = 412;
 const PASSWORD_NEEDED = 428;
+const ONLY_READS = "GET";
+const LOOK_FIRST = "It may not be saved: look whether it is there before you try again";
 
 let refused: (() => void) | null = null;
 
@@ -56,15 +60,20 @@ export function isLost(status: number): boolean {
   return [0, SOMEONE_ELSE_NOW, 502, 503, 504].includes(status);
 }
 
-/** Pulls the plain-English reason out of an error response, with a fallback for responses that have none. */
-async function errorMessage(response: Response): Promise<string> {
+/** Pulls the plain-English reason out of an error response, or says what it means for their data when it has none. */
+async function errorMessage(response: Response, method: string): Promise<string> {
   try {
     const body = await response.json();
     if (typeof body?.detail === "string") return plainer(body.detail);
   } catch {
     // The body was not JSON. Fall through to the generic message.
   }
-  return `The server answered ${response.status}. Try again, or tell the approver.`;
+  if (response.status === NOT_FILLED_IN_RIGHT) {
+    return "Something filled in here isn't right, so nothing was saved. Check the boxes and try again.";
+  }
+  return method === ONLY_READS
+    ? `CARDLOT couldn't load this (error ${response.status}). Nothing was changed. Try again, or tell the approver.`
+    : `Something went wrong (error ${response.status}). ${LOOK_FIRST}, or tell the approver.`;
 }
 
 /** On a new install the server names the first missing account ("Account 1290 is missing from the chart of
@@ -83,9 +92,11 @@ async function request(path: string, init: RequestInit, beforeAsking?: () => voi
   if (typeof init.body === "string") headers["Content-Type"] = "application/json";
   if (currentAccount()) headers["X-Cardlot-Account"] = currentAccount();
 
+  const method = init.method ?? ONLY_READS;
   const ask = () =>
     fetch(path, { ...init, headers }).catch(() => {
-      throw new ApiError("Could not reach the server. Check the connection and try again.", 0);
+      const next = method === ONLY_READS ? "Try again" : LOOK_FIRST;
+      throw new ApiError(`Could not reach the server. Check the connection. ${next}.`, 0);
     });
   let response = await ask();
   if (response.status === PASSWORD_NEEDED) {
@@ -94,7 +105,7 @@ async function request(path: string, init: RequestInit, beforeAsking?: () => voi
   }
   noteVersion(response);
   if ([REFUSED, SOMEONE_ELSE_NOW].includes(response.status)) refused?.();
-  if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
+  if (!response.ok) throw new ApiError(await errorMessage(response, method), response.status);
   return response;
 }
 

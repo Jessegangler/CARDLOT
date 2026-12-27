@@ -9,6 +9,7 @@
  */
 
 import { uses } from "../../lib/features";
+import type { BookWord } from "../help/words";
 
 /** The platforms that pay out which the business still uses (#492), by name. */
 export const payoutPlatforms = (): string[] => [
@@ -31,11 +32,12 @@ export type BooksTab =
   | "sales-tax"
   | "imports";
 
-/** The heading shown above each screen. */
-export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string }> = {
+/** The heading shown above each screen, and the bookkeeping words on it to explain there. */
+export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; words?: BookWord[] }> = {
   home: {
     title: "Dashboard",
     subtitle: "What is waiting on you, the bank accounts, and how the business is doing.",
+    words: ["post", "draft", "reconcile"],
   },
   sales: {
     title: "Sales overview",
@@ -43,6 +45,7 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string }
   },
   payouts: {
     title: "Payouts",
+    words: ["post", "draft", "cost of goods"],
     // Read when shown, not when the app loads: what the business uses is only known then.
     get subtitle() {
       const from = payoutPlatforms().join(" and ");
@@ -56,24 +59,36 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string }
   "bank-accounts": {
     title: "Bank accounts",
     subtitle: "Every money account: the statement balance next to the balance in CARDLOT.",
+    words: ["reconcile"],
   },
   reconcile: {
     title: "Reconcile",
     subtitle: "Each statement line is matched to the books, or coded to an account.",
+    words: ["reconcile", "post"],
   },
   "bank-rules": {
     title: "Bank rules",
     subtitle: "Text on a statement line and the account it goes to. Reconcile suggests it; nothing books on its own.",
   },
-  coa: { title: "Chart of accounts", subtitle: "Every account the books post to." },
+  coa: {
+    title: "Chart of accounts",
+    subtitle: "Every account the books post to.",
+    words: ["post", "debit and credit", "clearing"],
+  },
   journals: {
     title: "Manual journals",
     subtitle: "Every journal, the cost of goods sold ones included. Click one to see its debits and credits.",
+    words: ["post", "draft", "debit and credit"],
   },
-  month: { title: "Month-end close", subtitle: "The app runs the checks. The approver locks the month." },
+  month: {
+    title: "Month-end close",
+    subtitle: "The app runs the checks. The approver locks the month.",
+    words: ["reconcile", "draft", "clearing"],
+  },
   year: {
     title: "Tax time",
     subtitle: "Everything the accountant needs for the year, in one download, and the profit split.",
+    words: ["draw", "capital"],
   },
   "sales-tax": {
     title: "Sales tax",

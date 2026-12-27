@@ -4,6 +4,7 @@
 // opens Payouts).
 
 import { OwnerWord } from "../../lib/owners";
+import { BookWords } from "../help/BookWords";
 import { loadBusiness, NO_NAME } from "../settings/businessApi";
 import "./bookkeeping.css";
 import type { ViewProps } from "../../app/types";
@@ -73,6 +74,7 @@ export function BookkeepingView({ v }: ViewProps) {
           </div>
           <h1 className="acctH1">{heading.title}</h1>
           <div style={{ fontSize: "12px", color: "var(--muted)" }}>{heading.subtitle}</div>
+          {heading.words ? <BookWords words={heading.words} /> : null}
         </div>
         <Screen key={`${tab}:${focus ?? ""}`} isApprover={isApprover} go={go} focus={focus} />
       </main>

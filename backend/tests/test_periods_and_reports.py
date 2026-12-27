@@ -114,7 +114,7 @@ def test_close_checks_say_amounts_in_dollars(session, book):
     book(date(2026, 12, 5), "9000", "4000", 123_456)
     book(date(2026, 12, 6), "6045", "4000", 2_500)
     details = {check.key: check.detail for check in periods.close_checks(session, "2026-12")}
-    assert details["clearing_empty"] == "$1,234.56 in 9000"
+    assert details["clearing_empty"] == "$1,234.56 still to sort out"
     assert details["inventory_matches"] == "books $0.00, cards $0.00"
     assert details["holds"] == "eBay $25.00, Whatnot $0.00 still held"
     assert details["due_to_member"] == "$0.00 owed"
