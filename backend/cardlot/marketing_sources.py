@@ -56,6 +56,10 @@ YOUTUBE_PROBLEMS: tuple[tuple[set[str], str], ...] = (
         "restrictions” to “None”.",
     ),
     (
+        {"CONSUMER_SUSPENDED"},
+        "Google suspended the project that this YouTube key belongs to. Open the project on Google's page to see why.",
+    ),
+    (
         LIMIT_USED_UP,
         "YouTube's daily limit for this key is used up. The key is fine: try again tomorrow.",
     ),
@@ -75,7 +79,7 @@ class SourceError(BookkeepingError):
 class YouTubeClient:
     def __init__(self, api_key: str, handle: str, api: str = YOUTUBE_API) -> None:
         """``handle`` is the channel's @name, with or without the @."""
-        self._headers = {"X-Goog-Api-Key": api_key}
+        self._api_key = api_key
         self._handle = handle
         self._api = api
 
@@ -94,8 +98,9 @@ class YouTubeClient:
         self._get("i18nLanguages", {"part": "snippet"})
 
     def _get(self, what: str, query: dict[str, str]) -> dict[str, Any]:
+        url = f"{self._api}/{what}?{urllib.parse.urlencode(query)}"
         try:
-            return _get_json("YouTube", f"{self._api}/{what}?{urllib.parse.urlencode(query)}", self._headers)
+            return _get_json("YouTube", url, {"X-Goog-Api-Key": self._api_key}, self._api_key)
         except SourceError as error:
             for names, what_to_do in YOUTUBE_PROBLEMS:
                 if error.reasons & names:
@@ -105,7 +110,7 @@ class YouTubeClient:
 
 class WhatnotClient:
     def __init__(self, token: str, api: str = WHATNOT_API) -> None:
-        self._headers = {"Authorization": f"Bearer {token}"}
+        self._token = token
         self._api = api
 
     def ended_shows(self) -> Iterator[dict[str, Any]]:
@@ -124,10 +129,12 @@ class WhatnotClient:
 
     def _get(self, path: str) -> dict[str, Any]:
         time.sleep(WHATNOT_PAUSE_SECONDS)
-        return _get_json("Whatnot", self._api + path, self._headers)
+        return _get_json("Whatnot", self._api + path, {"Authorization": f"Bearer {self._token}"}, self._token)
 
 
-def _get_json(source: str, url: str, headers: dict[str, str]) -> dict[str, Any]:
+def _get_json(source: str, url: str, headers: dict[str, str], key: str) -> dict[str, Any]:
+    """``key`` is taken out of what the service says: some of Google's sentences name it, and an error is shown and
+    saved in a notice."""
     request = urllib.request.Request(url, headers={"Accept": "application/json", **headers})
     try:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
@@ -140,6 +147,8 @@ def _get_json(source: str, url: str, headers: dict[str, str]) -> dict[str, Any]:
                 passes_by_itself=True,
             ) from error
         message, reasons = _reason(error)
+        if key:
+            message = message.replace(key, "(your key)")
         too_many = error.code == HTTP_TOO_MANY_REQUESTS
         raise SourceError(f"{source} refused: {message}", reasons, passes_by_itself=too_many) from error
     except (OSError, ValueError) as error:
