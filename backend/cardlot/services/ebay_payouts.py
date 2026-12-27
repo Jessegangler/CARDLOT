@@ -29,6 +29,7 @@ from ..models import (
     EntryStatus,
     JournalEntry,
     JournalLine,
+    LowValueMove,
     MatchMethod,
     Payout,
     PayoutLine,
@@ -217,7 +218,8 @@ def approve_payout(session: Session, user: User | None, payout: Payout) -> Payou
 
 
 def _follow_bank(session: Session, payout: Payout) -> None:
-    """The bank may show the deposit only since the drafts were made. Both get its day."""
+    """The bank may show the deposit only since the drafts were made. Both get its day, and so do the low-value cards
+    that left their pile with them: stock on a date goes by that."""
     expected = payout.deposit_date
     date_by_bank(session, payout)
     if payout.deposit_date == expected:
@@ -225,6 +227,8 @@ def _follow_bank(session: Session, payout: Payout) -> None:
     for entry in _entries(session, payout):
         ledger.require_after_start(session, payout.deposit_date, entry.source)
         entry.entry_date = payout.deposit_date
+        for move in session.scalars(select(LowValueMove).where(LowValueMove.entry_id == entry.id)):
+            move.move_date = payout.deposit_date
 
 
 def is_waiting_payout_entry(session: Session, entry: JournalEntry) -> bool:
