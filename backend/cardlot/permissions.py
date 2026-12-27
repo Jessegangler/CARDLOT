@@ -211,6 +211,8 @@ _ROUTES: dict[Permission, str] = {
         G /health
         G /papers
         G /papers/{key}
+        G /business/sign-in-page
+        G /business/sign-in-page/logo
     """,
     Permission.OWN: """
         D /purchase-draft/{client_id}
@@ -620,10 +622,14 @@ _ROUTES: dict[Permission, str] = {
         U /business
         U /business/logo
         D /business/logo
+        U /business/sign-in-page
         U /business/bundle-box
         G /business/ebay-listing-text
         U /business/ebay-listing-text
         U /business/sports
+        G /business/folders
+        P /business/folders
+        A /business/folders
         U /business/home-links
         U /business/usual-fees
         P /business/selling-places

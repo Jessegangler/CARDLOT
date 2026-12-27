@@ -24,6 +24,7 @@ import { canShow, openPaper, printPaper } from "./showPaper";
 
 interface DocumentRowProps {
   document: CompanyDocument;
+  /** The folders a paper can be moved to. */
   folders: string[];
   canChange: boolean;
   busy: boolean;
@@ -239,7 +240,7 @@ export function DocumentRow({ document, folders, canChange, busy, act, logExpens
             disabled={busy}
             onChange={(event) => void save({ folder: event.target.value })}
           >
-            {folders.map((each) => (
+            {(folders.includes(folder) ? folders : [folder, ...folders]).map((each) => (
               <option key={each}>{each}</option>
             ))}
           </select>

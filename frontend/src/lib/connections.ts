@@ -5,15 +5,15 @@ import type { AppLink } from "./goTo";
 /** Where each connection is made today. The keys go on the PC that runs CARDLOT first (docs/GO_LIVE.md). */
 export const CONNECT = {
   bank: {
-    how: "The approver connects the bank under Bookkeeping › Accounting › Bank accounts, once the bank feed's keys are on the PC (#66)",
+    how: "The approver connects the bank under Bookkeeping › Accounting › Bank accounts, once the bank feed's keys are on the PC",
     link: { screen: "bookkeeping", books: { tab: "bank-accounts", focus: null } },
   },
   ebay: {
-    how: "The approver signs in to eBay under Sabo › Sell on eBay, once CARDLOT's eBay keys are on the PC (#91)",
+    how: "The approver signs in to eBay under Sabo › Sell on eBay, once CARDLOT's eBay keys are on the PC",
     link: { screen: "sabo", tab: "sell" },
   },
   whatnot: {
-    how: "a read-only Whatnot key goes on the PC that runs CARDLOT (docs/GO_LIVE.md, “Outside analytics”)",
+    how: "a read-only Whatnot key goes on the PC that runs CARDLOT",
     link: null,
   },
   youtube: {

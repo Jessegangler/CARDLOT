@@ -69,7 +69,7 @@ export function BookkeepingView({ v }: ViewProps) {
       <main className="bkMain">
         <div>
           <div className="acctCrumb">
-            {menuOf(tab)?.label ?? organisation} › {heading.title} <span className="fc">{heading.flow}</span>
+            {menuOf(tab)?.label ?? organisation} › {heading.title}
           </div>
           <h1 className="acctH1">{heading.title}</h1>
           <div style={{ fontSize: "12px", color: "var(--muted)" }}>{heading.subtitle}</div>

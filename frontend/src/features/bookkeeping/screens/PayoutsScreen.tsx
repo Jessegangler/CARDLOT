@@ -32,7 +32,7 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
 
   return (
     <div className="bkGrid bkPayouts">
-      <Card title="All payouts" flow="B2">
+      <Card title="All payouts">
         {usesEbay ? (
           <>
             <div className="bkRow" style={{ margin: "6px 0" }}>
@@ -119,7 +119,7 @@ function PayoutCard({
   };
 
   return (
-    <Card title={p ? `${p.channel} payout ${p.payout_ref}` : "Payout"} flow={p?.file_name}>
+    <Card title={p ? `${p.channel} payout ${p.payout_ref}` : "Payout"} aside={p?.file_name}>
       <LoadState loading={payout.loading} error={payout.error} empty={!p}>
         {p ? (
           <>
