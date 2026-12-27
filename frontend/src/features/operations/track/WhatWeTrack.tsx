@@ -1,6 +1,6 @@
 // What we track (#202, parts 4 and 5): what feeds the boxes on Home and Sabo's, and what can be changed there.
 // "This week": which areas of History and how many days back. "Who's keeping up": to-dos done early, on time, late or
-// missed this month. Sabo's box: its own tab, linked. Achievements: steps one partner reaches in a day, week or month.
+// missed this month. Sabo's box: its own tab, linked. Goals: Settings › My business, linked. Achievements: steps one partner reaches in a day, week or month.
 
 import { uses, usesFor } from "../../../lib/features";
 import { useState } from "react";
@@ -27,7 +27,7 @@ function problemOf(problem: unknown): string {
   return problem instanceof ApiError ? problem.message : "Something went wrong. Try again.";
 }
 
-export function WhatWeTrack({ openSaboWatches }: { openSaboWatches: () => void }) {
+export function WhatWeTrack({ openSaboWatches, openGoals }: { openSaboWatches: () => void; openGoals: () => void }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
       <ThisWeek />
@@ -39,6 +39,15 @@ export function WhatWeTrack({ openSaboWatches }: { openSaboWatches: () => void }
           Open What Sabo watches
         </button>
       </section>
+      {can("goals") ? (
+        <section className="card" aria-label="Goals">
+          <h2 className="h2">Goals</h2>
+          <p className="lbl">The business's targets for each month, quarter and year are under Settings.</p>
+          <button className="btn2" onClick={openGoals}>
+            Set goals
+          </button>
+        </section>
+      ) : null}
       <Achievements />
     </div>
   );
