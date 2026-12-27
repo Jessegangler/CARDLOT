@@ -72,3 +72,18 @@ def test_while_sign_in_is_off_one_login_stands_for_everyone(client, headers):
     made = client.post("/api/notes", json=note, headers=headers).json()
     assert made["from_name"] == "Test A"
     assert client.delete(f"/api/notes/{made['id']}", headers=headers).status_code == 200
+
+
+def test_a_show_job_rings_only_the_account_picked_of_two_with_one_first_name(client, headers):
+    with client.app.state.session_factory() as session:
+        for username in ("casey-one", "casey-two"):
+            create_user(session, username, TEST_PASSWORD, Role.PARTNER, display_name="Casey Test")
+        session.commit()
+    job = {"owner": "Casey-two", "text": "TEST cash box (TEST show)", "due": "2026-12-30", "made_for": "show job 1"}
+    for _twice in range(2):
+        assert client.post("/api/tasks", json=job, headers=headers).status_code == 201
+
+    theirs = [("A card show job for you: TEST cash box (TEST show)", "show_job")]
+    assert bell(client, sign_in(client, "casey-two")) == theirs
+    assert bell(client, sign_in(client, "casey-one")) == bell(client, headers) == []
+    assert len(client.get("/api/tasks", headers=headers).json()) == 1

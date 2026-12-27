@@ -12,6 +12,7 @@ export const NEWS: News[] = [
   {
     day: "2026-12-26",
     lines: [
+      "Adding a card show job for someone else now rings their bell.",
       "Set the goals for a month, quarter or year under Settings, My business, too.",
       "Give someone the role Manager, Seller, Lister or Helper. What they may not see, such as costs, profit and the bank, stays hidden from them everywhere.",
       "Choose which boxes and figures are on your Home, and their order. The owner can set it for each role.",
