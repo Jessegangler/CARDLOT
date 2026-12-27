@@ -23,9 +23,11 @@ class Mailer:
     password: str = field(repr=False)
     sender: str
 
-    def send(self, to: str, subject: str, text: str) -> None:
+    def send(self, to: str, subject: str, text: str, reply_to: str = "") -> None:
         message = EmailMessage()
         message["From"], message["To"], message["Subject"] = self.sender, to, subject
+        if reply_to:
+            message["Reply-To"] = reply_to
         message.set_content(text)
         encryption = ssl.create_default_context()
         if self.port == TLS_FROM_THE_START_PORT:
@@ -38,10 +40,10 @@ class Mailer:
             server.login(self.username, self.password)
             server.send_message(message)
 
-    def send_or_log(self, to: str, subject: str, text: str) -> bool:
+    def send_or_log(self, to: str, subject: str, text: str, reply_to: str = "") -> bool:
         """Answers whether it was sent. Never logs the text, which may hold a link that lets someone in."""
         try:
-            self.send(to, subject, text)
+            self.send(to, subject, text, reply_to)
         except (OSError, smtplib.SMTPException) as failed:
             logger.error("An email could not be sent: %s", type(failed).__name__)
             return False
