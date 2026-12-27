@@ -8,6 +8,7 @@ import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
 import { BundleBoxCard } from "./BundleBox";
+import { BusinessGoals } from "./BusinessGoals";
 import { BusinessLogo } from "./BusinessLogo";
 import { DocumentFolders } from "./DocumentFolders";
 import { ExpenseKinds } from "./ExpenseKinds";
@@ -105,6 +106,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       {isApprover ? <SellingPlaces say={say} reload={business.reload} /> : null}
       {isApprover ? <UsualFees say={say} reload={business.reload} /> : null}
       <SalesTaxCard isApprover={isApprover} say={say} />
+      {can("goals") ? <BusinessGoals /> : null}
       {uses("todos") ? <NoteSubjects isApprover={isApprover} /> : null}
       {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}
       {can("set_up_books") ? <ExpenseKinds /> : null}
