@@ -24,6 +24,7 @@ from ..money import dollars
 from . import accounts as acct
 from . import ebay_payouts, feeds, go_live, wallet_statements
 from .backups import UNFINISHED_SUFFIX
+from .payout_deposits import FindDeposit, named_deposit
 
 UPLOADS_FOLDER = "uploads"
 SAFE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9._-]+")
@@ -101,10 +102,12 @@ def import_upload(
     expected_kind: str | None = None,
     covering: tuple[date, date] | None = None,
     account_name: str | None = None,
+    find_deposit: FindDeposit = named_deposit,
 ) -> UploadResult:
     """Import one file. ``expected_kind`` is what the Imports and exports form said it is: another kind of file
     is refused before anything is read in. ``covering`` is the Journal Report's date range from the same form,
-    and ``account_name`` the account a statement is for."""
+    and ``account_name`` the account a statement is for. ``find_deposit`` is for a payout file: how its
+    deposit is known."""
     # The bank statement belongs to whichever account is picked in Settings.
     bank = acct.business_bank_name(session)
     accounts = {kind: bank if name == acct.BUSINESS_BANK else name for kind, name in STATEMENT_ACCOUNTS.items()}
@@ -130,7 +133,7 @@ def import_upload(
         )
     stored_name = stored_name_for(file_name)
     if kind == "ebay_payout":
-        payouts = ebay_payouts.import_ebay_file(session, user, decode(data), stored_name)
+        payouts = ebay_payouts.import_ebay_file(session, user, decode(data), stored_name, find_deposit=find_deposit)
         keep_copy(data, stored_name, files_dir)
         feeds.auto_reconcile_payouts(session, user)
         return UploadResult(kind=kind, payouts=payouts, stored_name=stored_name)

@@ -136,3 +136,11 @@ it("changes the email address from the link that was sent there", async () => {
   expect(await screen.findByRole("status")).toHaveTextContent("Sign in as new@example.com");
   expect(sent()).toEqual({ token: "test-token" });
 });
+
+it("shows the name of the business once its owner puts it there", async () => {
+  fetched.mockImplementation(async (path: string) =>
+    Response.json(path === "/api/health" ? {} : { shows_business: true, name: "TEST Shop", has_logo: false }),
+  );
+  render(<LoginView v={{}} />);
+  expect(await screen.findByText("TEST Shop")).toBeInTheDocument();
+});

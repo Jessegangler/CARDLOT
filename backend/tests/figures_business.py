@@ -464,6 +464,7 @@ def _reading(shop: Business) -> list[Call]:
         /mileage/shows-without-drive /mileage/shows/{show_id}/legs /home /papers/to-agree /support /business/bundle-box
         /bookkeeping/expense-kinds /business/sales-tax /business/owners /workers/names /inventory/lost-cards/not-received
         /team /roles /home/roles /users/{user_id}/permissions /people /business/features /business/owners/shares
+        /business/folders
     """.split()
     months = f"?date_from={shop.day(300)}&date_to={shop.day(0)}"
     pages = [Call(f"GET {path}", fixed) for path in plain]
@@ -873,14 +874,20 @@ def _office(shop: Business) -> list[Call]:
         Call("PUT /business", body={"legal_name": "TEST LLC", "state": "MI"}),
         Call("PUT /business/logo", files=logo, fails=(400,)),
         Call("DELETE /business/logo"),
+        Call("PUT /business/sign-in-page", body={"shows_business": False}),
+        Call("GET /business/ebay-listing-text"),
+        Call("PUT /business/ebay-listing-text", body={"text": "TEST text"}),
         Call("PUT /business/bundle-box", body={"name": "TEST box", "after_showings": 3}),
         Call("PUT /business/sports", body={"hidden": [], "added": []}),
+        Call("POST /business/folders", body={"name": "TEST folder"}),
+        Call("PATCH /business/folders", body={"name": "TEST folder", "new_name": "TEST papers"}),
         Call("PUT /business/home-links", body=[{"title": "TEST", "url": "https://example.com"}]),
         Call("PUT /business/usual-fees", body={"venmo": fee}),
         Call("POST /business/selling-places", body=place),
         Call("PUT /business/selling-places/{place_id}", {"place_id": 9999}, body=place, fails=some),
         Call("PUT /business/selling-places/{place_id}/on", {"place_id": 9999}, body={"on": True}, fails=some),
         Call("PUT /business/price-groups", body=[2000, 10000]),
+        Call("PUT /business/main-color", body={"color": "blue"}),
         Call("PUT /business/sales-tax", body=[MICHIGAN_TAX]),
         Call("PUT /business/tax-changes/{from_day}", day, body={"treatment": "TEST"}, fails=some),
         Call("DELETE /business/tax-changes/{from_day}", day, fails=some),

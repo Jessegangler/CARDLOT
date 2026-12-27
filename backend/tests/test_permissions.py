@@ -73,14 +73,21 @@ APPROVER_ONLY = """
     DELETE /home/roles/{role_key}
     PUT /business/logo
     DELETE /business/logo
+    PUT /business/sign-in-page
     PUT /business/bundle-box
+    GET /business/ebay-listing-text
+    PUT /business/ebay-listing-text
     PUT /business/sports
+    GET /business/folders
+    POST /business/folders
+    PATCH /business/folders
     PUT /business/home-links
     PUT /business/usual-fees
     POST /business/selling-places
     PUT /business/selling-places/{place_id}
     PUT /business/selling-places/{place_id}/on
     PUT /business/price-groups
+    PUT /business/main-color
     PUT /business/sales-tax
     GET /business/features
     PUT /business/features/{key}

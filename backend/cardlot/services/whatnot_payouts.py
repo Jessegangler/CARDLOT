@@ -21,7 +21,8 @@ from ..models import HISTORY_SOURCES, Channel, JournalEntry, JournalLine, MatchM
 from ..money import dollars
 from ..permissions import Permission, require
 from . import whatnot_matching
-from .ebay_payouts import DEPOSIT_LAG, FEE, LABEL, ORDER, REFUND, attach_cards, rebuild_entries
+from .ebay_payouts import FEE, LABEL, ORDER, REFUND, attach_cards, rebuild_entries
+from .payout_deposits import DEPOSIT_LAG, FindDeposit, date_by_bank, named_deposit
 
 # How far the bank's date of a payout in the history from before CARDLOT can be from Whatnot's.
 HISTORY_WINDOW = timedelta(days=7)
@@ -46,7 +47,13 @@ def payout_ref(payout: WhatnotPayout) -> str:
     return f"WN-{payout.payout.completed_at:%Y%m%d-%H%M%S}"
 
 
-def import_payout(session: Session, user: User | None, payout: WhatnotPayout, file_name: str) -> Payout:
+def import_payout(
+    session: Session,
+    user: User | None,
+    payout: WhatnotPayout,
+    file_name: str,
+    find_deposit: FindDeposit = named_deposit,
+) -> Payout:
     """Book one payout, or refuse it with every reason why it has to wait."""
     require(user, "import payouts", Permission.KEEP_BOOKS)
     _refuse_booked(session, payout)
@@ -67,6 +74,7 @@ def import_payout(session: Session, user: User | None, payout: WhatnotPayout, fi
     session.add(booked)
     session.flush()
     _match(session, booked, [(line, row.weekly) for row, line in rows if line.kind == ORDER and row.weekly])
+    date_by_bank(session, booked, find_deposit)
     return rebuild_entries(session, user, booked)
 
 

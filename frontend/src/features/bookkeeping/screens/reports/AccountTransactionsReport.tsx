@@ -32,7 +32,7 @@ export function AccountTransactionsReport({
   );
 
   return (
-    <Card title="Account Transactions" flow="B9 C">
+    <Card title="Account Transactions">
       <div className="bkRow rptToolbar">
         <label className="rptControl">
           Account

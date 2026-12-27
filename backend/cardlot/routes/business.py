@@ -17,10 +17,13 @@ from ..services import (
     business,
     business_choices,
     business_logo,
+    document_folders,
+    ebay_listing_text,
     features,
     payment_fees,
     sales_tax,
     selling_places,
+    sign_in_page,
     whatnot,
 )
 
@@ -119,6 +122,7 @@ class BusinessOut(BusinessIn):
     bank_choices: list[BankChoice] = []
     bank_fixed_because: str = ""
     price_group_tops: list[int] = []  # where each price group ends, in cents (#494)
+    main_color: str = business_choices.STARTING_MAIN_COLOR  # of business_choices.MAIN_COLORS (#494)
     features_off: list[str] = []  # what the business doesn't use, so the screens leave it out (#492)
     sports: SportChoices = SportChoices()  # what the sport pick lists offer (#494)
     collects_sales_tax: bool = False  # false: no screen mentions sales tax (#431)
@@ -205,6 +209,7 @@ def _out(session: DbSession, user: User, row: BusinessProfile) -> BusinessOut:
     out.bank_choices = [BankChoice.model_validate(row) for row in business.bank_choices(session)]
     out.bank_fixed_because = business.bank_fixed_because(session)
     out.price_group_tops = business_choices.price_group_tops(session)
+    out.main_color = business_choices.main_color(session)
     out.features_off = features.turned_off(session)
     out.sports = SportChoices(**business_choices.sport_choices(session))
     out.collects_sales_tax = bool(sales_tax.states(session))
@@ -252,6 +257,22 @@ def save_bundle_box(body: BundleBox, session: DbSession, user: CurrentUser) -> B
     box = whatnot.save_bundle_box(session, user, body.name, body.after_showings)
     session.commit()
     return BundleBox(**box)
+
+
+class ListingText(BaseModel):
+    text: str
+
+
+@router.get("/ebay-listing-text")
+def get_listing_text(session: DbSession, _user: CurrentUser) -> ListingText:
+    return ListingText(text=ebay_listing_text.listing_text(session))
+
+
+@router.put("/ebay-listing-text")
+def save_listing_text(body: ListingText, session: DbSession, user: CurrentUser) -> ListingText:
+    text = ebay_listing_text.save_listing_text(session, user, body.text)
+    session.commit()
+    return ListingText(text=text)
 
 
 @router.put("/usual-fees")
@@ -320,6 +341,35 @@ def remove_logo(session: DbSession, user: CurrentUser) -> BusinessOut:
     return _out(session, user, row)
 
 
+class SignInPageIn(BaseModel):
+    shows_business: bool
+
+
+class SignInPageOut(SignInPageIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    has_logo: bool
+
+
+@router.get("/sign-in-page")
+def get_sign_in_page(session: DbSession) -> SignInPageOut:
+    """Without a login, because this is what someone sees before they sign in."""
+    return SignInPageOut.model_validate(sign_in_page.sign_in_page(session))
+
+
+@router.get("/sign-in-page/logo")
+def get_sign_in_logo(request: Request, session: DbSession) -> FileResponse:
+    return FileResponse(sign_in_page.logo_path(session, request.app.state.files_dir), media_type="image/png")
+
+
+@router.put("/sign-in-page")
+def save_sign_in_page(body: SignInPageIn, session: DbSession, user: CurrentUser) -> SignInPageOut:
+    page = sign_in_page.save(session, user, body.shows_business)
+    session.commit()
+    return SignInPageOut.model_validate(page)
+
+
 @router.get("/home-links")
 def get_home_links(session: DbSession, _user: CurrentUser) -> list[HomeLink]:
     return [HomeLink(**link) for link in business_choices.home_links(session)]
@@ -344,6 +394,58 @@ def save_price_groups(body: list[int], session: DbSession, user: CurrentUser) ->
     tops = business_choices.save_price_group_tops(session, user, body)
     session.commit()
     return tops
+
+
+class FolderOut(BaseModel):
+    name: str
+    hidden: bool
+    fixed: bool  # the accountant's folders, which stay as they are
+
+
+class NewFolder(BaseModel):
+    name: str
+
+
+class FolderChange(BaseModel):
+    """``name`` is the folder as it is called now; only what else is sent changes."""
+
+    name: str
+    new_name: str | None = None
+    hidden: bool | None = None
+
+
+def _folders(folders: list[dict]) -> list[FolderOut]:
+    return [FolderOut(**each, fixed=each["name"] in document_folders.ACCOUNTANT_FOLDERS) for each in folders]
+
+
+@router.get("/folders")
+def get_folders(session: DbSession, _user: CurrentUser) -> list[FolderOut]:
+    return _folders(document_folders.all_folders(session))
+
+
+@router.post("/folders")
+def add_folder(body: NewFolder, session: DbSession, user: CurrentUser) -> list[FolderOut]:
+    folders = document_folders.add_folder(session, user, body.name)
+    session.commit()
+    return _folders(folders)
+
+
+@router.patch("/folders")
+def change_folder(body: FolderChange, session: DbSession, user: CurrentUser) -> list[FolderOut]:
+    folders = document_folders.change_folder(session, user, body.name, new_name=body.new_name, hidden=body.hidden)
+    session.commit()
+    return _folders(folders)
+
+
+class MainColor(BaseModel):
+    color: str
+
+
+@router.put("/main-color")
+def save_main_color(body: MainColor, session: DbSession, user: CurrentUser) -> MainColor:
+    color = business_choices.save_main_color(session, user, body.color)
+    session.commit()
+    return MainColor(color=color)
 
 
 @router.get("/features")

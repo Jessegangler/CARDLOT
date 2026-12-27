@@ -65,7 +65,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
         )}
       </div>
       <div className="bkGrid">
-        <Card title="Package for the accountant" flow="B8 C">
+        <Card title="Package for the accountant">
           <p className="bkMuted">
             One zip that opens with a one-page cover sheet of key totals and what each file is for, then{" "}
             {LEADS[s?.filing.treatment ?? ""] ?? ""}the P&amp;L, balance sheet, trial balance, general ledger, cost of
@@ -90,7 +90,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
             </p>
           ) : null}
         </Card>
-        <Card title={s?.filing.title ?? "How the business files"} flow="B8 C">
+        <Card title={s?.filing.title ?? "How the business files"}>
           <LoadState {...summary}>
             {s?.filing.review ? (
               <p>
@@ -110,7 +110,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
             ) : null}
           </LoadState>
         </Card>
-        <Card title={s?.no_split_because ? "Net profit" : "Each partner's share"} flow="B8 C">
+        <Card title={s?.no_split_because ? "Net profit" : "Each partner's share"}>
           <LoadState {...summary}>
             {s ? (
               <table className="bkTable">
@@ -133,7 +133,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
           </LoadState>
         </Card>
         {payoutPlatforms().length || platformSales.length || placeSales.length ? (
-          <Card title="Platform sales for the 1099-Ks" flow="B8 C">
+          <Card title="Platform sales for the 1099-Ks">
             <LoadState {...summary}>
               {s ? (
                 <table className="bkTable">
@@ -153,7 +153,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
             </p>
           </Card>
         ) : null}
-        <Card title="Profit split" flow="B10 F case 8">
+        <Card title="Profit split">
           <p className="bkMuted">
             {s?.no_split_because ||
               `Books the year's profit or loss to the partners' capital accounts by their shares and closes each
