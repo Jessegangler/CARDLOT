@@ -6,7 +6,7 @@ export const BOOK_WORDS = {
   reconcile:
     "To reconcile is to check your books against your bank statement, line by line, such as a deposit against the cards it paid for.",
   clearing:
-    "A clearing account holds money that is on its way, such as sales a marketplace hasn't paid out to you yet. Once it has, the account is back at zero.",
+    "Clearing is a parking place for money you still have to sort out, such as a deposit you can't yet link to the right card sales. It should be empty when you close a month.",
   "cost of goods": "The cost of goods is what the cards you sold had cost you, with their grading fees.",
   draw: "A draw is money an owner takes out of the business for themselves.",
   capital:
