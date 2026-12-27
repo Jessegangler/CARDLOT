@@ -874,6 +874,7 @@ def _office(shop: Business) -> list[Call]:
         Call("PUT /business", body={"legal_name": "TEST LLC", "state": "MI"}),
         Call("PUT /business/logo", files=logo, fails=(400,)),
         Call("DELETE /business/logo"),
+        Call("PUT /business/sign-in-page", body={"shows_business": False}),
         Call("GET /business/ebay-listing-text"),
         Call("PUT /business/ebay-listing-text", body={"text": "TEST text"}),
         Call("PUT /business/bundle-box", body={"name": "TEST box", "after_showings": 3}),

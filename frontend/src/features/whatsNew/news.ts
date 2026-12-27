@@ -25,6 +25,7 @@ export const NEWS: News[] = [
       "Add your own kinds of expenses.",
       "Pick the main color of CARDLOT, in Settings under My business.",
       "Look at a bank statement before you bring it in.",
+      "Put your own name and logo on the sign-in page, in Settings under My business.",
       "Bring in every past entry from QuickBooks.",
       "The bell tells you when the connection to Whatnot or YouTube needs you, and what to do.",
       "Write your own text for under every eBay listing, in Settings under My business.",

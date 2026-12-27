@@ -23,6 +23,7 @@ from ..services import (
     payment_fees,
     sales_tax,
     selling_places,
+    sign_in_page,
     whatnot,
 )
 
@@ -338,6 +339,35 @@ def remove_logo(session: DbSession, user: CurrentUser) -> BusinessOut:
     row = business_logo.remove_logo(session, user)
     session.commit()
     return _out(session, user, row)
+
+
+class SignInPageIn(BaseModel):
+    shows_business: bool
+
+
+class SignInPageOut(SignInPageIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    has_logo: bool
+
+
+@router.get("/sign-in-page")
+def get_sign_in_page(session: DbSession) -> SignInPageOut:
+    """Without a login, because this is what someone sees before they sign in."""
+    return SignInPageOut.model_validate(sign_in_page.sign_in_page(session))
+
+
+@router.get("/sign-in-page/logo")
+def get_sign_in_logo(request: Request, session: DbSession) -> FileResponse:
+    return FileResponse(sign_in_page.logo_path(session, request.app.state.files_dir), media_type="image/png")
+
+
+@router.put("/sign-in-page")
+def save_sign_in_page(body: SignInPageIn, session: DbSession, user: CurrentUser) -> SignInPageOut:
+    page = sign_in_page.save(session, user, body.shows_business)
+    session.commit()
+    return SignInPageOut.model_validate(page)
 
 
 @router.get("/home-links")

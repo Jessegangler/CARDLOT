@@ -73,6 +73,7 @@ APPROVER_ONLY = """
     DELETE /home/roles/{role_key}
     PUT /business/logo
     DELETE /business/logo
+    PUT /business/sign-in-page
     PUT /business/bundle-box
     GET /business/ebay-listing-text
     PUT /business/ebay-listing-text
