@@ -21,26 +21,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..errors import BookkeepingError, NotFound, PermissionDenied
+from ..errors import BookkeepingError, NotFound
 from ..models import Document, User, utcnow
-from ..permissions import Permission, may, require
+from ..permissions import Permission, require
+from .document_folders import folders_for, require_folder
 from .kept_files import kept_file
 from .text_search import contains_text
 
 DOCUMENTS_FOLDER = "documents"
 MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
 LONGEST_NAME = 200
-
-FOLDERS = (
-    "Formation",
-    "Tax and licenses",
-    "Banking",
-    "Insurance",
-    "Partners",
-    "Year-end packages",
-    "Receipts",
-)
-ACCOUNTANT_FOLDERS = ("Tax and licenses", "Year-end packages")
 
 PICTURE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic")
 PICTURE_SIGNATURES = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"), (b"GIF8", "image/gif"))
@@ -61,11 +51,6 @@ COST_COLUMNS = ("cost_account_id", "renewed_on", "cost_entry_id", "cost_paid_ano
 ALLOWED_EXTENSIONS = (".pdf", *PICTURE_EXTENSIONS, *OLD_OFFICE_TYPES, *NEW_OFFICE_TYPES, ".csv", ".zip")
 
 
-def folders_for(user: User) -> tuple[str, ...]:
-    """Someone who may only open the papers for tax time, such as the accountant, sees two folders."""
-    return FOLDERS if may(user, Permission.DOCUMENTS) else ACCOUNTANT_FOLDERS
-
-
 def newest_versions() -> Select[tuple[Document]]:
     """The documents people see: not deleted, and not replaced by a newer version."""
     return select(Document).where(Document.id.not_in(_replaced_ids()), Document.deleted_at.is_(None))
@@ -80,9 +65,9 @@ def documents(
 ) -> list[Document]:
     """The newest version of each document, or the deleted ones, latest first."""
     if folder:
-        _require_folder(user, folder)
+        require_folder(session, user, folder)
     wanted: list[ColumnElement[bool]] = [
-        Document.folder.in_([folder] if folder else folders_for(user)),
+        Document.folder.in_([folder] if folder else folders_for(session, user)),
         Document.id.not_in(_replaced_ids()),
         Document.deleted_at.is_not(None) if deleted else Document.deleted_at.is_(None),
     ]
@@ -104,7 +89,7 @@ def earlier_versions(document: Document) -> list[Document]:
 def document_to_open(session: Session, user: User, document_id: int) -> Document:
     """Any version, and deleted ones too: nothing is lost."""
     document = _find(session, document_id)
-    _require_folder(user, document.folder)
+    require_folder(session, user, document.folder)
     return document
 
 
@@ -119,7 +104,7 @@ def save_document(
     session: Session, user: User, folder: str, file_name: str, data: bytes, files_dir: Path | None
 ) -> Document:
     require(user, "add documents", Permission.DOCUMENTS)
-    _require_folder(user, folder)
+    require_folder(session, user, folder, for_a_paper=True)
     document = _store(session, user, folder, file_name, data, files_dir)
     audit.log(session, user, "document.add", "document", document.id, f"{document.name} in {folder}")
     return document
@@ -171,9 +156,9 @@ def move_document(session: Session, user: User, document_id: int, folder: str) -
     """Its earlier versions move along."""
     require(user, "move documents", Permission.DOCUMENTS)
     document = document_to_change(session, document_id)
-    _require_folder(user, folder)
     old_folder = document.folder
     if folder != old_folder:
+        require_folder(session, user, folder, for_a_paper=True)
         for version in (document, *earlier_versions(document)):
             version.folder = folder
         detail = f"{document.name} from {old_folder} to {folder}"
@@ -219,13 +204,6 @@ def document_to_change(session: Session, document_id: int) -> Document:
 
 def _already_replaced(name: str) -> BookkeepingError:
     return BookkeepingError(f"{name} already has a newer version. Open Documents again and use that one.")
-
-
-def _require_folder(user: User, folder: str) -> None:
-    if folder not in FOLDERS:
-        raise BookkeepingError(f"Pick one of these folders: {', '.join(FOLDERS)}.")
-    if folder not in folders_for(user):
-        raise PermissionDenied(f"Your login only opens {' and '.join(folders_for(user))}.")
 
 
 def _store(

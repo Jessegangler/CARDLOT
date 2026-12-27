@@ -21,7 +21,8 @@ from ..models import Document, User
 from ..money import dollars
 from ..permissions import Permission, require
 from . import business, notifications
-from .documents import document_to_change, folders_for, newest_versions, put_in_place
+from .document_folders import folders_for
+from .documents import document_to_change, newest_versions, put_in_place
 from .expense_kinds import pickable_accounts
 
 # How many days before the date everyone is reminded, once each.
@@ -66,7 +67,7 @@ def next_expiry(document: Document, today: date) -> date | None:
 
 def papers_that_expire(session: Session, user: User) -> list[Document]:
     """What this login may see, the first to run out first."""
-    dated = newest_versions().where(Document.expires_on.is_not(None), Document.folder.in_(folders_for(user)))
+    dated = newest_versions().where(Document.expires_on.is_not(None), Document.folder.in_(folders_for(session, user)))
     return list(session.scalars(dated.order_by(Document.expires_on, Document.id)))
 
 
