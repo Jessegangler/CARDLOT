@@ -7,7 +7,7 @@ import typing
 
 import pytest
 from conftest import app_client, sign_in
-from figures_business import LOT_ON_EBAY, Amounts, Business, build, calls, found_in, show_sale
+from figures_business import LOT_ON_EBAY, Amounts, Business, Call, build, calls, every_card, found_in, show_sale
 from test_permissions import _app, _routes
 
 from cardlot import visibility
@@ -96,13 +96,20 @@ def test_an_answer_without_a_type_is_named_or_holds_no_number(tmp_path):
 # Every route, really asked
 
 
+def everything_asked(shop: Business) -> typing.Iterator[Call]:
+    """Every card is opened before anything changes, and again afterwards, with the ones that came in meanwhile."""
+    yield from every_card(shop)
+    yield from calls(shop)
+    yield from every_card(shop)
+
+
 def walked(shop: Business, role: Role | str) -> list[tuple[str, str]]:
     """Everything this role can ask, in order: what was asked, and all that came back."""
     may = WITHOUT_FIGURES[role]
     headers = shop.person_with(OFFICE, may) if role == OFFICE else shop.person(role)
     shop.things_of_their_own(OFFICE if role == OFFICE else f"test-{role.value}", headers)
     said, asked, wrong = [], set(), []
-    for call in calls(shop):
+    for call in everything_asked(shop):
         if ROUTE_PERMISSIONS[call.key] not in may:
             continue
         asked.add(call.key)
@@ -191,6 +198,16 @@ def test_costs_cant_be_searched_sorted_or_filtered(business_with):
         assert ask(shop, seller, f"/inventory/cards/{split}").json()["sale"]["price_cents"] is None
         assert ask(shop, seller, f"/search?q={price / 100:.2f}").json()["groups"] == []
     assert ask(shop, seller, f"/inventory/cards/{shop.cards[17]}").json()["sale"]["price_cents"] == 160000
+
+
+def test_a_card_page_has_no_price_that_gives_a_cost_or_our_fee_away(business_with):
+    """The price of a traded card is what the new one cost, and that of someone else's card is what we kept."""
+    shop = business_with(Amounts(), "shop")
+    seller, approver = shop.person(Role.SELLER), sign_in(shop.client, "test-approver")
+    for card_id in (shop.cards[11], shop.ids["theirs_0"]):
+        sale = ask(shop, seller, f"/inventory/cards/{card_id}").json()["sale"]
+        assert sale["sold_date"] and sale["price_cents"] is None
+        assert ask(shop, approver, f"/inventory/cards/{card_id}").json()["sale"]["price_cents"]
 
 
 def test_a_lister_cant_change_a_watch_a_fee_or_a_cost_they_may_not_see(business_with):

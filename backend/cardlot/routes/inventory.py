@@ -37,7 +37,7 @@ from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, check_shows_no_cost, filter_choices, in_order, matching_cards
 from ..services.cards import back_with_us, card_leaving, check_answers, ruled_out_by, sold_in_app
-from ..services.completed_sales import latest_sale
+from ..services.completed_sales import CompletedSale, latest_sale
 from ..services.import_names import names_by_card
 from ..services.inventory_summary import inventory_summary
 from ..services.lots import check_lot_date
@@ -272,7 +272,7 @@ class CardEdit(CardChanges):
 
 class CardSaleOut(BaseModel):
     """``net_cents`` is the price after fees, or the price when ``fees_known`` is false. ``price_cents`` is only null
-    for someone who may not see costs, when the price was split by what the cards cost."""
+    for someone who may not see costs, when it would give a hidden amount away (``_price_tells_too_much``)."""
 
     sold_date: date
     price_cents: int | None
@@ -303,10 +303,18 @@ def get_card(card_id: int, session: DbSession, user: CurrentUser) -> CardDetails
     return _with_sale(session, user, _card(session, card_id))
 
 
+def _price_tells_too_much(session: Session, sale: CompletedSale) -> bool:
+    """What a card counted for in a trade is what the new cards cost, the price of someone else's card is our fee, and a
+    price shared by several cards may be split by what they cost (#582)."""
+    if sale.channel == Channel.TRADE.value or sale.consigned:
+        return True
+    return bool(show_prices.cards_that_share_a_price(session, [sale.card_id]))
+
+
 def _with_sale(session: Session, user: User, card: Card) -> CardDetailsOut:
     sale = latest_sale(session, card)
     sale_out = CardSaleOut(**{name: getattr(sale, name) for name in CardSaleOut.model_fields}) if sale else None
-    if sale_out and not may(user, Permission.SEE_COST) and show_prices.cards_that_share_a_price(session, [card.id]):
+    if sale_out and not may(user, Permission.SEE_COST) and _price_tells_too_much(session, sale):
         sale_out.price_cents = None
     photos = [side for side in PhotoSide if side in photos_of(session, card.id)]
     [shown] = _with_shows(session, [CardOut.of(card)])

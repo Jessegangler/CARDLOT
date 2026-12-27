@@ -212,6 +212,16 @@ it("shows a sold card's price, and nothing about what it cost or made", async ()
   expectNoFigure();
 });
 
+it("leaves the price out of a sold card when the server sends none, as for a traded card", async () => {
+  const usual = ANSWERS["/api/inventory/cards/5"];
+  ANSWERS["/api/inventory/cards/5"] = { ...SOLD, sale: { sold_date: "2026-12-20", price_cents: null } };
+  render(<CardDetails cardId={5} onClose={() => undefined} onSaved={() => undefined} spotOf={() => null} />);
+  expect(await screen.findByText("Sold date")).toBeInTheDocument();
+  expect(screen.queryByText("Sold price")).not.toBeInTheDocument();
+  expectNoFigure();
+  ANSWERS["/api/inventory/cards/5"] = usual;
+});
+
 it("shows the low-value pile by count, and lets a lister pull a card out without a cost", async () => {
   setPermissions(LISTER);
   render(<LowValueTab v={v} />);

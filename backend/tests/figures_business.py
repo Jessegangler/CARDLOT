@@ -427,6 +427,20 @@ def calls(shop: Business) -> list[Call]:
     return [*reading, *changing, *reading]
 
 
+def every_card(shop: Business) -> list[Call]:
+    """Each card there is now: its page, and the search bar on its serial."""
+    with shop.database() as session:
+        cards = session.execute(select(Card.id, Card.serial).order_by(Card.id)).all()
+    return [
+        call
+        for card_id, serial in cards
+        for call in (
+            Call("GET /inventory/cards/{card_id}", {"card_id": card_id}),
+            Call("GET /search", query=f"?q={serial}"),
+        )
+    ]
+
+
 def _reading(shop: Business) -> list[Call]:
     card, sold, binder = shop.cards[20], shop.cards[7], shop.ids["stream_binder"]
     fixed = {
