@@ -13,6 +13,7 @@ export const NEWS: News[] = [
     day: "2026-12-26",
     lines: [
       "Press the question mark at the top of any page for a short guide to what you can do there.",
+      "Set the goals for a month, quarter or year under Settings, My business, too.",
       "Give someone the role Manager, Seller, Lister or Helper. What they may not see, such as costs, profit and the bank, stays hidden from them everywhere.",
       "Choose which boxes and figures are on your Home, and their order. The owner can set it for each role.",
       "Home has a board for everyone who works with you, in a color each of you picks under My account.",
