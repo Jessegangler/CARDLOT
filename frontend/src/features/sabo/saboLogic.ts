@@ -1,14 +1,15 @@
+import { can } from "../../lib/whoIsIn";
 import { NO_FILTERS } from "../inventory/cards/cardTableLogic";
 import type { CardQuery } from "../inventory/cards/cardsApi";
 import type { EbayStatus } from "../inventory/saboSeller/saboSellerApi";
 
-/** Every card on Hold, the most expensive first. */
-export const HOLD_BY_COST: Omit<CardQuery, "limit"> = {
+/** Every card on Hold, the most expensive first. For someone who may not see costs, by title (#582). */
+export const holdFirst = (): Omit<CardQuery, "limit"> => ({
   statuses: ["hold"],
   search: "",
   filters: NO_FILTERS,
-  sort: { key: "cost_cents", ascending: false },
-};
+  sort: can("see_cost") ? { key: "cost_cents", ascending: false } : { key: "description", ascending: true },
+});
 
 /** What one of Sabo's jobs can do today, for the Overview (issue 199). */
 export interface Today {

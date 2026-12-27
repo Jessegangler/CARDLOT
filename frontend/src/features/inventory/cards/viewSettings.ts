@@ -5,6 +5,7 @@
  */
 
 import { getJson, putJson } from "../../../lib/apiClient";
+import { can } from "../../../lib/whoIsIn";
 import type { CardFilters } from "./cardsApi";
 import { FLAG_FILTERS, LIST_FILTERS, NO_FILTERS, VIEWS } from "./cardTableLogic";
 import { cleanColumns, type ColumnKey } from "./columns";
@@ -22,6 +23,8 @@ export interface ViewSettings {
   columns: ColumnKey[];
 }
 
+const mayFilter = (key: string) => can("see_cost") || !(key.startsWith("cost_") || key.startsWith("extra_"));
+
 type Saved = Record<string, unknown>;
 
 export function cleanSettings(saved: unknown): ViewSettings {
@@ -37,6 +40,7 @@ function asRecord(value: unknown): Saved {
   return typeof value === "object" && value !== null ? (value as Saved) : {};
 }
 
+/** Without the filters that ask for a cost, for someone who may not see it: the server refuses those (#582). */
 function cleanFilters(saved: Saved): CardFilters {
   const filters = { ...NO_FILTERS };
   for (const { key } of LIST_FILTERS) {
@@ -44,9 +48,9 @@ function cleanFilters(saved: Saved): CardFilters {
     if (Array.isArray(values)) filters[key] = values.filter((value) => typeof value === "string");
   }
   for (const { key } of FLAG_FILTERS) if (typeof saved[key] === "boolean") filters[key] = saved[key];
-  for (const key of AMOUNTS) if (Number.isInteger(saved[key])) filters[key] = saved[key] as number;
+  for (const key of AMOUNTS) if (mayFilter(key) && Number.isInteger(saved[key])) filters[key] = saved[key] as number;
   for (const key of DAYS) if (/^\d{4}-\d{2}-\d{2}$/.test(String(saved[key]))) filters[key] = saved[key] as string;
-  for (const key of EXTRAS) if (typeof saved[key] === "string") filters[key] = saved[key] || null;
+  for (const key of EXTRAS) if (mayFilter(key) && typeof saved[key] === "string") filters[key] = saved[key] || null;
   return filters;
 }
 

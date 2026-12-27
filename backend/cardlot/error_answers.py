@@ -37,7 +37,8 @@ def add_error_answers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _malformed_request_response)
 
 
-def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResponse:
+def _bookkeeping_error_response(request: Request, error: BookkeepingError) -> JSONResponse:
+    request.state.figures_in_error = error.figures  # for visibility.py
     status = next(code for error_type, code in HTTP_STATUS_BY_ERROR if isinstance(error, error_type))
     return JSONResponse(status_code=status, content={"detail": str(error)})
 

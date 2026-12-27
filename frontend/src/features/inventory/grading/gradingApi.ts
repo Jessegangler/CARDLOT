@@ -57,7 +57,8 @@ export interface SentCard {
   serial: string;
   description: string;
   /** What sending it added to its cost, or null when it isn't known. */
-  added_cents: number | null;
+  /** Left out for someone who may not see it (#582). */
+  added_cents?: number | null;
 }
 
 /** The entry that booked the fee. */

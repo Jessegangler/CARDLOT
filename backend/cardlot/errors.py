@@ -1,8 +1,24 @@
 """Errors the app shows to the user in plain words."""
 
+from __future__ import annotations
+
+import enum
+
+
+class Figures(enum.StrEnum):
+    """Whose amounts a message names (#437): visibility.py takes them out for a person who may not see them."""
+
+    TYPED = "typed"  # what the person just typed, or no secret, such as eBay's lowest price
+    COST = "cost"  # what cards cost
+    BOOKS = "books"  # anything else, so a message that doesn't say is the strictest
+
 
 class BookkeepingError(Exception):
     """A rule was broken (unbalanced entry, locked month, wrong role...). The message is shown as is."""
+
+    def __init__(self, message: str = "", figures: Figures = Figures.BOOKS) -> None:
+        super().__init__(message)
+        self.figures = figures
 
 
 class PermissionDenied(BookkeepingError):

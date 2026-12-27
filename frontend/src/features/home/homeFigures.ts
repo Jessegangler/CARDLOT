@@ -69,7 +69,8 @@ export const FIGURES: Record<FigureId, FigureKind> = {
     needs: "see_cost",
     source: "inventory",
     hint: "what the cards in stock cost",
-    words: ({ inventory }) => inventory && money(inventory.cost_in_stock_cents),
+    words: ({ inventory }) =>
+      inventory?.cost_in_stock_cents === undefined ? null : money(inventory.cost_in_stock_cents),
   },
   listed: {
     name: "Cards listed",

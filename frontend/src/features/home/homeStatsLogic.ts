@@ -1,6 +1,6 @@
 // The numbers behind Home's two boxes when opened (#137), kept apart from the components (HomeStatsOpen.tsx).
 
-import type { CardRow } from "../inventory/cards/cardsApi";
+import { costOfCard, type CardRow } from "../inventory/cards/cardsApi";
 import { BEGINNING, buckets, datesLabel, dayLabel, daysIn, type DateRange } from "../performance/dateRange";
 import type { Sale } from "../performance/performanceApi";
 import { total } from "../performance/salesLogic";
@@ -37,7 +37,7 @@ export function listingsSummary(cards: CardRow[], today: string) {
   return {
     count: cards.length,
     asking: cards.reduce((sum, card) => sum + (card.listed_price_cents ?? 0), 0),
-    cost: cards.reduce((sum, card) => sum + card.cost_cents, 0),
+    cost: cards.reduce((sum, card) => sum + costOfCard(card), 0),
     long: cards.filter((card) => (daysListed(card, today) ?? 0) >= LONG_LISTED_DAYS).length,
   };
 }

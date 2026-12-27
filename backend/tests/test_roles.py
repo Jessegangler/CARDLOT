@@ -14,7 +14,7 @@ from cardlot.services.auth import create_user, hash_password
 
 
 def add(client, username, role):
-    """Straight into the database: the new roles can't be given yet (roles.FIGURES_ARE_LEFT_OUT)."""
+    """Straight into the database, whatever its role."""
     with session_scope(client.app.state.session_factory) as session:
         person = User(username=username, role=role, password_hash=hash_password(TEST_PASSWORD))
         session.add(person)
@@ -30,11 +30,6 @@ def approver(client):
 @pytest.fixture
 def partner_id(client):
     return add(client, "test-partner", Role.PARTNER)
-
-
-@pytest.fixture
-def figures_are_left_out(monkeypatch):
-    monkeypatch.setattr(roles, "FIGURES_ARE_LEFT_OUT", True)
 
 
 def give(client, headers, user_id, **access):
@@ -76,10 +71,13 @@ def test_a_tick_counts_from_the_next_click_and_is_in_history(client, approver, p
 
 
 @pytest.mark.parametrize("access", [{"role": "seller"}, {"role": "partner", "removed": ["see_books"]}])
-def test_nobody_gets_a_role_that_hides_figures_before_the_server_hides_them(client, approver, partner_id, access):
+def test_nobody_gets_a_role_that_hides_figures_before_the_server_hides_them(
+    client, approver, partner_id, access, monkeypatch
+):
+    monkeypatch.setattr(roles, "FIGURES_ARE_LEFT_OUT", False)
     refused = give(client, approver, partner_id, **access)
 
-    assert refused.status_code == 400 and "can't be given yet" in refused.json()["detail"]
+    assert refused.status_code == 400 and refused.json()["detail"]
     if "removed" not in access:
         assert client.patch(f"/api/users/{partner_id}", json=access, headers=approver).status_code == 400
     with client.app.state.session_factory() as session, pytest.raises(BookkeepingError, match="can't be given yet"):
@@ -121,15 +119,20 @@ def test_the_business_makes_its_own_role(client, approver, partner_id):
     assert client.get("/api/inventory/cards", headers=partner).status_code == 200
     assert client.get(day["mileage"], headers=partner).status_code == 403
 
-    # Changing the role changes who has it, at once, and hiding figures is refused here too.
+    # Changing the role changes who has it, at once.
     more = body | {"permissions": [*seen, "see_mileage"]}
     assert client.put(f"/api/roles/{role['id']}", json=more, headers=approver).status_code == 200
     assert client.get(day["mileage"], headers=partner).status_code == 200
     has = client.get(f"/api/users/{partner_id}/permissions", headers=approver).json()["permissions"]
     assert has == ["see_cards", "see_cost", "buy", "see_books", "see_mileage"]
-    fewer = body | {"permissions": ["see_cards"]}
-    assert client.put(f"/api/roles/{role['id']}", json=fewer, headers=approver).status_code == 400
+    # A cost can't be hidden from whoever sees the books.
+    books_only = body | {"permissions": ["see_cards", "see_books"]}
+    refused = client.put(f"/api/roles/{role['id']}", json=books_only, headers=approver)
+    assert refused.status_code == 400 and "is needed for" in refused.json()["detail"]
     assert client.get("/api/bookkeeping/accounts", headers=partner).status_code == 200
+    fewer = body | {"permissions": ["see_cards"]}
+    assert client.put(f"/api/roles/{role['id']}", json=fewer, headers=approver).status_code == 200
+    assert client.get("/api/bookkeeping/accounts", headers=partner).status_code == 403
 
     assert client.delete(f"/api/roles/{role['id']}", headers=approver).status_code == 400
     assert give(client, approver, partner_id, role="partner").status_code == 200
@@ -144,7 +147,7 @@ def test_the_screens_hear_what_a_person_may_do_and_which_roles_can_be_given(clie
     before = client.get("/api/auth/me", headers=partner).json()
     assert "keep_books" in before["permissions"] and "post" not in before["permissions"]
     offered = client.get("/api/roles", headers=approver).json()["ready_made"]
-    assert [each["role"] for each in offered if each["available"]] == ["approver", "partner", "accountant"]
+    assert len(offered) == len(Role) and all(each["available"] for each in offered)
 
     # The same session, without signing in again: the next click already counts the new role.
     contact = {"name": "TEST Contact"}
@@ -157,7 +160,7 @@ def test_the_screens_hear_what_a_person_may_do_and_which_roles_can_be_given(clie
     assert all("permissions" not in person for person in everyone)
 
 
-def test_each_new_role_can_be_given_once_figures_are_left_out(client, approver, partner_id, figures_are_left_out):
+def test_each_new_role_can_be_given(client, approver, partner_id):
     for role in ("manager", "seller", "lister", "helper"):
         assert client.patch(f"/api/users/{partner_id}", json={"role": role}, headers=approver).status_code == 200
 

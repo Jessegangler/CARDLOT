@@ -12,7 +12,7 @@ from .db import start_transaction
 from .errors import BookkeepingError, NotSignedIn, PasswordNeeded, PermissionDenied, SomeoneElseNow
 from .front_desk.headers import PASSWORD_AT, PERSON, SECOND_STEP, SUPPORT, YES
 from .models import User
-from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
+from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, permissions_of, require, shows_figures
 from .services import desk_people, second_step, see_as, support
 from .services.auth import DEVICE_KEPT_FOR, counts_still, typed_password_lately, user_for_token
 
@@ -274,6 +274,7 @@ def check_permission(request: Request, session: DbSession) -> None:
     needed = ROUTE_PERMISSIONS.get((request.method, route.path)) if route is not None else None
     if needed is None:
         raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
+    request.state.route = route  # for visibility.py, with what this person may see
     if needed is not Permission.OPEN:
         signed_in = person_signed_in(request, session)
         if support.is_support(signed_in) and request.method != ONLY_READS:
@@ -284,6 +285,7 @@ def check_permission(request: Request, session: DbSession) -> None:
             check_account_to_go_back(request, session, signed_in)
             return
         user = current_user(request, session)
+        request.state.may = permissions_of(user)  # while someone sees it as another person: what that person may see
         if route.path != WHO_IS_IN:
             check_account(request, user)
         if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, signed_in):
@@ -298,6 +300,8 @@ def check_permission(request: Request, session: DbSession) -> None:
         asks = request.app.state.sign_in_required and (request.method, route.path) in ASKS_PASSWORD_AGAIN
         if asks and not password_typed_lately(request, session):
             raise PasswordNeeded("Type your password again first.")
+        if getattr(request.state, "sent_a_hidden_amount", False) and not shows_figures(request.state.may):
+            raise BookkeepingError("An amount in this is hidden from you ($•••). Type that part again.")
         if request.method != ONLY_READS and not route.path.startswith(SAVES_IN_ITS_OWN_TIME):
             start_transaction(session)
             # Their login may have been switched off, or signed out, during the wait.

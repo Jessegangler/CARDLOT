@@ -112,11 +112,12 @@ export interface OpenShow {
   /** The lot for what we buy here, unless someone types another one: the event's name. */
   lot: string;
   /** What should be in the box now: start + cash sales and cash from trades - cash we paid. */
-  expected_cash_cents: number;
+  /** Left out, like the cash counted and the buys, for someone who may not see costs (#582). */
+  expected_cash_cents?: number;
   /** Only once it is closed. */
-  counted_cash_cents: number | null;
+  counted_cash_cents?: number | null;
   sales: ShowSale[];
-  buys: ShowBuy[];
+  buys?: ShowBuy[];
   drafts: UnfinishedEntry[];
   /** Where the show is, for the sales tax. Empty: the business's own state, and the state's usual rate. */
   tax_state: string;
@@ -151,8 +152,9 @@ export function showTotals(show: OpenShow): ShowTotals {
   const total = (sales: ShowSale[]) => sales.reduce((sum, sale) => sum + sale.total_cents, 0);
   const named = Object.keys(SHOW_PAYMENT_LABELS) as ShowPayment[];
   const payments = [...new Set([...named, ...show.sales.map((sale) => sale.payment_method)])];
-  const trades = show.buys.filter((buy) => buy.cards_out.length > 0);
-  const buys = show.buys.filter((buy) => buy.cards_out.length === 0);
+  const everyBuy = show.buys ?? [];
+  const trades = everyBuy.filter((buy) => buy.cards_out.length > 0);
+  const buys = everyBuy.filter((buy) => buy.cards_out.length === 0);
   const price = (some: ShowBuy[]) => some.reduce((sum, buy) => sum + buy.price_cents, 0);
   const cards = (some: ShowBuy[]) => some.reduce((sum, buy) => sum + (buy.pile_count || buy.cards.length), 0);
   return {
@@ -178,7 +180,7 @@ export function showTotals(show: OpenShow): ShowTotals {
 
 /** Did the server save what was sent with this id? */
 export function hasSaved(show: OpenShow, clientId: string): boolean {
-  return [show, ...show.sales, ...show.buys].some((one) => one.client_id === clientId);
+  return [show, ...show.sales, ...(show.buys ?? [])].some((one) => one.client_id === clientId);
 }
 
 /** An id the server hasn't seen. `crypto.randomUUID` is missing on a phone that opens CARDLOT without https. */

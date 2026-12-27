@@ -39,8 +39,7 @@ class SearchOut(BaseModel):
 
 
 @router.get("")
-def search(session: DbSession, _user: CurrentUser, q: Annotated[str, Query(max_length=120)] = "") -> SearchOut:
-    """Every signed-in person may see every kind here: partners work on all of them and the accountant reads them
-    all. A kind someone may not see would be left out here, on the server."""
-    groups = [GroupOut.model_validate(asdict(group)) for group in search_everything(session, q)]
+def search(session: DbSession, user: CurrentUser, q: Annotated[str, Query(max_length=120)] = "") -> SearchOut:
+    """A kind someone may not see is left out by the service, with its total."""
+    groups = [GroupOut.model_validate(asdict(group)) for group in search_everything(session, user, q)]
     return SearchOut(query=" ".join(q.split()), groups=groups)

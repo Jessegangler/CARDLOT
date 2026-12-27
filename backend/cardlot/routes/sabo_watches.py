@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
+from ..models import User
 from ..permissions import Permission, require
 from ..services import business, features, sabo_watches
 
@@ -76,8 +77,8 @@ def _watch_out(state: sabo_watches.WatchState, off: list[str]) -> WatchOut:
     )
 
 
-def _suggestions_out(session: DbSession) -> SuggestionsOut:
-    found = sabo_watches.suggestions(session, business.today(session))
+def _suggestions_out(session: DbSession, user: User) -> SuggestionsOut:
+    found = sabo_watches.suggestions(session, user, business.today(session))
     return SuggestionsOut(
         suggestions=[
             SuggestionOut(
@@ -97,9 +98,9 @@ def _suggestions_out(session: DbSession) -> SuggestionsOut:
 
 
 @router.get("/watches")
-def list_watches(session: DbSession, _user: CurrentUser) -> list[WatchOut]:
+def list_watches(session: DbSession, user: CurrentUser) -> list[WatchOut]:
     off = features.turned_off(session)
-    return [_watch_out(state, off) for state in sabo_watches.watch_states(session)]
+    return [_watch_out(state, off) for state in sabo_watches.states_for(session, user)]
 
 
 @router.patch("/watches/{key}")
@@ -112,8 +113,8 @@ def change_watch(key: str, body: WatchIn, session: DbSession, user: CurrentUser)
 
 
 @router.get("/suggestions")
-def list_suggestions(session: DbSession, _user: CurrentUser) -> SuggestionsOut:
-    return _suggestions_out(session)
+def list_suggestions(session: DbSession, user: CurrentUser) -> SuggestionsOut:
+    return _suggestions_out(session, user)
 
 
 @router.post("/suggestions/check")
@@ -122,11 +123,11 @@ def check_now(session: DbSession, user: CurrentUser) -> SuggestionsOut:
     require(user, "ask Sabo to look again", Permission.LIST_ON_EBAY)
     sabo_watches.run_checks(session, business.today(session))
     session.commit()
-    return _suggestions_out(session)
+    return _suggestions_out(session, user)
 
 
 @router.post("/suggestions/{finding_id}/not-now")
 def not_now(finding_id: int, session: DbSession, user: CurrentUser) -> SuggestionsOut:
     sabo_watches.not_now(session, user, finding_id, business.today(session))
     session.commit()
-    return _suggestions_out(session)
+    return _suggestions_out(session, user)

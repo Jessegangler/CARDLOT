@@ -297,13 +297,15 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             field(fact.name, factInput(fact), values[fact.name]),
           )}
           {FLAG_FIELDS.map(({ name }) => field(name, pick(name, [YES]), values[name]))}
-          <div className="card-field">
-            <span className="lbl">Total cost (changes only through bookkeeping)</span>
-            <span className="card-field-value">
-              {formatCents(card.cost_cents)}
-              {card.group_count > 1 ? ` for ${card.group_count} cards` : ""}
-            </span>
-          </div>
+          {card.cost_cents === undefined ? null : (
+            <div className="card-field">
+              <span className="lbl">Total cost (changes only through bookkeeping)</span>
+              <span className="card-field-value">
+                {formatCents(card.cost_cents)}
+                {card.group_count > 1 ? ` for ${card.group_count} cards` : ""}
+              </span>
+            </div>
+          )}
           <CardMoney card={card} />
           {card.not_received_on ? (
             <div className="card-field">

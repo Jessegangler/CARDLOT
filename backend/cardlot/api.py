@@ -129,6 +129,7 @@ from .services.updates import UpdateChecker, UpdateNews, running_version
 from .services.youtube_connection import YouTubeConnection
 from .sign_in_keys import KeyFileProblem, SignInKeys
 from .troubles import CountSlowPages, Troubles
+from .visibility import HiddenFigures
 
 logger = logging.getLogger(__name__)
 
@@ -242,6 +243,7 @@ def create_app(
         ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
 
     app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan, dependencies=[Depends(check_permission)])
+    app.add_middleware(HiddenFigures)
     app.state.session_factory = session_factory
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir

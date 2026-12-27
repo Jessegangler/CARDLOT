@@ -29,8 +29,8 @@ def test_the_tax_comes_out_of_the_price_and_the_two_add_up():
 
 def test_the_example_jesse_gave():
     cards = [card(asking=6000), card(asking=1200), card(asking=800)]
-    pile = Part(pile_weight(Pool(1000, 10000), 20))  # 20 low-value cards that cost $0.10 each on average
-    parts = [Part(card_weight(each)) for each in cards]
+    pile = Part(pile_weight(Pool(1000, 10000), 20, by_cost=True))  # 20 low-value cards that cost $0.10 each on average
+    parts = [Part(card_weight(each, by_cost=True)) for each in cards]
     assert split_total(6000, [*parts, pile]) == ([4142, 690, 690, 138], 340)
 
 
@@ -46,7 +46,7 @@ def test_the_example_jesse_gave():
     ],
 )
 def test_a_card_counts_by_its_price_range(one, weight):
-    assert card_weight(one) == weight
+    assert card_weight(one, by_cost=True) == weight
 
 
 def test_the_others_share_what_is_left_of_a_price_that_was_set():

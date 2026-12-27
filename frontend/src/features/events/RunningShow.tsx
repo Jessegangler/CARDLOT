@@ -124,7 +124,8 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
               </div>
             ) : null}
             <WrapUpPanel
-              expectedCents={show.has_cash_box ? show.expected_cash_cents : null}
+              hasCashBox={show.has_cash_box}
+              expectedCents={show.expected_cash_cents}
               unfinished={unfinished}
               busy={busy}
               onClose={(countedCents) => void run(() => update(() => closeShow(show.id, countedCents)))}

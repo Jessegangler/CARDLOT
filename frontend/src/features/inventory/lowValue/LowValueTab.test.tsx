@@ -18,7 +18,7 @@ import {
   takeOutNote,
 } from "./lowValueLogic";
 
-const POOL: LowValueCards = {
+const POOL = {
   cards: 1000,
   cost_cents: 5000,
   no_lot_cents: 3000,
@@ -41,7 +41,7 @@ const POOL: LowValueCards = {
       entry_status: null,
     },
   ],
-};
+} satisfies LowValueCards;
 
 const LOT: Lot = {
   lot: "TEST lot",

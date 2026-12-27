@@ -2,7 +2,7 @@
 
 import { formatCents } from "../purchase/purchaseLogic";
 import type { LowValueCards } from "./lowValueApi";
-import { averageCost, averagePrice } from "./lowValueLogic";
+import { averageCost, averagePrice, withCost, withPrice } from "./lowValueLogic";
 
 /** "2026-12" as "December 2026". */
 function monthLabel(month: string): string {
@@ -23,12 +23,15 @@ export function SlowStock({ pool }: { pool: LowValueCards }) {
 
 export function SoldPrices({ pool }: { pool: LowValueCards }) {
   if (pool.sold.length === 0) return null;
+  const known = withCost(pool);
+  const prices = withPrice(pool.sold);
   return (
     <section className="card">
-      <div className="lbl">What they sell for</div>
+      <div className="lbl">{prices ? "What they sell for" : "Sold each month"}</div>
       <div className="low-value-intro">
-        {averagePrice(pool.sold)} a card on average, and the ones you have cost {averageCost(pool)} each. Sold by count
-        and in binders, without tax, before selling fees.
+        {prices ? `${averagePrice(prices)} a card on average` : ""}
+        {known ? `, and the ones you have cost ${averageCost(known)} each` : ""}
+        {prices ? ". Sold by count and in binders, without tax, before selling fees." : "Sold by count and in binders."}
       </div>
       <table className="purchase-lines">
         <tbody>
@@ -36,8 +39,12 @@ export function SoldPrices({ pool }: { pool: LowValueCards }) {
             <tr key={month.month}>
               <td>{monthLabel(month.month)}</td>
               <td className="amount">{month.cards.toLocaleString("en-US")} cards</td>
-              <td className="amount">{formatCents(month.price_cents)}</td>
-              <td className="amount">{averagePrice([month])} each</td>
+              {month.price_cents === undefined ? null : (
+                <>
+                  <td className="amount">{formatCents(month.price_cents)}</td>
+                  <td className="amount">{averagePrice([{ ...month, price_cents: month.price_cents }])} each</td>
+                </>
+              )}
             </tr>
           ))}
         </tbody>

@@ -88,8 +88,10 @@ const overOrShort = (cents: number) =>
 
 /** After the count, a change in cash also changes what was over or short. `newCash` is what goes in the box now. */
 function CountNote({ show, entry, newCash }: { show: OpenShow; entry: ShowSale | ShowBuy; newCash: number }) {
-  if (show.counted_cash_cents === null) return null;
-  const before = show.counted_cash_cents - show.expected_cash_cents;
+  const { counted_cash_cents: counted, expected_cash_cents: expected } = show;
+  // Not counted yet, or not for this person to see (#582).
+  if (counted === null || counted === undefined || expected === undefined) return null;
+  const before = counted - expected;
   const after = before + cashInBox(entry) - newCash;
   if (after === before) return null;
   return (

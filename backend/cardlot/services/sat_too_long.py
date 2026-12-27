@@ -121,13 +121,18 @@ def sat_too_long(
     session: Session, today: date, no_season_days: int = NO_SEASON_DAYS, cheap_cents: int = CHEAP_CENTS
 ) -> list[Purchase]:
     """Each purchase with cards that have sat too long, oldest first."""
-    return [purchase for purchase, _rows in with_their_cards(session, today, no_season_days, cheap_cents)]
+    return [purchase for purchase, _rows in with_their_cards(session, today, no_season_days, cheap_cents, by_cost=True)]
 
 
 def with_their_cards(
-    session: Session, today: date, no_season_days: int = NO_SEASON_DAYS, cheap_cents: int = CHEAP_CENTS
+    session: Session,
+    today: date,
+    no_season_days: int = NO_SEASON_DAYS,
+    cheap_cents: int = CHEAP_CENTS,
+    *,
+    by_cost: bool,
 ) -> list[tuple[Purchase, list[CardRow]]]:
-    """``sat_too_long``, each purchase with its cards by serial."""
+    """``sat_too_long``, each purchase with its cards by serial. Without ``by_cost`` no price says what a card cost."""
     by_sport = seasons(session)
     cards = session.execute(
         select(
@@ -167,7 +172,7 @@ def with_their_cards(
                 cards=sum(card.group_count for card in found),
                 cheap=all(_price(card) < cheap_cents for card in found),
             ),
-            [_card_row(card, ages[card.purchase_date, card.sport]) for card in found],
+            [_card_row(card, ages[card.purchase_date, card.sport], by_cost) for card in found],
         )
         for (bought, lot), found in sorted(groups.items())
     ]
@@ -195,7 +200,7 @@ class CardRow:
     serial: str
     description: str
     status: str
-    price_cents: int
+    price_cents: int | None  # without an asking price its cost, or null for someone who may not see that
     owned: str  # "Owned 480 days, through 1 full season"
     suggestion: str
 
@@ -209,7 +214,8 @@ def suggestion(card: Row) -> str:
     return "List it, or take it to a show"
 
 
-def _card_row(card: Row, owned: Age) -> CardRow:
+def _card_row(card: Row, owned: Age, by_cost: bool) -> CardRow:
+    price_cents = _price(card) if by_cost else card.listed_price_cents
     return CardRow(
-        card.id, card.serial, card.description, card.status.value, _price(card), owned.words(), suggestion(card)
+        card.id, card.serial, card.description, card.status.value, price_cents, owned.words(), suggestion(card)
     )

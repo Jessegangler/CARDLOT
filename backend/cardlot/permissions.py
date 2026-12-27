@@ -127,6 +127,43 @@ READY_MADE: dict[Role, frozenset[Permission]] = {
 }
 
 
+# What can't be done without seeing the figures it is about: a purchase is a cost, and the bookkeeping, the business
+# papers and a backup hold everything. A refund is refused above the card's price, so trying amounts finds that price.
+_NEED_COST = {
+    Permission.SEE_BOOKS,
+    Permission.REFUND,
+    Permission.BULK_CHANGE,
+    Permission.IMPORT_CARDS,
+    Permission.BUY,
+    Permission.GOALS,
+}
+_NEED_BOOKS = {
+    Permission.KEEP_BOOKS,
+    Permission.SEE_OWNERS,
+    Permission.SET_UP_BOOKS,
+    Permission.POST,
+    Permission.TAX_DOCUMENTS,
+    Permission.DOCUMENTS,
+    Permission.CONNECT,
+    Permission.ACCOUNT,
+}
+
+
+def out_of_reach(permissions: frozenset[Permission]) -> tuple[Permission, frozenset[Permission]] | None:
+    """The permission to see figures that is missing, and those that can't be had without it. None when all is well."""
+    if Permission.SEE_COST not in permissions and (without := permissions & (_NEED_COST | _NEED_BOOKS)):
+        return Permission.SEE_COST, without
+    if Permission.SEE_BOOKS not in permissions and (without := permissions & _NEED_BOOKS):
+        return Permission.SEE_BOOKS, without
+    return None
+
+
+def _in_reach(permissions: frozenset[Permission]) -> frozenset[Permission]:
+    while missing := out_of_reach(permissions):
+        permissions -= missing[1]
+    return permissions
+
+
 def shows_figures(permissions: frozenset[Permission]) -> bool:
     """They may see every cost, profit and bank figure, so no answer of the server shows them too much."""
     return {Permission.SEE_COST, Permission.SEE_BOOKS} <= permissions
@@ -138,9 +175,10 @@ def known(names: Iterable[str] | None) -> frozenset[Permission]:
 
 
 def permissions_of(user: User) -> frozenset[Permission]:
-    """Their role, with what was ticked on and off for them alone."""
+    """Their role, with what was ticked on and off for them alone. What can't be had without seeing its figures counts
+    for nothing, however it got there: History, for one, holds the profit goals and what cards cost (#582)."""
     role = known(user.business_role.permissions) if user.business_role else READY_MADE[user.role]
-    return (role | known(user.permissions_added)) - known(user.permissions_removed)
+    return _in_reach((role | known(user.permissions_added)) - known(user.permissions_removed))
 
 
 def may(user: User | None, permission: Permission) -> bool:
@@ -266,7 +304,6 @@ _ROUTES: dict[Permission, str] = {
         G /sabo/cards/{card_id}/listing-preview
         G /sabo/seasons
         G /sabo/sat-too-long
-        G /sabo/listed-prices
         G /sabo/still-live
         G /sabo/double-sales
         G /sabo/listed-now
@@ -278,12 +315,11 @@ _ROUTES: dict[Permission, str] = {
         G /search
     """,
     Permission.SEE_COST: """
+        G /sabo/listed-prices
         G /purchase-draft
         P /sabo/price-checks
         P /sabo/table-prices
-        G /card-shows/{show_id}/booking
         G /card-shows/{show_id}/results
-        G /card-shows/{show_id}/table-fees
         G /performance/purchases
         G /performance/sales
         G /performance/avoidable-costs
@@ -411,6 +447,8 @@ _ROUTES: dict[Permission, str] = {
         P /inventory/grading
     """,
     Permission.SEE_BOOKS: """
+        G /card-shows/{show_id}/booking
+        G /card-shows/{show_id}/table-fees
         G /connections
         P /connections/{service}/check
         G /performance/expenses

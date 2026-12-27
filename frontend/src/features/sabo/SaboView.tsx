@@ -71,14 +71,19 @@ export function SaboView({ v }: ViewProps) {
           </section>
           {uses("ebay") ? (
             <>
-              <section className="sbSec" aria-label="Prices to look at" style={{ marginBottom: "10px" }}>
+              <section
+                className="sbSec"
+                aria-label="Prices to look at"
+                style={{ marginBottom: "10px" }}
+                hidden={!can("see_cost")}
+              >
                 <h2 className="h2" style={{ margin: "0", fontSize: "26px" }}>
                   Prices to look at
                 </h2>
                 <div className="sbWhat">
                   Listed cards against what we sold the same card for ourselves, away from eBay, in the last 180 days.
                 </div>
-                <ListedPrices />
+                {can("see_cost") ? <ListedPrices /> : null}
               </section>
               {can("see_cost") ? <SaboSeller /> : null}
             </>

@@ -5,6 +5,8 @@
  */
 
 import type { BundleBox } from "../../settings/businessApi";
+import { can } from "../../../lib/whoIsIn";
+import { costOfCard } from "../cards/cardsApi";
 import type { ShowCard, StreamShow } from "./whatnotApi";
 
 export type Mark = "sold" | "no_bids" | "cancelled";
@@ -37,8 +39,8 @@ export interface Stream {
   last: ShowCard | null;
   soldCount: number;
   soldCents: number;
-  /** What the sold cards cost us. */
-  costCents: number;
+  /** What the sold cards cost us. Null for someone who may not see it (#582). */
+  costCents: number | null;
 }
 
 export function streamOf(show: StreamShow): Stream {
@@ -58,7 +60,7 @@ export function streamOf(show: StreamShow): Stream {
     last,
     soldCount: sold.length,
     soldCents: sold.reduce((sum, row) => sum + (row.mark_cents ?? 0), 0),
-    costCents: sold.reduce((sum, row) => sum + row.card.cost_cents, 0),
+    costCents: can("see_cost") ? sold.reduce((sum, row) => sum + costOfCard(row.card), 0) : null,
   };
 }
 
