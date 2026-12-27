@@ -69,6 +69,7 @@ _FIELDS: dict[Permission, str] = {
         inventory_summary.SoldFigures: sales_cents profit_cents
         inventory_summary.SportStock: cost_cents
         low_value_cards.ExpectedOut: cost_cents
+        opening.Opening: cost_cents
         low_value_cards.LowValueOut: cost_cents no_lot_cents
         low_value_cards.MonthSoldOut: price_cents
         low_value_cards.MoveOut: cost_cents
@@ -161,6 +162,7 @@ _FIELDS: dict[Permission, str] = {
         low_value_cards.MoveOut: cards
         low_value_cards.PileOut: asking_price_cents cards
         low_value_cards.Pool: cards
+        opening.Opening: cards
         owners.ShareOut: share
         owners.SharesOut: whole
         people.PersonOut: open_todos

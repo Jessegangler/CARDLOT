@@ -33,6 +33,7 @@ STATUS_WORDS = {
     CardStatus.SOLD: "sold",
     CardStatus.LOST: "lost or gone",
     CardStatus.GIVEN_AWAY: "given away",
+    CardStatus.OPENED: "opened",
 }
 CHANNEL_WORDS = {
     Channel.EBAY: " on eBay",

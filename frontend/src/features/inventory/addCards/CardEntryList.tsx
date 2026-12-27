@@ -1,6 +1,7 @@
 // The cards on an add-inventory form: the scan bar, then one block of boxes per card. New purchase and Bulk add share it.
 
 import "./addCards.css";
+import { isSealed } from "../cards/kinds";
 import { CardBasics, CardMore, ScanNote } from "./CardEntryFields";
 import {
   entryProblems,
@@ -24,9 +25,12 @@ interface Props {
   askCount: boolean;
   /** What the price box asks for: a card a partner puts in was not bought. */
   priceLabel?: string;
+  /** What a row still needs, when that isn't what a purchase needs. */
+  problemsOf?: (entry: CardEntry) => string[];
 }
 
-export function CardEntryList({ entries, change, shared, many, askCount, priceLabel = "Price paid" }: Props) {
+export function CardEntryList(props: Props) {
+  const { entries, change, shared, many, askCount, priceLabel = "Price paid", problemsOf = entryProblems } = props;
   const changeOne = (id: string) => (update: (entry: CardEntry) => CardEntry) =>
     change((all) => all.map((entry) => (entry.id === id ? update(entry) : entry)));
 
@@ -43,7 +47,7 @@ export function CardEntryList({ entries, change, shared, many, askCount, priceLa
       <ScanBar onScans={addScans} />
       {entries.map((entry, index) => {
         const name = `Card ${index + 1}`;
-        const missing = entryProblems(entry);
+        const missing = problemsOf(entry);
         // A box to check must not stay hidden. This goes by the scan, so fixing the box doesn't fold it away again.
         const open = !many || Boolean(entry.reading?.unsure.length);
         const more = <CardMore entry={entry} name={name} change={changeOne(entry.id)} startOpen={open} />;
@@ -68,7 +72,7 @@ export function CardEntryList({ entries, change, shared, many, askCount, priceLa
                 entry={entry}
                 name={name}
                 change={changeOne(entry.id)}
-                askCount={askCount}
+                askCount={askCount || isSealed(entry.kind)}
                 priceLabel={priceLabel}
               />
             </div>

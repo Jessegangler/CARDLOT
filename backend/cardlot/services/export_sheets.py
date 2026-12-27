@@ -76,6 +76,7 @@ STATUS_WORDS = {
     CardStatus.SOLD: "Sold",
     CardStatus.LOST: "Lost",
     CardStatus.GIVEN_AWAY: "Given away",
+    CardStatus.OPENED: "Opened",
 }
 KIND_WORDS = {
     CardKind.SPORTS: "Sports card",

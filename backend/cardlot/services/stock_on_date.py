@@ -6,6 +6,9 @@ counts like a posted entry here, because the card has already moved.
 
 Some changes have no entry that names the card, so they have a date of their own: a card made from the low-value pile, a
 card from the inventory sheet, and a card sold in a Whatnot stream whose payout is not in yet.
+
+Opening a sealed box has no entry either. The purchase names only the box, at its full cost, so on a day before that
+purchase the box takes back the cost that its cards got, and the cards are left out.
 """
 
 from __future__ import annotations
@@ -25,6 +28,8 @@ from ..models import (
     JournalLine,
     LowValueMove,
     LowValuePile,
+    SealedOpening,
+    SealedOpeningCard,
     ShowResult,
     WhatnotShow,
     WhatnotShowCard,
@@ -63,6 +68,7 @@ def stock_on(session: Session, day: date) -> Stock:
     made_later = _made_from_pile_after(session, day)
     came_in_by_entry = _came_in_by_entry(session)
     sold_later = _sold_without_entry_after(session, day)
+    opened_cost, box_of, box_bought = _opened_boxes(session)
     cards = []
     # Only the columns it needs: loading whole cards takes seconds with a big inventory.
     ours = (
@@ -71,13 +77,17 @@ def stock_on(session: Session, day: date) -> Stock:
         .order_by(Card.serial)
     )
     for card in session.execute(ours):
-        if card.id in made_later:
+        box_id = box_of.get(card.id)
+        if card.id in made_later or box_id in made_later:
             continue
-        bought_later = card.purchase_date is not None and card.purchase_date > day
-        if bought_later and card.id not in came_in_by_entry:
+        purchase_date = card.purchase_date if box_id is None else box_bought[box_id]
+        bought_later = purchase_date is not None and purchase_date > day
+        if bought_later and (box_id is not None or card.id not in came_in_by_entry):
             continue
         in_stock = card.status in UNSOLD_STATUSES or card.id in sold_later
         cost_cents = (card.cost_cents if in_stock else 0) - booked_later[card.id]
+        if bought_later:
+            cost_cents += opened_cost[card.id]
         # A card that cost nothing has no entry to go by: it is listed while it is in stock.
         if cost_cents or (in_stock and not card.cost_cents and not bought_later):
             cards.append(CardInStock(card.serial, card.description, card.purchase_date, cost_cents))
@@ -103,6 +113,26 @@ def _made_from_pile_after(session: Session, day: date) -> set[int]:
     """Binders and cards logged from the low-value pile after ``day``: until then their cost was the pile's."""
     made = select(LowValueMove.card_id).where(LowValueMove.card_id.is_not(None), LowValueMove.move_date > day)
     return set(session.scalars(made))
+
+
+def _opened_boxes(session: Session) -> tuple[defaultdict[int, int], dict[int, int], dict[int, date | None]]:
+    """What each box gave to the cards that came out of it, the box of every card that came out, and the day each box
+    was bought. For a card from a box that came out of a case, that is the case."""
+    given: defaultdict[int, int] = defaultdict(int)
+    for box_id, cents in session.execute(select(SealedOpening.card_id, SealedOpening.cost_cents)):
+        given[box_id] += cents
+    came_out = select(SealedOpeningCard.card_id, SealedOpening.card_id).join(
+        SealedOpening, SealedOpening.id == SealedOpeningCard.opening_id
+    )
+    out_of = {card_id: box_id for card_id, box_id in session.execute(came_out)}
+    box_of = {}
+    for card_id, box_id in out_of.items():
+        # A box is always older than what came out of it, so this ends, also on rows that make no sense.
+        while out_of.get(box_id, box_id) < box_id:
+            box_id = out_of[box_id]
+        box_of[card_id] = box_id
+    boxes = select(Card.id, Card.purchase_date).where(Card.id.in_(select(SealedOpening.card_id)))
+    return given, box_of, {box_id: bought for box_id, bought in session.execute(boxes)}
 
 
 def _came_in_by_entry(session: Session) -> set[int]:

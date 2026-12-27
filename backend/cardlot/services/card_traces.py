@@ -10,9 +10,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 
-from sqlalchemy import JSON, Column, Text, cast, select
+from sqlalchemy import JSON, Column, ColumnElement, Text, cast, select
 from sqlalchemy.orm import Session
 
 from ..models import AuditLog, Base, Card, CardKind
@@ -41,6 +41,7 @@ WHAT_HAPPENED = {
     "card_show_drafts": "in a sale being typed at a card show",
     "lot_changes": "in a lot that was split, joined or renamed",
     "restored_cards": "changed by a restore",
+    "sealed_openings": "opened",
 }
 CHANGED = "changed or listed"
 ANYTHING_ELSE = "used somewhere else in CARDLOT"
@@ -64,13 +65,18 @@ def fingerprint_of_new(card: Card) -> str:
 
 def what_happened(session: Session, import_id: int) -> dict[str, str]:
     """The serials of the import's cards that something was done with since, and what, in a few words."""
-    cards = session.execute(select(CARDS).where(CARDS.c.inventory_import_id == import_id)).mappings().all()
+    return done_with(session, CARDS.c.inventory_import_id == import_id)
+
+
+def done_with(session: Session, which: ColumnElement[bool], besides: Collection[str] = ()) -> dict[str, str]:
+    """The same for other cards that got a fingerprint when they came in. ``besides``: tables that don't count."""
+    cards = session.execute(select(CARDS).where(which)).mappings().all()
     found: dict[str, str] = {}
     serial_of = {card["id"]: card["serial"] for card in cards}
     serials = set(serial_of.values())
-    for table, card_id, serial in _mentions(session, import_id):
+    for table, card_id, serial in _mentions(session, which):
         mentioned = serial_of.get(card_id, serial)
-        if mentioned in serials:
+        if mentioned in serials and table not in besides:
             found.setdefault(mentioned, WHAT_HAPPENED.get(table, ANYTHING_ELSE))
     for card in cards:
         if fingerprint(card) != card["import_fingerprint"]:
@@ -78,9 +84,9 @@ def what_happened(session: Session, import_id: int) -> dict[str, str]:
     return dict(sorted(found.items()))
 
 
-def _mentions(session: Session, import_id: int) -> Iterator[tuple[str, int, str]]:
+def _mentions(session: Session, which: ColumnElement[bool]) -> Iterator[tuple[str, int, str]]:
     """Every link from another table to one of the cards: the table, and the card's id or its serial."""
-    ids = select(CARDS.c.id).where(CARDS.c.inventory_import_id == import_id)
+    ids = select(CARDS.c.id).where(which)
     for table in Base.metadata.sorted_tables:
         if table in (CARDS, AuditLog.__table__):
             continue

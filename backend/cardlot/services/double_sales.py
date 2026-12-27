@@ -84,6 +84,7 @@ STATUS_WORDS = {
     CardStatus.WITH_SELLER: "handed to someone who sells it for us",
     CardStatus.LOST: "lost, damaged or given back",
     CardStatus.GIVEN_AWAY: "given away",
+    CardStatus.OPENED: "opened, and its cards were put in inventory",
 }
 
 
