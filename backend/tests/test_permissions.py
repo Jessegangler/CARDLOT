@@ -75,6 +75,9 @@ APPROVER_ONLY = """
     DELETE /business/logo
     PUT /business/bundle-box
     PUT /business/sports
+    GET /business/folders
+    POST /business/folders
+    PATCH /business/folders
     PUT /business/home-links
     PUT /business/usual-fees
     POST /business/selling-places

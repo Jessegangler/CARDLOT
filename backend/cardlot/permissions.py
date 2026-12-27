@@ -622,6 +622,9 @@ _ROUTES: dict[Permission, str] = {
         D /business/logo
         U /business/bundle-box
         U /business/sports
+        G /business/folders
+        P /business/folders
+        A /business/folders
         U /business/home-links
         U /business/usual-fees
         P /business/selling-places

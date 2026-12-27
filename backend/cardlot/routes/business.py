@@ -17,6 +17,7 @@ from ..services import (
     business,
     business_choices,
     business_logo,
+    document_folders,
     features,
     payment_fees,
     sales_tax,
@@ -344,6 +345,47 @@ def save_price_groups(body: list[int], session: DbSession, user: CurrentUser) ->
     tops = business_choices.save_price_group_tops(session, user, body)
     session.commit()
     return tops
+
+
+class FolderOut(BaseModel):
+    name: str
+    hidden: bool
+    fixed: bool  # the accountant's folders, which stay as they are
+
+
+class NewFolder(BaseModel):
+    name: str
+
+
+class FolderChange(BaseModel):
+    """``name`` is the folder as it is called now; only what else is sent changes."""
+
+    name: str
+    new_name: str | None = None
+    hidden: bool | None = None
+
+
+def _folders(folders: list[dict]) -> list[FolderOut]:
+    return [FolderOut(**each, fixed=each["name"] in document_folders.ACCOUNTANT_FOLDERS) for each in folders]
+
+
+@router.get("/folders")
+def get_folders(session: DbSession, _user: CurrentUser) -> list[FolderOut]:
+    return _folders(document_folders.all_folders(session))
+
+
+@router.post("/folders")
+def add_folder(body: NewFolder, session: DbSession, user: CurrentUser) -> list[FolderOut]:
+    folders = document_folders.add_folder(session, user, body.name)
+    session.commit()
+    return _folders(folders)
+
+
+@router.patch("/folders")
+def change_folder(body: FolderChange, session: DbSession, user: CurrentUser) -> list[FolderOut]:
+    folders = document_folders.change_folder(session, user, body.name, new_name=body.new_name, hidden=body.hidden)
+    session.commit()
+    return _folders(folders)
 
 
 @router.get("/features")

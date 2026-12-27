@@ -9,7 +9,7 @@ import { setFilesAsCorporation } from "../../lib/filesTaxes";
 import { setCollectsSalesTax } from "../../lib/salesTax";
 import { setUsualFees, type UsualFee } from "../../lib/usualFees";
 import { setPaymentAccounts, type PaymentAccount } from "../../lib/moneyAccounts";
-import { deleteJson, fetchBlob, getJson, postJson, putForm, putJson } from "../../lib/apiClient";
+import { deleteJson, fetchBlob, getJson, patchJson, postJson, putForm, putJson } from "../../lib/apiClient";
 
 export interface TaxChange {
   from_day: string;
@@ -169,3 +169,20 @@ export const saveSports = (choices: SportChoices) =>
   putJson<SportChoices>("/api/business/sports", choices).then(setSportChoices);
 export const savePriceGroups = (tops: number[]) =>
   putJson<number[]>("/api/business/price-groups", tops).then(setPriceGroups);
+
+/** A folder for company papers. */
+export interface Folder {
+  name: string;
+  hidden: boolean;
+  /** The accountant's folders, which stay as they are. */
+  fixed: boolean;
+}
+
+const FOLDERS = "/api/business/folders";
+
+export const loadFolders = () => getJson<Folder[]>(FOLDERS);
+
+export const addFolder = (name: string) => postJson<Folder[]>(FOLDERS, { name });
+
+export const changeFolder = (name: string, change: { new_name?: string; hidden?: boolean }) =>
+  patchJson<Folder[]>(FOLDERS, { name, ...change });

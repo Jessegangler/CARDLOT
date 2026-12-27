@@ -36,6 +36,7 @@ export function CompanyPapers({ canChange, startSearch, changed, expensesSaved, 
   );
 
   const folders = list.data?.folders ?? [];
+  const openFolders = folders.filter((each) => !list.data?.hidden_folders?.includes(each));
   // While the other list loads, the one before it must not show under the new heading.
   const found = list.data?.areDeleted === showsDeleted ? list.data.documents : [];
   const inFolder = shown === ALL || showsDeleted ? found : found.filter((each) => each.folder === shown);
@@ -79,7 +80,7 @@ export function CompanyPapers({ canChange, startSearch, changed, expensesSaved, 
             placeholder="Part of the name"
           />
         </label>
-        {canChange && folders.length > 0 && !uploading ? (
+        {canChange && openFolders.length > 0 && !uploading ? (
           <button className="btn" onClick={() => setUploading(true)}>
             + Upload a document
           </button>
@@ -87,8 +88,8 @@ export function CompanyPapers({ canChange, startSearch, changed, expensesSaved, 
       </div>
       {uploading ? (
         <UploadDocument
-          folders={folders}
-          startFolder={folders.includes(shown) ? shown : ""}
+          folders={openFolders}
+          startFolder={openFolders.includes(shown) ? shown : ""}
           close={() => setUploading(false)}
           uploaded={(document) => {
             setUploading(false);
@@ -115,7 +116,7 @@ export function CompanyPapers({ canChange, startSearch, changed, expensesSaved, 
         <DocumentRow
           key={document.id}
           document={document}
-          folders={folders}
+          folders={openFolders}
           canChange={canChange}
           busy={busy}
           act={act}
