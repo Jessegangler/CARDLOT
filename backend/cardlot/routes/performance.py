@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
 from ..models import Channel, ExpenseNoteKind, GoalMetric, GoalPeriod
-from ..services import avoidable_costs, business, goals, owners_money, performance, report_files
+from ..services import avoidable_costs, business, connections, goals, owners_money, performance, report_files
 from ..services.beside_profit import beside_profit
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
@@ -278,9 +278,11 @@ def put_goals(body: Goals, session: DbSession, user: CurrentUser, period: GoalPe
 
 @router.get("/outside-analytics/{source}")
 def get_outside_analytics(source: Source, request: Request, session: DbSession, _user: CurrentUser) -> dict:
-    """What eBay, Whatnot or YouTube counts: ``{state, error, figures, show_title, show_date}``. ``state`` is
-    not_connected, ready or error. See services/outside_analytics.py for the figures."""
-    return asdict(request.app.state.outside_analytics.figures(session, source))
+    """What eBay, Whatnot or YouTube counts: ``{state, error, figures, show_title, show_date, read_at,
+    passes_by_itself}``. ``state`` is not_connected, ready or error. See services/outside_analytics.py."""
+    found = request.app.state.outside_analytics.figures(session, source)
+    connections.keep_notice(session, source, found)
+    return asdict(found)
 
 
 def _check_range(date_from: date, date_to: date) -> None:

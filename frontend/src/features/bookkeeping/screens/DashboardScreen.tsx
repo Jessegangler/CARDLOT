@@ -25,7 +25,7 @@ export function DashboardScreen({ go }: ScreenProps) {
   return (
     <div className="bkDashGrid">
       <div className="bkDashColumn">
-        <Card title="Net profit or loss · Year to date" flow="B9 C">
+        <Card title="Net profit or loss · Year to date">
           <LoadState {...figuresState}>
             {f ? (
               <NetProfitYearToDate
@@ -37,15 +37,15 @@ export function DashboardScreen({ go }: ScreenProps) {
             ) : null}
           </LoadState>
         </Card>
-        <Card title="Bank accounts" flow="B7">
+        <Card title="Bank accounts">
           <MoneyAccountsTable banks={banks} go={go} />
         </Card>
       </div>
       <div className="bkDashColumn">
-        <Card title="Account watchlist" flow="B9 B">
+        <Card title="Account watchlist">
           <LoadState {...figuresState}>{f ? <AccountWatchlist accounts={f.watchlist} /> : null}</LoadState>
         </Card>
-        <Card title="Sales by channel, this year" flow="B9 C">
+        <Card title="Sales by channel, this year">
           <LoadState {...figuresState}>{f ? <SalesByChannel sales={f.sales_by_channel} /> : null}</LoadState>
         </Card>
       </div>
@@ -62,7 +62,7 @@ export function DashboardScreen({ go }: ScreenProps) {
             go={go}
           />
         </LoadState>
-        <Card title="Cash in and out · Last 6 months" flow="B7">
+        <Card title="Cash in and out · Last 6 months">
           <LoadState {...figuresState}>
             {f ? (
               <>

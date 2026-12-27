@@ -29,7 +29,7 @@ export function EntryCard({
     e && isApprover && !HISTORY_SOURCES.includes(e.source) && !e.reversed_by_entry_id && !e.reverses_entry_id;
 
   return (
-    <Card title={e ? `${e.reference}` : "Entry"} flow={e ? `#${e.id} · ${e.source}` : undefined}>
+    <Card title={e ? `${e.reference}` : "Entry"} aside={e ? `#${e.id} · ${e.source}` : undefined}>
       <LoadState loading={entry.loading} error={entry.error} empty={!e}>
         {e ? (
           <>

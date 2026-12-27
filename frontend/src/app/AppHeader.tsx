@@ -9,6 +9,7 @@ import { SlidingRow } from "../lib/SlidingRow";
 import { useClickAway } from "../lib/useClickAway";
 import { useScreenSize } from "../lib/useScreenSize";
 import { GlobalSearch } from "../features/search/GlobalSearch";
+import { HelpButton } from "../features/help/HelpButton";
 import { AccountMenu } from "./AccountMenu";
 import { ThemePicker } from "./ThemePicker";
 
@@ -346,6 +347,7 @@ export function AppHeader({ v }: ViewProps) {
             </>
           ) : null}
         </div>
+        <HelpButton />
         <AccountMenu v={v} />
         {isPhone ? areas : null}
         {v.menuOpen ? (

@@ -13,12 +13,15 @@ from cardlot.models import (
     CardStatus,
     Channel,
     EbayConnection,
+    FeedLine,
+    FeedLineStatus,
     JournalEntry,
     Notification,
     PayoutStatus,
     SaleItem,
     SalePileItem,
 )
+from cardlot.services import accounts as acct
 from cardlot.services import (
     cards,
     consignments,
@@ -31,6 +34,7 @@ from cardlot.services import (
     payout_fetch,
     problems,
     purchases,
+    reports,
     sale_changes,
 )
 from cardlot.services.accounts import PaymentMethod
@@ -426,6 +430,27 @@ def test_a_pile_without_a_number_asks_and_a_draft_made_again_takes_the_cards_onc
         ebay_payouts.match_line_to_pile(session, approver, payout, line.id, FromPile(box.id, 151))
     ebay_payouts.match_line_to_pile(session, approver, payout, line.id, FromPile(box.id, 100))
     assert payout.status == PayoutStatus.POSTED and left_in(session, box) == (50, 500)
+
+
+def test_pile_cards_leave_on_the_day_the_bank_shows_also_over_the_end_of_a_month(session, approver, box):
+    file = payout_file(sale_row("Dollar box x100", **BULK, **{"Payout date": '"Dec 30, 2026"'}))
+    (payout,) = ebay_payouts.import_ebay_file(session, None, file, by_itself=True)
+    new_year = low_value_cards.pool(session, as_of=date(2026, 12, 31), pile_id=box.id)
+    assert new_year.cards == 100
+    bank = acct.find_account_id(session, acct.BUSINESS_BANK)
+    shown = {"line_date": date(2027, 1, 2), "description": f"EBAY {payout.payout_ref}", "amount_cents": 3000}
+    session.add(FeedLine(account_id=bank, status=FeedLineStatus.UNMATCHED, dedup_key="TEST", **shown))
+    session.flush()
+
+    ebay_payouts.approve_payout(session, approver, payout)
+
+    entries = [session.get(JournalEntry, each) for each in (payout.entry_id, payout.cogs_entry_id)]
+    assert {entry.entry_date for entry in entries} == {date(2027, 1, 2)}
+    for day, cards_left in ((date(2026, 12, 31), 200), (date(2027, 1, 2), 100)):
+        left = low_value_cards.pool(session, as_of=day, pile_id=box.id)
+        assert (left.cards, left.cost_cents) == (cards_left, cards_left * 10)
+        gone = reports.net_by_account(session, None, day).get(acct.account_id(session, acct.CARD_INVENTORY), 0)
+        assert gone == left.cost_cents - 2000
 
 
 def test_two_lines_of_one_file_never_take_more_than_the_pile_has(session, approver, box):

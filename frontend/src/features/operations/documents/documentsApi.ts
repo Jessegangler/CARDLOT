@@ -59,6 +59,8 @@ export interface CompanyDocument extends DocumentVersion {
 export interface DocumentList {
   /** The folders this login may see. */
   folders: string[];
+  /** Of those: they still hold papers, but take no new ones. */
+  hidden_folders?: string[];
   documents: CompanyDocument[];
 }
 

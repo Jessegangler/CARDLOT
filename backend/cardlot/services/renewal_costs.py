@@ -21,7 +21,8 @@ from ..models import Document, FeedLine, FeedLineStatus, JournalEntry, User
 from ..money import dollars
 from ..permissions import Permission, require
 from . import notifications, receipts
-from .documents import document_path, document_to_change, folders_for, newest_versions
+from .document_folders import folders_for
+from .documents import document_path, document_to_change, newest_versions
 
 # How far the bank line may be from what was expected: a late fee, or a card fee on top.
 CLOSE_ENOUGH_PERCENT = 10
@@ -57,7 +58,7 @@ def paper_paid_by(session: Session, line: FeedLine, user: User | None = None) ->
     ``user``, only from the folders they may open."""
     if line.amount_cents >= 0 or line.role != LineRole.PAYMENT:
         return None
-    folders = folders_for(user) if user else None
+    folders = folders_for(session, user) if user else None
     fitting = [each for each in waiting(session) if _fits(each, line) and (folders is None or each.folder in folders)]
     return min(fitting, key=lambda each: _distance(each, line), default=None)
 
@@ -134,7 +135,7 @@ def ask_about_unpaid(session: Session, today: date) -> int:
 
 def _waiting_paper(session: Session, user: User, document_id: int) -> Document:
     document = document_to_change(session, document_id)
-    if document.folder not in folders_for(user):
+    if document.folder not in folders_for(session, user):
         raise NotFound(f"There is no document number {document_id}.")
     if state(document) is not CostState.WAITING:
         raise BookkeepingError(f"{document.name} doesn't wait for a payment any more. Open this page again.")

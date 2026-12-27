@@ -21,6 +21,7 @@ from ..models import FeedLine, FeedLineStatus, Payout, PayoutStatus, User
 from ..money import dollars
 from ..permissions import Permission, require
 from . import feeds, uploads
+from .payout_deposits import FindDeposit, named_deposit
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,18 @@ class PayoutReconcileResult:
 
     reconciled: bool
     payout: Payout
+
+
+def _deposit_is(line: FeedLine) -> FindDeposit:
+    """The first payout of the line's amount is the one it goes with. Others in the file have their own deposit."""
+    waiting = [line]
+
+    def find(session: Session, payout: Payout) -> FeedLine | None:
+        if waiting and payout.net_cents == line.amount_cents:
+            return waiting.pop()
+        return named_deposit(session, payout)
+
+    return find
 
 
 def reconcile_with_payout_file(
@@ -43,7 +56,9 @@ def reconcile_with_payout_file(
         raise ImportRefused(f"{file_name}: Sabo reads eBay payout CSVs here. Nothing was imported.")
 
     # The copy is kept only once the payout fits the line, so a refused file leaves nothing in files/uploads.
-    upload = uploads.import_upload(session, user, data, file_name, files_dir=None, expected_kind="ebay_payout")
+    upload = uploads.import_upload(
+        session, user, data, file_name, files_dir=None, expected_kind="ebay_payout", find_deposit=_deposit_is(line)
+    )
     payouts = upload.payouts
     payout = next((p for p in payouts if p.net_cents == line.amount_cents), None)
     if payout is None:
