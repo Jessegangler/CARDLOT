@@ -28,6 +28,7 @@ NOT_CONNECTED = {
     "show_title": "",
     "show_date": "",
     "read_at": "",
+    "passes_by_itself": False,
 }
 
 

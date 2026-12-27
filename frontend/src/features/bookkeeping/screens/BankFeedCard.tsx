@@ -24,7 +24,7 @@ export function BankFeedCard({ isApprover, onNewLines }: { isApprover: boolean; 
   };
 
   return (
-    <Card title="Live bank feed" flow="B7 A">
+    <Card title="Live bank feed">
       <LoadState loading={feeds.loading || accounts.loading} error={feeds.error || accounts.error} empty={!feeds.data}>
         {feeds.data?.environment === "sandbox" ? (
           <p className="acctWarn">Test mode: only Plaid's pretend banks can be connected, with pretend transactions.</p>
@@ -49,7 +49,9 @@ export function BankFeedCard({ isApprover, onNewLines }: { isApprover: boolean; 
           ) : null;
         })}
         {feeds.data?.environment === "" ? (
-          <p className="bkMuted">Not switched on yet: the server needs the Plaid keys (docs/GO_LIVE.md).</p>
+          <p className="bkMuted">
+            Not switched on yet: whoever runs this CARDLOT has to add the bank feed's keys first.
+          </p>
         ) : isApprover && notConnected.length > 0 ? (
           <button className="btn" onClick={() => setSigningIn(notConnected)}>
             Connect bank account
