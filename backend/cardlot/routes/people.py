@@ -9,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..deps import CurrentUser, DbSession
+from ..deps import CurrentUser, DbSession, has_front_desk
 from ..models import Invitation, Role, as_utc
 from ..services import invitations, people
 from .auth import UserOut
@@ -61,8 +61,11 @@ class InvitationOut(BaseModel):
 
 
 class PeopleOut(BaseModel):
+    """``can_see_as``: "See as" works here (deps.see_as_session)."""
+
     people: list[PersonOut]
     invitations: list[InvitationOut]
+    can_see_as: bool
 
 
 class InviteIn(BaseModel):
@@ -93,8 +96,8 @@ class SwitchOffIn(BaseModel):
 
 
 @router.get("")
-def list_people(session: DbSession, _user: CurrentUser) -> PeopleOut:
-    return _people(session)
+def list_people(request: Request, session: DbSession, _user: CurrentUser) -> PeopleOut:
+    return _people(request, session)
 
 
 @router.post("/invitations", status_code=201)
@@ -121,25 +124,25 @@ def cancel_invitation(invitation_id: int, session: DbSession, user: CurrentUser)
 
 
 @router.post("/{user_id}/switch-off")
-def switch_off(user_id: int, body: SwitchOffIn, session: DbSession, user: CurrentUser) -> PeopleOut:
+def switch_off(user_id: int, body: SwitchOffIn, request: Request, session: DbSession, user: CurrentUser) -> PeopleOut:
     todos_to = people.load(session, body.todos_to) if body.todos_to is not None else None
     people.switch_off(session, user, people.load(session, user_id), todos_to)
     session.commit()
-    return _people(session)
+    return _people(request, session)
 
 
 @router.post("/{user_id}/switch-on")
-def switch_on(user_id: int, session: DbSession, user: CurrentUser) -> PeopleOut:
+def switch_on(user_id: int, request: Request, session: DbSession, user: CurrentUser) -> PeopleOut:
     people.switch_on(session, user, people.load(session, user_id))
     session.commit()
-    return _people(session)
+    return _people(request, session)
 
 
 @router.put("/{user_id}/last-day")
-def set_last_day(user_id: int, body: LastDayIn, session: DbSession, user: CurrentUser) -> PeopleOut:
+def set_last_day(user_id: int, body: LastDayIn, request: Request, session: DbSession, user: CurrentUser) -> PeopleOut:
     people.set_last_day(session, user, people.load(session, user_id), body.last_day)
     session.commit()
-    return _people(session)
+    return _people(request, session)
 
 
 @router.post("/{user_id}/hand-over")
@@ -158,10 +161,11 @@ def hand_over(
     return {"handed_over": True}
 
 
-def _people(session: Session) -> PeopleOut:
+def _people(request: Request, session: Session) -> PeopleOut:
     return PeopleOut(
         people=[PersonOut.of(person) for person in people.everyone(session)],
         invitations=[InvitationOut.of(session, invitation) for invitation in invitations.waiting(session)],
+        can_see_as=not has_front_desk(request),
     )
 
 

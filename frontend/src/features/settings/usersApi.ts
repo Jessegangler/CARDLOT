@@ -51,6 +51,8 @@ export interface Invitation {
 export interface People {
   people: Person[];
   invitations: Invitation[];
+  /** "See as" works on this server. */
+  can_see_as: boolean;
 }
 
 /** ``link`` is there only when CARDLOT couldn't email it, and only this once. */

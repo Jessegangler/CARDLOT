@@ -12,7 +12,7 @@
 
 import { currentAccount, setAccount } from "../lib/account";
 import { onRefused } from "../lib/apiClient";
-import { can, setPermissions } from "../lib/whoIsIn";
+import { can, setPermissions, setSeeingAs } from "../lib/whoIsIn";
 import { ROLE_NAMES } from "../features/settings/usersApi";
 import { invitationToken, newEmailToken, passwordLinkToken } from "./passwordLink";
 import { appInitialState } from "./initialState.js";
@@ -127,8 +127,14 @@ export class AppLogic {
   /** What this person may do, before the first page opens and after a change. */
   takeAccess(user) {
     setPermissions(user.permissions);
+    setSeeingAs(user.seen_by ? displayName(user) : "");
     setAccount(user.account);
-    this.setState({ meId: user.id, role: user.role, roleName: user.business_role || ROLE_NAMES[user.role] || "" });
+    this.setState({
+      meId: user.id,
+      role: user.role,
+      roleName: user.business_role || ROLE_NAMES[user.role] || "",
+      seenBy: user.seen_by || "",
+    });
   }
 
   /** Their role may have changed while CARDLOT was open: the menus follow, and a page they lost closes. */
@@ -225,6 +231,7 @@ export class AppLogic {
     this.stopServerNotifications();
     onRefused(null);
     setPermissions(undefined);
+    setSeeingAs("");
     setTeam(null);
     this.setState({
       screen: "starting",
@@ -238,6 +245,7 @@ export class AppLogic {
       meId: null,
       role: "",
       roleName: "",
+      seenBy: "",
       loginPassword: "",
       loginStep: "",
       loginCode: "",
@@ -327,7 +335,8 @@ export class AppLogic {
 
   saveTheme(user, th) {
     try {
-      window.localStorage.setItem(THEME_KEY + user, th);
+      // Someone who only looks doesn't change it for the person whose CARDLOT this is.
+      if (!this.state.seenBy) window.localStorage.setItem(THEME_KEY + user, th);
     } catch (e) {}
     this.setState({ themes: Object.assign({}, this.state.themes, { [user]: th }) });
   }
@@ -390,6 +399,7 @@ export class AppLogic {
       me: s.me,
       meName: s.meName || s.me,
       role: s.role,
+      seenBy: s.seenBy,
       meId: s.meId,
       canPost: can("post"),
       // Who the account circle shows. A partner picked on Home has no picture there: the picture is the login's.

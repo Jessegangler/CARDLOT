@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setSeeingAs } from "../../../lib/whoIsIn";
 import { NewPurchaseModal } from "./NewPurchaseModal";
 import type { FoundDraft } from "./purchaseDraft";
 
@@ -140,6 +141,16 @@ describe("an interrupted New Purchase", () => {
     type("Vendor *", "TEST shop");
     await waitFor(() => expect(sentAgain).toEqual([true, false]), { timeout: 3000 });
     expect(bought).toEqual([]);
+  });
+
+  it("asks for no draft and keeps none while looking as someone else", async () => {
+    setSeeingAs("TEST Ann");
+    open();
+    type("Vendor *", "TEST show");
+    await new Promise((later) => setTimeout(later, 1200)); // Longer than an autosave waits.
+    setSeeingAs("");
+    expect(vi.mocked(fetch).mock.calls.filter(([path]) => String(path).startsWith("/api/purchase-draft"))).toEqual([]);
+    expect(screen.queryByText(/is not kept yet/)).toBeNull();
   });
 
   it("says so when what is typed can't be kept", async () => {

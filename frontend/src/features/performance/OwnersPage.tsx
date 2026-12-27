@@ -2,7 +2,7 @@
 // what could really be paid out today, because profit is not cash. Nothing on this page books anything.
 
 import { useState } from "react";
-import { can } from "../../lib/whoIsIn";
+import { can, whoIsSeen } from "../../lib/whoIsIn";
 import { parseMoney } from "../bookkeeping/format";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { todayLocal } from "./dateRange";
@@ -28,7 +28,20 @@ const exact = (cents: number) => money(cents, true);
 const amount = (cents: number | null) => (cents === null ? "" : exact(cents));
 const minus = (cents: number | null) => (cents === null ? null : 0 - cents);
 
-export function OwnersPage({ openBooks }: PageProps) {
+export function OwnersPage(props: PageProps) {
+  const seen = whoIsSeen();
+  if (!seen) return <OwnersFigures {...props} />;
+  return (
+    <section className="card">
+      <p>
+        {seen} can open this page. What it shows goes by whose login it is, so you can&apos;t see it as them. Go back to
+        your own CARDLOT to see your own.
+      </p>
+    </section>
+  );
+}
+
+function OwnersFigures({ openBooks }: PageProps) {
   const today = todayLocal();
   const thisMonth = today.slice(0, 7);
   const [unit, setUnit] = useState<Unit>("month");

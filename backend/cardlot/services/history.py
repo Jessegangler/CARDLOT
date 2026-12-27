@@ -267,6 +267,7 @@ WORDINGS = {
     "user.switch_on": Wording(SYSTEM, "Switched on the login of"),
     "user.hand_over": Wording(SYSTEM, "Handed CARDLOT over to"),
     "user.role": Wording(SYSTEM, "Changed a role:"),
+    "user.see_as": Wording(SYSTEM, "Looked at CARDLOT as"),
     "role.save": Wording(SYSTEM, "Saved the role"),
     "role.delete": Wording(SYSTEM, "Deleted the role"),
     "user.rename": Wording(SYSTEM, "Changed a name:"),

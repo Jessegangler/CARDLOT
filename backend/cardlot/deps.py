@@ -13,7 +13,7 @@ from .errors import BookkeepingError, NotSignedIn, PasswordNeeded, PermissionDen
 from .front_desk.headers import PASSWORD_AT, PERSON, SECOND_STEP, SUPPORT, YES
 from .models import User
 from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
-from .services import desk_people, second_step, support
+from .services import desk_people, second_step, see_as, support
 from .services.auth import DEVICE_KEPT_FOR, counts_still, typed_password_lately, user_for_token
 
 BEARER_PREFIX = "Bearer "
@@ -24,6 +24,7 @@ OWN_PAGE, TYPED_ADDRESS = "same-origin", "none"
 ONLY_READS = "GET"
 ACCOUNT_HEADER = "x-cardlot-account"
 WHO_IS_IN = "/api/auth/me"
+SOMEONE_ELSE = "Someone else signed in here meanwhile, so nothing was done. Load this page again."
 # All that someone can do who still has to set up the second step.
 TO_SET_UP_SECOND_STEP = {
     "/api/auth/me",
@@ -78,6 +79,21 @@ ASKS_PASSWORD_AGAIN = {
     ("POST", "/api/backups/restore"),
     ("POST", "/api/support"),
     ("POST", "/api/backups/restore/undo"),
+}
+
+
+# The rest of this is the login itself, which stays its owner's: their email address, sessions and second step.
+LOGIN = "/api/auth/"
+STOP_SEEING_AS = ("DELETE", "/api/auth/see-as")
+WHILE_SEEING_AS = {("GET", "/api/auth/me"), STOP_SEEING_AS}
+# What these answer goes by whose login asks, not only by what it may do. So whoever may do as much still gets something
+# else, such as no other owner's tax rate (services/owners_money.py), and "See as" must not get around that.
+GOES_BY_LOGIN = {
+    "/api/performance/owners",
+    "/api/performance/owners/pay-out",
+    "/api/performance/owners/{owner_id}/hours",
+    "/api/performance/owners/{owner_id}/pdf",
+    "/api/purchase-draft",
 }
 
 
@@ -153,7 +169,9 @@ def has_front_desk(request: Request) -> bool:
     return bool(request.app.state.business_id)
 
 
-def current_user(request: Request, session: DbSession) -> User:
+def person_signed_in(request: Request, session: DbSession) -> User:
+    """Always who signed in themselves. Routes take ``CurrentUser``; this is only for what is about seeing CARDLOT as
+    someone else."""
     if has_front_desk(request):
         if came_in_as := request.headers.get(SUPPORT):
             user = support.signed_in(session)
@@ -162,6 +180,33 @@ def current_user(request: Request, session: DbSession) -> User:
             return user
         return desk_people.signed_in(session, request.headers.get(PERSON, ""))
     return user_for_token(session, session_token(request))
+
+
+PersonSignedIn = Annotated[User, Depends(person_signed_in)]
+
+
+def current_user(request: Request, session: DbSession) -> User:
+    """Whose CARDLOT this is: the signed-in person, or who they see it as. Nothing can be saved then.
+
+    Worked out once per request. A save can wait for its turn after ``check_permission``, and if "See as" starts
+    meanwhile, it must still be saved under the name that was checked."""
+    if not hasattr(request.state, "person"):
+        if has_front_desk(request):  # no "See as" there (``see_as_session``)
+            request.state.person = person_signed_in(request, session)
+        else:
+            request.state.person = see_as.person_shown(session, session_token(request))
+    return request.state.person
+
+
+def see_as_session(request: Request) -> str:
+    """The session that "See as" belongs to. Behind a front desk there is none here: the desk has the sessions, and a
+    business only hears who asks. So it is refused there, for support too."""
+    if has_front_desk(request):
+        raise BookkeepingError("Seeing CARDLOT as someone else doesn't work on this server yet.")
+    return session_token(request)
+
+
+SeeAsSession = Annotated[str, Depends(see_as_session)]
 
 
 def password_typed_lately(request: Request, session: Session) -> bool:
@@ -184,7 +229,18 @@ def check_account(request: Request, user: User) -> None:
     ever refuses: the cookie alone decides who is signed in."""
     opened_as = request.headers.get(ACCOUNT_HEADER)
     if opened_as is not None and opened_as != account_of(request, user):
-        raise SomeoneElseNow("Someone else signed in here meanwhile, so nothing was done. Load this page again.")
+        raise SomeoneElseNow(SOMEONE_ELSE)
+
+
+def check_account_to_go_back(request: Request, session: Session, signed_in: User) -> None:
+    """Going back is for the tabs of who signed in: opened as themselves, or as the one they see CARDLOT as. Without
+    asking whether they may still see that person."""
+    if has_front_desk(request):
+        return check_account(request, signed_in)
+    opened_as = request.headers.get(ACCOUNT_HEADER)
+    seen = see_as.person_picked(session, session_token(request))
+    if seen is None or opened_as != account_of(request, seen):
+        check_account(request, signed_in)
 
 
 def is_online(request: Request) -> bool:
@@ -200,6 +256,14 @@ def second_step_missing(request: Request, session: Session, user: User) -> bool:
     return not second_step.is_on(session, user)
 
 
+def only_looks(method: str, path: str) -> bool:
+    """What works while someone sees CARDLOT as another person: reading, but not their login, nor what is so risky
+    that it asks for a password, such as a backup. History would say the other person did that."""
+    if (method, path) in WHILE_SEEING_AS:
+        return True
+    return method == ONLY_READS and not path.startswith(LOGIN) and (method, path) not in ASKS_PASSWORD_AGAIN
+
+
 def check_permission(request: Request, session: DbSession) -> None:
     """Asked before every route (#437). A route that nobody gave a permission is refused, and so is a person who
     doesn't have the one it needs. Read from the database each time, so a change counts from the next click.
@@ -211,21 +275,34 @@ def check_permission(request: Request, session: DbSession) -> None:
     if needed is None:
         raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
     if needed is not Permission.OPEN:
-        user = current_user(request, session)
-        if support.is_support(user) and request.method != ONLY_READS:
+        signed_in = person_signed_in(request, session)
+        if support.is_support(signed_in) and request.method != ONLY_READS:
             raise PermissionDenied("Support can look here, and change nothing.")
-        if support.is_support(user) and route.path in support.DOWNLOADS:
+        if support.is_support(signed_in) and route.path in support.DOWNLOADS:
             raise PermissionDenied("Support can look here, and download nothing.")
+        if (request.method, route.path) == STOP_SEEING_AS:  # always works, so nobody gets stuck
+            check_account_to_go_back(request, session, signed_in)
+            return
+        user = current_user(request, session)
         if route.path != WHO_IS_IN:
             check_account(request, user)
-        if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, user):
+        if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, signed_in):
             raise PermissionDenied("Set up the second step at sign-in first.")
+        if user.id != signed_in.id:
+            name = user.display_name or user.username
+            if not only_looks(request.method, route.path):
+                raise PermissionDenied(f"You are looking at CARDLOT as {name}, so nothing is saved. Go back first.")
+            if route.path in GOES_BY_LOGIN:
+                raise PermissionDenied(f"Only {name}'s own login gets this, so you can't see it as them.")
         require(user, WORDS.get(needed, "do this"), needed)
         asks = request.app.state.sign_in_required and (request.method, route.path) in ASKS_PASSWORD_AGAIN
         if asks and not password_typed_lately(request, session):
             raise PasswordNeeded("Type your password again first.")
         if request.method != ONLY_READS and not route.path.startswith(SAVES_IN_ITS_OWN_TIME):
             start_transaction(session)
+            # Their login may have been switched off, or signed out, during the wait.
+            session.refresh(user)
+            person_signed_in(request, session)
 
 
 # "Only on the PC itself" is this one check, so the online version (#81) can change it in one place.

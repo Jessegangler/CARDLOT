@@ -86,6 +86,7 @@ from .routes import (
     sabo_watches,
     sale_records,
     search,
+    see_as,
     setup,
     show_events,
     show_jobs,
@@ -269,6 +270,7 @@ def create_app(
     app.include_router(people.router)
     app.include_router(papers.router)
     app.include_router(roles.router)
+    app.include_router(see_as.router)
     app.include_router(business.router)
     app.include_router(owners.router)
     app.include_router(accounts.router)

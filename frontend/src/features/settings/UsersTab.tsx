@@ -6,7 +6,7 @@ import { Fragment, useState } from "react";
 import { uses } from "../../lib/features";
 import { loadTeam } from "../../lib/team";
 import { can } from "../../lib/whoIsIn";
-import type { Role } from "../../app/session";
+import { openAgain, startSeeingAs, type Role } from "../../app/session";
 import { Avatar } from "../../lib/Avatar";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { when } from "./backupTimes";
@@ -130,6 +130,16 @@ export function UsersTab({ me, say }: { me: number; say: (text: string) => void 
                       onClick={() => setFineTuning(login)}
                     >
                       Fine-tune
+                    </button>
+                  ) : null}
+                  {people.data?.can_see_as && person && !person.switched_off && login.id !== me ? (
+                    <button
+                      className="btn2"
+                      aria-label={`See CARDLOT as ${shownName(login)}`}
+                      disabled={save.busy}
+                      onClick={() => void save.run(() => startSeeingAs(login.id), openAgain)}
+                    >
+                      See as
                     </button>
                   ) : null}
                   <select
