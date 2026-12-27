@@ -64,3 +64,29 @@
 .help-words dd {
   margin: 2px 0 0;
 }
+.help-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.help-form {
+  display: grid;
+  gap: 12px;
+}
+.help-form p,
+.help-form h2 {
+  margin: 0;
+}
+.help-sent-along {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.help-sent-along ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

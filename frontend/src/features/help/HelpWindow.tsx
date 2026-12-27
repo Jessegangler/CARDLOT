@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Overlay } from "../../lib/Overlay";
 import { useEscape } from "../../lib/useEscape";
 import { StepPicture } from "../settings/StepPicture";
+import { useLoad } from "../bookkeeping/useLoad";
+import { AskUs } from "./AskUs";
+import { loadHelpDesk, type AskedKind } from "./askApi";
 import { guidesForMe, guidesForPage, hasEveryWord, searchGuides, type HelpGuide } from "./guides";
 import { BOOK_WORDS } from "./words";
 import "../settings/connections.css"; // the look of a StepPicture
@@ -15,15 +18,23 @@ interface Props {
 }
 
 export function HelpWindow({ address, onClose }: Props) {
-  useEscape(true, onClose);
   const forPage = guidesForPage(address);
   const [open, setOpen] = useState<HelpGuide | null>(forPage.length === 1 ? forPage[0] : null);
+  const [asking, setAsking] = useState<AskedKind | null>(null);
+  // While someone writes, neither Escape nor a click beside the window may lose it.
+  useEscape(!asking, onClose);
+  // Without an answer the guides still work, so that is no error to show.
+  const desk = useLoad(loadHelpDesk).data;
+  const toList = () => {
+    setOpen(null);
+    setAsking(null);
+  };
   return (
-    <Overlay label="Help" onClickBeside={onClose}>
+    <Overlay label="Help" onClickBeside={asking ? undefined : onClose}>
       <div className="card help">
         <div className="help-top">
-          {open ? (
-            <button className="btn2" onClick={() => setOpen(null)}>
+          {open || asking ? (
+            <button className="btn2" onClick={toList}>
               ‹ All guides
             </button>
           ) : (
@@ -33,11 +44,23 @@ export function HelpWindow({ address, onClose }: Props) {
             Close
           </button>
         </div>
-        {open ? (
+        {asking && desk ? (
+          <AskUs key={asking} kind={asking} address={address} desk={desk} />
+        ) : open ? (
           <OneGuide guide={open} address={address} onClose={onClose} />
         ) : (
           <AllGuides forPage={forPage} open={setOpen} />
         )}
+        {desk?.can_ask && !asking ? (
+          <div className="help-ask">
+            <button className="btn" onClick={() => setAsking("question")}>
+              Ask us
+            </button>
+            <button className="btn2" onClick={() => setAsking("idea")}>
+              Something&apos;s missing
+            </button>
+          </div>
+        ) : null}
       </div>
     </Overlay>
   );
