@@ -1,5 +1,5 @@
-// Performance › Goals: goals for sales, profit, cards sold and, for a business that wants it, days to sell, by month,
-// quarter or year; the progress so far, the periods before, and the recaps of the ones that are over.
+// Performance › Goals: goals for sales, profit, cards sold and whatever else a business wants to follow, by month, quarter
+// or year; the progress so far, the periods before, and the recaps of the ones that are over.
 
 import { useState } from "react";
 import { can } from "../../lib/whoIsIn";
@@ -7,7 +7,7 @@ import { useLoad } from "../bookkeeping/useLoad";
 import { GoalForm } from "./GoalForm";
 import { MissingNote } from "./MissingNote";
 import { BEGINNING, datesLabel, todayLocal } from "./dateRange";
-import { GOALS, HISTORY_TITLES, goalHistory, progress, trackedGoals, type GoalMeasure } from "./goalLogic";
+import { GOALS, HISTORY_TITLES, goalHistory, progress, showGoal, trackedGoals, type GoalMeasure } from "./goalLogic";
 import { missingSales } from "./missingData";
 import { Problem, type PageProps } from "./page";
 import { loadSales, type GoalMetric, type Sale } from "./performanceApi";
@@ -15,7 +15,6 @@ import { loadGoalsWithPast } from "./periodGoals";
 import { PERIOD_LENGTHS, periodOf } from "./periods";
 import type { PeriodLength } from "./purchases/purchasesLogic";
 import { RecapShelf } from "./recap/RecapShelf";
-import { show } from "./salesLogic";
 
 export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
   const today = todayLocal();
@@ -94,7 +93,7 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
                     const { value, hadGoal, reached } = row.values[key];
                     return (
                       <td key={key}>
-                        {show(key, value)}
+                        {showGoal(key, value)}
                         {reached === null ? "" : reached ? " ✓" : " ✗"}
                         {hadGoal ? "" : " (no goal)"}
                       </td>
@@ -130,9 +129,9 @@ function GoalCard({ length, measure, target, sales, today, saved }: GoalCardProp
       {now ? (
         <>
           <div className="perf-goal-value">
-            {show(metric, now.value)}{" "}
+            {showGoal(metric, now.value)}{" "}
             <span>
-              {atMost ? "goal: at most" : "of"} {show(metric, now.target)}
+              {atMost ? "goal: at most" : "of"} {showGoal(metric, now.target)}
             </span>
           </div>
           <div className="perf-track tall" role="img" aria-label={`${now.percent}% of the goal`}>

@@ -214,14 +214,18 @@ def test_sheet_sales_can_be_given_their_channel(client):
     assert client.put(url, json={"card_ids": [1], "channel": "ebay"}, headers=accountant).status_code == 403
 
 
+NO_GOALS = dict.fromkeys(("sales", "profit", "cards", "days", "gross", "margin", "average", "fee_rate"))
+
+
 def test_goals_are_kept_changed_one_at_a_time_and_taken_away(client):
     headers = sign_in(client, "test-approver")
     url = "/api/performance/goals"
-    assert client.get(url, headers=headers).json() == {"sales": None, "profit": None, "cards": None, "days": None}
-    client.put(url, json={"sales": 150000, "cards": 20, "days": 30}, headers=headers)
+    assert client.get(url, headers=headers).json() == NO_GOALS
+    client.put(url, json={"sales": 150000, "cards": 20, "days": 30, "fee_rate": 13}, headers=headers)
     assert client.put(url, json={"cards": None}, headers=headers).status_code == 200
-    assert client.get(url, headers=headers).json() == {"sales": 150000, "profit": None, "cards": None, "days": 30}
+    assert client.get(url, headers=headers).json() == NO_GOALS | {"sales": 150000, "days": 30, "fee_rate": 13}
     assert client.put(url, json={"sales": 0}, headers=headers).status_code == 422
+    assert client.put(url, json={"margin": 101}, headers=headers).status_code == 422
     accountant = sign_in(client, "test-accountant")
     assert client.put(url, json={"sales": 1}, headers=accountant).status_code == 403
 
@@ -232,22 +236,12 @@ def test_quarterly_and_yearly_goals_are_kept_on_the_server_apart_from_the_monthl
     client.put(url, json={"sales": 150000}, headers=headers)
     assert client.put(
         url, params={"period": "year"}, json={"sales": 2000000, "cards": 400}, headers=headers
-    ).json() == {
-        "sales": 2000000,
-        "profit": None,
-        "cards": 400,
-        "days": None,
-    }
+    ).json() == NO_GOALS | {"sales": 2000000, "cards": 400}
     client.put(url, params={"period": "quarter"}, json={"profit": 90000}, headers=headers)
 
     other_partner = sign_in(client, "test-accountant")  # anyone signed in sees the same goals
     assert client.get(url, params={"period": "year"}, headers=other_partner).json()["sales"] == 2000000
-    assert client.get(url, params={"period": "quarter"}, headers=other_partner).json() == {
-        "sales": None,
-        "profit": 90000,
-        "cards": None,
-        "days": None,
-    }
+    assert client.get(url, params={"period": "quarter"}, headers=other_partner).json() == NO_GOALS | {"profit": 90000}
     assert client.get(url, headers=other_partner).json()["sales"] == 150000
 
     client.put(url, params={"period": "year"}, json={"cards": None}, headers=headers)

@@ -74,7 +74,7 @@ _FIELDS: dict[Permission, str] = {
         low_value_cards.MoveOut: cost_cents
         low_value_cards.PileOut: cost_cents
         low_value_cards.Pool: cost_cents
-        performance.Goals: cards days profit sales
+        performance.Goals: average cards days fee_rate gross margin profit sales
         performance.GoalTargetOut: target
         purchase_drafts.DraftOut: content
         sabo.SatTooLongOut: cheap

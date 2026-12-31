@@ -87,7 +87,10 @@ let sales = SALES;
 let check = CHECK;
 let sent: unknown[] = [];
 let putPaths: string[] = [];
-const NO_GOALS = { sales: null, profit: null, cards: null };
+const NO_GOALS = {
+  ...{ sales: null, profit: null, cards: null, days: null },
+  ...{ gross: null, margin: null, average: null, fee_rate: null },
+};
 /** What the server keeps, by period, as the goals are saved. */
 let goals: Record<string, Record<string, number | null>> = {};
 const openBooks = vi.fn();
