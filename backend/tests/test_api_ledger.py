@@ -222,15 +222,15 @@ def test_a_statement_goes_to_the_account_it_is_for_or_is_refused(client):
     for text, account_name, reason in [
         (BANK_STATEMENT, "PayPal", "It belongs to JLJCARDLOT LLC"),
         (PAYPAL_STATEMENT, BANK, "It belongs to PayPal"),
-        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", "PayPal", "Not a file the app knows"),
-        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", "Venmo", "Not a file the app knows"),
+        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", "PayPal", "CARDLOT doesn't know this file"),
+        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", "Venmo", "CARDLOT doesn't know this file"),
         (BANK_STATEMENT, "Cash-on-Hand", "can't read Cash-on-Hand statements yet"),
         (VENMO_STATEMENT, BANK, "It belongs to Venmo"),
         (VENMO_STATEMENT, "PayPal", "It belongs to Venmo"),
         (PAYPAL_STATEMENT, "Venmo", "It belongs to PayPal"),
         (PERSONAL_VENMO, BANK, "This is a personal Venmo statement"),
         (PERSONAL_VENMO, "Venmo", "This is a personal Venmo statement"),
-        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", BANK, "Not a file the app knows"),
+        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", BANK, "CARDLOT doesn't know this file"),
     ]:
         refused = upload_statement(client, headers, text, account_name)
         assert refused.status_code == 400 and reason in refused.json()["detail"]
