@@ -6,14 +6,19 @@ import { useLoad } from "../bookkeeping/useLoad";
 import { GoalForm } from "../performance/GoalForm";
 import { GOALS } from "../performance/goalLogic";
 import "../performance/performance.css";
+import { loadGoalAudiences } from "../performance/performanceApi";
 import { loadPeriodGoals } from "../performance/periodGoals";
 import { PERIOD_LENGTHS } from "../performance/periods";
 import type { PeriodLength } from "../performance/purchases/purchasesLogic";
+import { GoalAudience } from "./GoalAudience";
 
 export function BusinessGoals() {
   const [length, setLength] = useState<PeriodLength>("month");
   // The length is loaded with its goals, so one period's targets never show under another's name.
-  const loaded = useLoad(async () => ({ length, targets: await loadPeriodGoals(length) }), length);
+  const loaded = useLoad(async () => {
+    const [targets, seenBy] = await Promise.all([loadPeriodGoals(length), loadGoalAudiences(length)]);
+    return { length, targets, seenBy };
+  }, length);
   return (
     <section className="card set-card" aria-label="Goals">
       <b>Goals</b>
@@ -21,6 +26,10 @@ export function BusinessGoals() {
         One set for the whole business, by the calendar. Performance › Goals shows how each is going. Net profit is from
         card sales, after card cost, fees and shipping; business expenses aren&apos;t taken out. Days to sell is met at
         or under the number.
+      </p>
+      <p className="lbl">
+        Pick roles under a goal to show it only to them. People who may change goals see every goal, and nobody sees one
+        without permission to see profit.
       </p>
       <div className="perf-splits" role="group" aria-label="Goals for">
         {PERIOD_LENGTHS.map((one) => (
@@ -45,6 +54,12 @@ export function BusinessGoals() {
                 length={loaded.data!.length}
                 measure={goal}
                 target={loaded.data!.targets[goal.key]}
+                saved={loaded.reload}
+              />
+              <GoalAudience
+                length={loaded.data!.length}
+                measure={goal}
+                seenBy={loaded.data!.seenBy}
                 saved={loaded.reload}
               />
             </div>

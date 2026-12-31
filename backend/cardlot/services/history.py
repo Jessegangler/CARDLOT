@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, Integer, Select, and_, case, cast, func, or_, select
+from sqlalchemy import ColumnElement, Integer, Select, and_, case, cast, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from ..models import AuditLog, CardShow, EntrySource, JournalEntry, User
@@ -283,6 +283,7 @@ class HistoryFilter:
     since: datetime | None = None
     until: datetime | None = None
     hidden_area: str = ""  # an area this login may not see at all
+    hidden_goals: frozenset[str] = frozenset()  # goals that are not for this login (goals.names_hidden_from)
 
 
 @dataclass(frozen=True)
@@ -359,7 +360,9 @@ def find(session: Session, wanted: HistoryFilter, limit: int, before_id: int | N
         area_counts=counts,
         people=sorted(
             session.scalars(
-                _joined(select(WHO).distinct()).where(*_conditions(HistoryFilter(hidden_area=wanted.hidden_area)))
+                _joined(select(WHO).distinct()).where(
+                    *_conditions(HistoryFilter(hidden_area=wanted.hidden_area, hidden_goals=wanted.hidden_goals))
+                )
             )
         ),
     )
@@ -395,6 +398,10 @@ def _conditions(wanted: HistoryFilter) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = [AuditLog.action.not_in(LEFT_OUT_ACTIONS)]
     if wanted.hidden_area:
         conditions.append(AREA != wanted.hidden_area)
+    if wanted.hidden_goals:
+        is_hidden = and_(AuditLog.object_type == "goal", AuditLog.object_id.in_(wanted.hidden_goals))
+        # A row without an object is about no goal, and "not (null)" would leave it out.
+        conditions.append(or_(AuditLog.object_id.is_(None), not_(is_hidden)))
     if wanted.who:
         conditions.append(WHO == wanted.who)
     if wanted.since:

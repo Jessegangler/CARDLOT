@@ -10,7 +10,7 @@ from pydantic import AwareDatetime, BaseModel
 
 from ..deps import CurrentUser, DbSession
 from ..permissions import Permission, may
-from ..services import history
+from ..services import goals, history
 
 router = APIRouter(prefix="/api/audit-log", tags=["history"])
 
@@ -48,5 +48,7 @@ def list_history(
     send the last event's id as ``before``."""
     # The accountant opens only two document folders, and these lines name the papers in all of them.
     hidden_area = "" if may(user, Permission.DOCUMENTS) else history.DOCUMENTS
-    page = history.find(session, history.HistoryFilter(q, who, area, since, until, hidden_area), limit, before)
+    hidden_goals = goals.names_hidden_from(session, user)
+    wanted = history.HistoryFilter(q, who, area, since, until, hidden_area, hidden_goals)
+    page = history.find(session, wanted, limit, before)
     return HistoryPageOut.model_validate(page, from_attributes=True)

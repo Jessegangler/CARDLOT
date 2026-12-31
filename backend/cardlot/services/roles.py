@@ -19,7 +19,7 @@ from ..db import start_transaction
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import BusinessRole, Invitation, Role, User
 from ..permissions import READY_MADE, WORDS, Permission, known, out_of_reach, permissions_of, require, shows_figures
-from . import home_layout
+from . import goal_audience, home_layout
 
 MAX_ROLE_NAME = 60
 # The server leaves cost, profit and bank figures out of what it sends to people who may not see them (visibility.py).
@@ -165,6 +165,7 @@ def delete_role(session: Session, actor: User, role_id: int) -> None:
         raise BookkeepingError(f'"{row.name}" is in the invitation of {", ".join(invited)}. Cancel that first.')
     audit.log(session, actor, "role.delete", "business_role", row.id, row.name)
     home_layout.forget_role(session, actor, row)
+    goal_audience.forget_role(session, actor, row)
     session.delete(row)
     session.flush()
 

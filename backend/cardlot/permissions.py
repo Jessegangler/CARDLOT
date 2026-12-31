@@ -331,6 +331,7 @@ _ROUTES: dict[Permission, str] = {
         G /performance/lots
         G /performance/goals
         G /performance/goals/history
+        G /performance/goals/audiences
         G /performance/outside-analytics/{source}
     """,
     Permission.EDIT_CARDS: """
@@ -705,6 +706,7 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.GOALS: """
         U /performance/goals
+        U /performance/goals/audiences
         U /sabo/seasons
     """,
     Permission.IMPORT_CARDS: """

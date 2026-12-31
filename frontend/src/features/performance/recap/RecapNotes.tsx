@@ -22,7 +22,7 @@ const GOALS_LABELS: Record<PeriodLength, string> = {
 const COLOR_HINTS: Record<NoteColor, string> = {
   green: "Goals reached. Click for the recap.",
   red: "Goals not reached this time. Click for the recap.",
-  yellow: "No goals were set. Click for the recap.",
+  yellow: "No goals to show. Click for the recap.",
 };
 
 interface RecapNotesProps {

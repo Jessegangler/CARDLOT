@@ -5,6 +5,7 @@
  * goes.
  */
 
+import { can } from "../../lib/whoIsIn";
 import { loadGoals, loadGoalTargets, saveGoal, type GoalMetric, type Goals, type GoalTarget } from "./performanceApi";
 import type { PeriodLength } from "./purchases/purchasesLogic";
 
@@ -14,7 +15,8 @@ const storageKey = (length: PeriodLength) => `cardlot.goals.${length}`;
 
 export async function loadPeriodGoals(length: PeriodLength): Promise<Goals> {
   const goals = await loadGoals(length);
-  if (length === "month") return goals;
+  // For someone who can't change goals, null can also mean that the goal isn't for them.
+  if (length === "month" || !can("goals")) return goals;
   const kept = readBrowserGoals(length);
   if (!kept) return goals;
   let merged = goals;
