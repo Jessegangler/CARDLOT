@@ -90,7 +90,7 @@ def delete_leg(session: Session, user: User, leg_id: int) -> None:
     require(user, "delete mileage", Permission.LOG_OWN)
     leg = session.get(MileageLeg, leg_id)
     if leg is None:
-        raise NotFound(f"No mileage leg {leg_id}.")
+        raise NotFound("This drive isn't in the mileage log any more. Nothing was changed. Load this page again.")
     if leg.created_by_id != user.id:
         require(user, "delete someone else's mileage", Permission.KEEP_BOOKS)
     if _is_paid(session, leg):
@@ -106,7 +106,9 @@ def legs_to_post(session: Session, leg_ids: list[int], partner: str) -> list[Mil
     legs = list(session.scalars(select(MileageLeg).where(MileageLeg.id.in_(leg_ids))))
     missing = sorted(set(leg_ids) - {leg.id for leg in legs})
     if missing:
-        raise NotFound(f"No mileage leg {', '.join(map(str, missing))}.")
+        raise NotFound(
+            "Some of these drives aren't in the mileage log any more. Nothing was changed. Load this page again."
+        )
     others = [leg for leg in legs if leg.driver != partner]
     if others:
         names = worker_debts.names(session)

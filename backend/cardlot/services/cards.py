@@ -97,7 +97,7 @@ def sold_in_app() -> CompoundSelect[tuple[int]]:
 def load_card(session: Session, card_id: int) -> Card:
     card = session.get(Card, card_id)
     if card is None:
-        raise BookkeepingError(f"Card {card_id} does not exist.")
+        raise BookkeepingError("This card isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     return card
 
 

@@ -49,7 +49,7 @@ def month_bounds(month: str) -> tuple[date, date]:
         year, month_number = (int(part) for part in month.split("-"))
         last_day = calendar.monthrange(year, month_number)[1]
     except (ValueError, calendar.IllegalMonthError) as exc:
-        raise BookkeepingError(f"'{month}' is not a month. Use YYYY-MM.") from exc
+        raise BookkeepingError(f"'{month}' is not a month. Give it as a year and a month, such as 2026-12.") from exc
     return date(year, month_number, 1), date(year, month_number, last_day)
 
 

@@ -72,7 +72,7 @@ def update_contact(contact_id: int, body: ContactIn, session: DbSession, user: C
     require(user, "edit contacts", Permission.KEEP_BOOKS)
     contact = session.get(Contact, contact_id)
     if contact is None:
-        raise NotFound(f"No contact {contact_id}.")
+        raise NotFound("This contact isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     for field, value in _cleaned(body).items():
         setattr(contact, field, value)
     session.commit()

@@ -141,7 +141,7 @@ def set_access(user_id: int, body: AccessIn, session: DbSession, user: CurrentUs
 def _person(session: DbSession, user_id: int) -> User:
     person = session.get(User, user_id)
     if person is None:
-        raise NotFound(f"No user {user_id}.")
+        raise NotFound("This person has no login here any more. Nothing was changed. Load this page again.")
     return person
 
 

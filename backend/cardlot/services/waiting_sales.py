@@ -66,7 +66,7 @@ def _checked(session: Session, fields: SaleFields) -> SaleFields:
     for card_id, price in fields.cards:
         card = session.get(Card, card_id)
         if card is None:
-            raise NotFound(f"Card {card_id} does not exist.")
+            raise NotFound("This card isn't in CARDLOT any more. Nothing was changed. Load this page again.")
         if price <= 0:
             raise BookkeepingError(f"{card.serial} needs a price.")
     if any(each.count < 1 for each in fields.from_pile):

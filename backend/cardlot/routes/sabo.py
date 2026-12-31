@@ -663,5 +663,5 @@ def _ebay(request: Request) -> EbayClient:
 def _card(session: DbSession, card_id: int) -> Card:
     card = session.get(Card, card_id)
     if card is None:
-        raise NotFound(f"No card {card_id}.")
+        raise NotFound("This card isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     return card

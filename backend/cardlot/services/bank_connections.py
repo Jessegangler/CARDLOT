@@ -168,7 +168,10 @@ def end_all(session: Session, plaid: PlaidClient | None) -> int:
     """The business leaves CARDLOT. Each one is saved as it goes, so a later one that fails can be tried again alone."""
     connections = session.scalars(select(BankConnection)).all()
     if connections and plaid is None:
-        raise BookkeepingError("PLAID_CLIENT_ID and PLAID_SECRET are not set, so the banks can't be disconnected.")
+        raise BookkeepingError(
+            "CARDLOT's own keys for the bank connection are missing, so the banks can't be disconnected now. Ask "
+            "whoever runs this CARDLOT."
+        )
     for connection in connections:
         _end(session, plaid, None, connection)
         session.commit()
@@ -445,8 +448,8 @@ def lock_with_newest_key(session: Session, plaid: PlaidClient) -> None:
 def _access_token(plaid: PlaidClient, connection: BankConnection) -> str:
     if connection.environment != plaid.environment:
         raise BookkeepingError(
-            f"This connection was made in Plaid's {connection.environment} mode; the app now runs in "
-            f"{plaid.environment}. Switch PLAID_ENV back to use or remove it."
+            f"This bank was connected in Plaid's {connection.environment} mode, and CARDLOT now uses its "
+            f"{plaid.environment} mode. Nothing was changed. Ask whoever runs this CARDLOT to switch it back."
         )
     try:
         return token_cipher.open_sign_in(

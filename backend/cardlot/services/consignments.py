@@ -309,7 +309,7 @@ def pay(
     require(user, "record consignment payments", Permission.BUY)
     contact = session.get(Contact, contact_id)
     if contact is None:
-        raise NotFound(f"No contact {contact_id}.")
+        raise NotFound("This contact isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     # What we owe an owner can go on a credit card; what a seller owes us can't come in on one.
     pays_with_card = direction == IN and payment_method.money_account_id is not None
     if not pays_with_card and not acct.can_be_paid_into(session, payment_method):
@@ -487,7 +487,7 @@ def late(session: Session, today: date) -> int:
 def load(session: Session, consignment_id: int) -> Consignment:
     deal = session.get(Consignment, consignment_id)
     if deal is None:
-        raise NotFound(f"No consignment {consignment_id}.")
+        raise NotFound("This consignment isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     return deal
 
 

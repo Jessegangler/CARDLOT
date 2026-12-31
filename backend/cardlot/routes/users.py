@@ -98,7 +98,7 @@ def get_picture(user_id: int, request: Request, session: DbSession, _user: Curre
     """For signed-in people only."""
     person = session.get(User, user_id)
     if person is None:
-        raise NotFound(f"No user {user_id}.")
+        raise NotFound("This person has no login here any more. Nothing was changed. Load this page again.")
     return FileResponse(profile_pictures.picture_path(person, request.app.state.files_dir), media_type="image/jpeg")
 
 
@@ -122,7 +122,7 @@ def change_role(user_id: int, body: RoleIn, session: DbSession, user: CurrentUse
     """Settings › Users and roles: a ready-made role. The rules are in services/roles.py."""
     person = session.get(User, user_id)
     if person is None:
-        raise NotFound(f"No user {user_id}.")
+        raise NotFound("This person has no login here any more. Nothing was changed. Load this page again.")
     roles.set_role(session, user, person, body.role)
     session.commit()
     return UserOut.of(person)

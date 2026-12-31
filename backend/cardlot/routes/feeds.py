@@ -230,7 +230,7 @@ def books_summary(session: DbSession, _user: CurrentUser) -> BooksSummaryOut:
 def _load(session: DbSession, line_id: int) -> FeedLine:
     line = session.get(FeedLine, line_id)
     if line is None:
-        raise NotFound(f"Feed line {line_id} does not exist.")
+        raise NotFound("This bank line isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     return line
 
 

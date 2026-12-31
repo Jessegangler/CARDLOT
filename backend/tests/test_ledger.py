@@ -67,7 +67,7 @@ def test_only_approver_posts(session, username):
 def test_unbalanced_entry_is_refused(session):
     lines = purchase_lines(session)
     lines[-1] = ledger.LineInput(account_id(session, BANK), credit_cents=1)
-    with pytest.raises(BookkeepingError, match="do not equal"):
+    with pytest.raises(BookkeepingError, match="two sides differ"):
         make_draft(session, lines=lines)
 
 
@@ -104,7 +104,7 @@ def test_reverse_mirrors_and_links(session):
     assert [(line.debit_cents, line.credit_cents) for line in reversal.lines] == [
         (line.credit_cents, line.debit_cents) for line in entry.lines
     ]
-    with pytest.raises(BookkeepingError, match="already reversed"):
+    with pytest.raises(BookkeepingError, match="reversed already"):
         ledger.reverse_entry(session, approver, entry, date(2026, 12, 21))
 
 
@@ -114,7 +114,7 @@ def test_posted_entry_cannot_be_deleted_and_draft_cannot_be_reversed(session):
     with pytest.raises(BookkeepingError, match="draft"):
         ledger.reverse_entry(session, approver, draft, ENTRY_DATE)
     ledger.post_entry(session, approver, draft)
-    with pytest.raises(BookkeepingError, match="reverse it"):
+    with pytest.raises(BookkeepingError, match="Reverse it"):
         ledger.delete_draft(session, approver, draft)
 
 

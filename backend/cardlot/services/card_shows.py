@@ -145,7 +145,7 @@ def open_shows(session: Session) -> list[CardShow]:
 def load_show(session: Session, show_id: int) -> CardShow:
     show = session.get(CardShow, show_id)
     if show is None:
-        raise NotFound(f"Card show {show_id} does not exist.")
+        raise NotFound("This card show isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     return show
 
 

@@ -243,14 +243,16 @@ def update_account(
         and is_used_by_posting_rules(account)
         and (data.code, data.name) != (account.code, account.name)
     ):
-        raise BookkeepingError(f"The posting rules use {account_label(account)}: its code and name can't change.")
+        raise BookkeepingError(
+            f"CARDLOT books to {account_label(account)} by itself, so its code and name can't change."
+        )
     chosen = acct.chosen_bank(session)
     if chosen is not None and account.id == chosen.id and data.xero_type != account.xero_type:
         raise BookkeepingError(f"The business banks in {account_label(account)}: it has to stay a bank account.")
     new_kind = KIND_BY_XERO_TYPE[data.xero_type]
     if new_kind != account.kind and account.used_for and is_used_by_posting_rules(account):
         raise BookkeepingError(
-            f"The posting rules use {account_label(account)}, so it can't move from {account.kind.value} to "
+            f"CARDLOT books to {account_label(account)} by itself, so it can't move from {account.kind.value} to "
             f"{new_kind.value}."
         )
     if new_kind != account.kind and account.id in accounts_with_activity(session):
@@ -300,7 +302,8 @@ def delete_accounts(session: Session, user: User, account_ids: list[int]) -> int
     blocked = [account_label(account) for account in chosen if account.id in in_use]
     if blocked:
         raise BookkeepingError(
-            f"These have entries, statement lines or bank rules; archive them instead: {', '.join(blocked)}."
+            f"These have entries, bank lines or bank rules, so nothing was deleted: {', '.join(blocked)}. Archive them "
+            "instead."
         )
     for account in chosen:
         audit.log(session, user, "account.delete", "account", account.id, account_label(account))
@@ -335,7 +338,7 @@ def _check_input(session: Session, data: AccountInput, existing: Account | None,
     if not data.name:
         raise BookkeepingError("Give the account a name.")
     if data.xero_type not in KIND_BY_XERO_TYPE:
-        raise BookkeepingError(f"Unknown account type '{data.xero_type}'.")
+        raise BookkeepingError(f"CARDLOT doesn't know the account type '{data.xero_type}'.")
     if data.code is None and data.xero_type not in MONEY_ACCOUNT_TYPES:
         raise BookkeepingError("Give the account a code. Only bank accounts and credit cards can go without one.")
     if not any_tax_rate:
@@ -354,19 +357,23 @@ def _check_input(session: Session, data: AccountInput, existing: Account | None,
 def _check_tax_rate(session: Session, tax_rate: str) -> None:
     known = tax_rates(session)
     if tax_rate not in known:
-        raise BookkeepingError(f"Unknown tax rate '{tax_rate}'. Pick one of: {', '.join(known)}.")
+        raise BookkeepingError(f"CARDLOT doesn't know the tax rate '{tax_rate}'. Pick one of: {', '.join(known)}.")
 
 
 def _refuse_posting_rule_accounts(chosen: list[Account], what: str) -> None:
     protected = [account_label(account) for account in chosen if is_used_by_posting_rules(account)]
     if protected:
-        raise BookkeepingError(f"The posting rules use these, so they can't be {what}: {', '.join(protected)}.")
+        raise BookkeepingError(
+            f"CARDLOT books to these by itself, so they can't be {what}: {', '.join(protected)}. Nothing was changed."
+        )
 
 
 def _load(session: Session, account_id: int) -> Account:
     account = session.get(Account, account_id)
     if account is None:
-        raise NotFound(f"Account {account_id} does not exist.")
+        raise NotFound(
+            "This account isn't in the chart of accounts any more. Nothing was changed. Load this page again."
+        )
     return account
 
 

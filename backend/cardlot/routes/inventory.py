@@ -507,7 +507,7 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
     cards = list(session.scalars(select(Card).where(Card.id.in_(ids))))
     missing = sorted(set(ids) - {card.id for card in cards})
     if missing:
-        raise NotFound(f"No card {', '.join(str(card_id) for card_id in missing[:NAMED_CARDS])}.")
+        raise NotFound("Some of these cards aren't in CARDLOT any more. Nothing was changed. Load this page again.")
     _check_bulk(session, cards, body.changes)
     prices_before = [(card, card.listed_price_cents) for card in cards]
     changed: list[tuple[Card, dict[str, object]]] = []  # with each card's own old values
@@ -613,7 +613,7 @@ def _apply(session: Session, user: User, card: Card, new_values: dict[str, objec
 def _card(session: Session, card_id: int) -> Card:
     card = session.get(Card, card_id)
     if card is None:
-        raise NotFound(f"No card {card_id}.")
+        raise NotFound("This card isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     return card
 
 

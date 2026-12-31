@@ -159,5 +159,5 @@ def _plaid(request: Request) -> PlaidClient:
 def _load(session: DbSession, connection_id: int) -> BankConnection:
     connection = session.get(BankConnection, connection_id)
     if connection is None:
-        raise NotFound(f"Bank connection {connection_id} does not exist.")
+        raise NotFound("This bank connection is gone already. Nothing was changed. Load this page again.")
     return connection

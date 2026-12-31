@@ -32,6 +32,7 @@ from ..models import (
     Receipt,
     User,
 )
+from ..money import dollars
 from ..permissions import Permission, require
 
 MIN_LINES_PER_ENTRY = 2
@@ -70,7 +71,8 @@ def require_open_period(session: Session, day: date) -> None:
     """B8 A: a locked month cannot change. Only Jesse can unlock it, with a reason."""
     if session.scalars(select(PeriodLock).where(PeriodLock.month == month_key(day))).first():
         raise BookkeepingError(
-            f"{month_key(day)} is locked. Date the entry in an open month, or ask the approver to unlock."
+            f"{day:%B %Y} is locked, so nothing was saved. Pick a day in an open month, or ask the approver to unlock "
+            "it."
         )
 
 
@@ -142,7 +144,9 @@ def update_draft(
     """Change a draft before it is posted. The same checks as a new entry; a posted entry can't be changed."""
     require(user, "change drafts", *DRAFTING)
     if entry.status != EntryStatus.DRAFT:
-        raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}: only a draft can be changed.")
+        raise BookkeepingError(
+            f"'{entry.reference}' is {entry.status.value} already, and only a draft can be changed. Nothing was saved."
+        )
     if not reference.strip():
         raise BookkeepingError("Every entry needs a reference.")
     require_open_period(session, entry.entry_date)
@@ -181,7 +185,7 @@ def post_entry(session: Session, user: User | None, entry: JournalEntry, *, at_s
     """Move a Draft into the books. ``at_show``: only for the entries of a card show itself."""
     _require_may_book(user, "post entries", at_show)
     if entry.status != EntryStatus.DRAFT:
-        raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}, only a draft can be posted.")
+        raise BookkeepingError(f"'{entry.reference}' is {entry.status.value} already, so it wasn't posted again.")
     _check_balanced(entry.debit_total_cents, entry.credit_total_cents)
     require_open_period(session, entry.entry_date)
     _mark_posted(entry, user)
@@ -194,7 +198,9 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> No
     require(user, "delete drafts", *DRAFTING)
     require_open_period(session, entry.entry_date)
     if entry.status != EntryStatus.DRAFT:
-        raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}: reverse it instead of deleting it.")
+        raise BookkeepingError(
+            f"'{entry.reference}' is {entry.status.value}, so it can't be deleted. Reverse it instead."
+        )
     audit.log(session, user, "entry.delete_draft", "journal_entry", entry.id, entry.reference)
     session.execute(delete(Receipt).where(Receipt.entry_id == entry.id))
     # SQLite gives a deleted entry's number to the next one, which would then count as what the renewal cost.
@@ -215,14 +221,16 @@ def reverse_entry(
     ``post_entry``."""
     _require_may_book(user, "reverse entries", at_show)
     if entry.status == EntryStatus.DRAFT:
-        raise BookkeepingError(f"Entry {entry.id} is a draft: delete it instead of reversing it.")
+        raise BookkeepingError(f"'{entry.reference}' is a draft. Delete it instead of reversing it.")
     if entry.reversed_by_entry_id is not None:
-        raise BookkeepingError(f"Entry {entry.id} is already reversed.")
+        raise BookkeepingError(f"'{entry.reference}' is reversed already. Nothing was changed.")
     if entry.reverses_entry_id is not None:
-        raise BookkeepingError(f"Entry {entry.id} is itself a reversal: make a new entry instead.")
+        raise BookkeepingError(
+            f"'{entry.reference}' is itself a reversal, so it can't be reversed. Make a new entry instead."
+        )
     if entry.source in HISTORY_SOURCES:
         raise BookkeepingError(
-            f"Entry {entry.id} came over from another program (read-only): fix it with a new entry instead."
+            f"'{entry.reference}' came over from another program, so it can't be changed. Make a new entry instead."
         )
     reversal = create_draft(
         session,
@@ -284,7 +292,9 @@ def _check_lines(session: Session, lines: Sequence[LineInput]) -> None:
         _check_line_amounts(number, line)
         account = session.get(Account, line.account_id)
         if account is None:
-            raise BookkeepingError(f"Line {number}: account {line.account_id} does not exist.")
+            raise BookkeepingError(
+                f"Line {number}: this account isn't in the chart of accounts any more. Nothing was saved."
+            )
         if not account.active:
             raise BookkeepingError(f"Line {number}: account {account.code or account.name} is not in use.")
     _check_balanced(sum(line.debit_cents for line in lines), sum(line.credit_cents for line in lines))
@@ -295,11 +305,12 @@ def _check_line_amounts(number: int, line: LineInput) -> None:
         if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
             raise BookkeepingError(f"Line {number}: amounts are whole cents, zero or more.")
     if (line.debit_cents > 0) == (line.credit_cents > 0):
-        raise BookkeepingError(f"Line {number}: give a debit or a credit, not both and not neither.")
+        raise BookkeepingError(f"Line {number}: fill in a debit or a credit, not both.")
 
 
 def _check_balanced(debit_total_cents: int, credit_total_cents: int) -> None:
     if debit_total_cents != credit_total_cents:
         raise BookkeepingError(
-            f"Debits ({debit_total_cents} cents) do not equal credits ({credit_total_cents} cents). Nothing was saved."
+            f"The two sides differ: {dollars(debit_total_cents)} debit and {dollars(credit_total_cents)} credit. "
+            "Nothing was saved."
         )

@@ -79,7 +79,7 @@ export function AccountFormModal({
       )}
       <Field
         label={isBank ? "Code (optional)" : "Code"}
-        hint={lockedByRules ? "The posting rules use this account, so its code and name stay as they are." : undefined}
+        hint={lockedByRules ? "CARDLOT books to this account by itself, so its code and name stay as they are." : undefined}
       >
         <input
           className="in"

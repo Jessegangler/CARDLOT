@@ -55,7 +55,7 @@ def everyone(session: Session) -> list[Person]:
 def load(session: Session, user_id: int) -> User:
     person = session.get(User, user_id)
     if person is None:
-        raise NotFound(f"No user {user_id}.")
+        raise NotFound("This person has no login here any more. Nothing was changed. Load this page again.")
     return person
 
 

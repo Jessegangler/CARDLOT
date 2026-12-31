@@ -87,8 +87,8 @@ export function DeleteAccountsModal({
     >
       {blocked.length ? (
         <div className="acctWarn">
-          These have entries or are used by the posting rules, so they can only be archived. Untick them to delete the
-          rest: {blocked.map(accountLabel).join(", ")}.
+          These have entries, or CARDLOT books to them by itself, so they can&apos;t be deleted. Untick them to delete
+          the rest: {blocked.map(accountLabel).join(", ")}.
         </div>
       ) : (
         <p>

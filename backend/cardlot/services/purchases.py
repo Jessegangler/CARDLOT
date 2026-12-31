@@ -83,7 +83,8 @@ def record_purchase(
     entered_total = sum(card.price_cents for card in cards)
     if entered_total != cards_total_cents:
         raise BookkeepingError(
-            f"Card prices add up to {entered_total} cents but the receipt says {cards_total_cents}. Fix before saving."
+            f"The card prices add up to {dollars(entered_total)}, but the receipt says {dollars(cards_total_cents)}. "
+            "Nothing was saved yet."
         )
     check_lot_date(session, lot, entry_date)
     created = []
