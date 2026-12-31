@@ -133,6 +133,17 @@ def test_a_link_stops_when_its_sender_may_not_give_the_role_any_more(client, app
     assert accept(client, again).status_code == 200
 
 
+def test_a_manager_who_may_add_people_can_invite_a_seller(client, approver):
+    """A Seller asks for what a Manager may do without asking, which is less (#583)."""
+    manager_id = add(client, "test-manager", Role.MANAGER)
+    assert give(client, approver, manager_id, role="manager", added=["people"]).status_code == 200
+    manager = sign_in(client, "test-manager")
+    token = invite(client, manager, role="seller")
+    _, [waiting] = people(client, manager)
+    assert waiting["works"] is True
+    assert accept(client, token).status_code == 200
+
+
 def test_only_who_may_add_people_invites_and_never_a_role_that_cant_be_given(client, approver, partner_id, monkeypatch):
     partner = sign_in(client, "test-partner")
     assert client.post(INVITATIONS, json=SAM, headers=partner).status_code == 403

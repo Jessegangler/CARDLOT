@@ -17,8 +17,8 @@ from ..models import Card, Channel, JournalEntry, Sale, User, WaitingSale, as_ut
 from ..money import dollars
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, low_value_cards, pile_sales, sales, sales_tax
-from .cards import SELLABLE_STATUSES, check_lowest_price
+from . import below_lowest, business, low_value_cards, pile_sales, sales, sales_tax
+from .cards import SELLABLE_STATUSES
 from .named_piles import check_pile
 from .pile_sales import PileCards
 
@@ -149,7 +149,7 @@ def save(session: Session, user: User, fields: SaleFields, sale_id: int | None =
     require(user, "save sales", Permission.SELL)
     fields = _checked(session, fields)
     for card_id, price in fields.cards:
-        check_lowest_price(user, session.get(Card, card_id), price)
+        below_lowest.check_price(session, user, session.get(Card, card_id), price)
     if sale_id is None:
         sale = WaitingSale(created_by_id=user.id)
         _fill(sale, fields)

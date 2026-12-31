@@ -5,12 +5,22 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import date
 
-from sqlalchemy import CompoundSelect, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import CompoundSelect, func, select, update
+from sqlalchemy.orm import Session, object_session
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay, User, utcnow
-from ..permissions import Permission, require
+from ..models import (
+    BelowLowestRequest,
+    Card,
+    CardStatus,
+    Channel,
+    PayoutLine,
+    RequestState,
+    RestoreNote,
+    SaleItem,
+    StillLiveOnEbay,
+    utcnow,
+)
 from . import business, ebay_ending, ebay_group_orders
 
 SERIAL_DIGITS = 6
@@ -121,18 +131,13 @@ def load_own_card(session: Session, card_id: int) -> Card:
     return card
 
 
-def check_lowest_price(user: User | None, card: Card, price_cents: int) -> None:
-    """The lowest price agreed for a consigned card. Going below it is for someone who may."""
-    if card.lowest_price_cents is not None and price_cents < card.lowest_price_cents:
-        require(user, f"sell {card.serial} below its lowest price", Permission.SELL_BELOW_LOWEST)
-
-
 def take_one_sold(card: Card, channel: Channel) -> int:
     """Mark one card sold and return the cost that moves to 5000.
 
     B1 B: from a group, one card leaves at group cost / count and the count goes down; the last card
     in a group takes whatever cost is left, so 1290 always matches to the cent.
     """
+    end_lowest_price_requests(object_session(card), card)
     cost = cost_per_card_cents(card)
     if card.group_count > 1:
         card.group_count -= 1
@@ -140,6 +145,14 @@ def take_one_sold(card: Card, channel: Channel) -> int:
         return cost
     card.status, card.sold_channel = CardStatus.SOLD, channel
     return cost
+
+
+def end_lowest_price_requests(session: Session, card: Card) -> None:
+    """Whoever sold it: when it comes back, going below its lowest price takes a new yes (services/below_lowest.py)."""
+    still_open = update(BelowLowestRequest).where(
+        BelowLowestRequest.card_id == card.id, BelowLowestRequest.state.in_(RequestState.still_open())
+    )
+    session.execute(still_open.values(state=RequestState.OVER))
 
 
 def card_leaving(session: Session, cards: Sequence[Card], how: Channel, *, whole_groups: bool = False) -> list[Card]:

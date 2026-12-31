@@ -1,0 +1,15 @@
+/* The bar with questions for a yes (BelowLowestBar.tsx). */
+.below-lowest {
+  border-bottom: 2px solid var(--line);
+  background: var(--sel);
+  color: var(--text);
+}
+.below-lowest-one {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  padding: 8px 16px;
+  overflow-wrap: anywhere;
+}

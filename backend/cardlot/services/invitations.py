@@ -18,7 +18,7 @@ from .. import audit
 from ..db import start_transaction
 from ..errors import BookkeepingError, NotFound
 from ..models import Invitation, Role, User, as_utc
-from ..permissions import Permission, may, permissions_of
+from ..permissions import Permission, beyond, may, permissions_of
 from . import auth, business, people, roles
 from .password_links import TOKEN_BYTES, clean_email, hash_token
 
@@ -117,7 +117,7 @@ def still_works(session: Session, invitation: Invitation) -> bool:
         as_utc(invitation.made_at) > datetime.now(UTC) - WORKS_FOR
         and not auth.why_shut(session, sender)
         and may(sender, Permission.PEOPLE)
-        and _permissions(invitation) <= permissions_of(sender)
+        and not beyond(_permissions(invitation), permissions_of(sender))
         and (invitation.last_day is None or business.today(session) <= invitation.last_day)
     )
 

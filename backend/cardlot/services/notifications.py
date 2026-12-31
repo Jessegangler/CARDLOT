@@ -39,6 +39,8 @@ EBAY_PAYOUT = "ebay_payout"
 EBAY_NOT_RECEIVED = "ebay_not_received"
 EBAY_ACCOUNT_CLOSED = "ebay_account_closed"
 CONNECTION_BROKE = "connection_broke"
+BELOW_LOWEST_ASKED = "below_lowest_asked"
+BELOW_LOWEST_ANSWERED = "below_lowest_answered"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -61,6 +63,8 @@ KINDS = {
     EBAY_NOT_RECEIVED: "An eBay buyer says a card never arrived",
     EBAY_ACCOUNT_CLOSED: "Your eBay account was closed",
     CONNECTION_BROKE: "The connection to Whatnot or YouTube needs you",
+    BELOW_LOWEST_ASKED: "Someone asks to sell below the lowest price",
+    BELOW_LOWEST_ANSWERED: "An answer when you asked to sell below the lowest price",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -90,11 +94,15 @@ WHO_GETS = {
     EBAY_ACCOUNT_CLOSED: Permission.SEE_CARDS,
     EBAY_NOT_RECEIVED: Permission.SEE_CARDS,
     CONNECTION_BROKE: Permission.CONNECT,
+    BELOW_LOWEST_ASKED: Permission.SELL_BELOW_LOWEST,
+    BELOW_LOWEST_ANSWERED: Permission.OWN,
     "sabo_sales": Permission.SEE_COST,
     "sabo_acquisitions": Permission.SEE_COST,
     "sabo_bookkeeping": Permission.SEE_BOOKS,
     "sabo_operations": Permission.SEE_CARDS,
 }
+# Not for everybody who may see all figures, such as an accountant.
+NOT_BY_FIGURES = (PAPER_EXPIRES, BELOW_LOWEST_ASKED)
 # Warnings nobody may switch off: the books are at risk until someone acts.
 # A listing that didn't end is a card that can sell twice, and one that did has a buyer waiting for a refund.
 LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED, EBAY_LISTING_NOT_ENDED, EBAY_SOLD_TWICE, EBAY_ACCOUNT_CLOSED})
@@ -295,6 +303,28 @@ def ebay_account_closed(session: Session) -> None:
     session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_ACCOUNT_CLOSED))
 
 
+def below_lowest_asked(session: Session, name: str, serial: str) -> None:
+    session.add(
+        Notification(
+            title=f"{name} asks to sell {serial} below its lowest price",
+            body="Say yes or no in the bar at the top of any page.",
+            screen="home",
+            kind=BELOW_LOWEST_ASKED,
+        )
+    )
+
+
+def below_lowest_answered(session: Session, asked_by: User, serial: str, is_yes: bool) -> None:
+    if is_yes:
+        title = f"Yes: you may sell {serial} below its lowest price"
+        body = "Save the sale again. It counts once, for the price you asked for or more."
+    else:
+        title, body = f"No: don't sell {serial} below its lowest price", "Nothing was sold."
+    session.add(
+        Notification(title=title, body=body, screen="home", kind=BELOW_LOWEST_ANSWERED, for_username=asked_by.username)
+    )
+
+
 def keep_connection_broke(session: Session, name: str, problem: str) -> None:
     """One notice while the connection to ``name`` needs a person, with what is wrong now; none when ``problem`` is
     empty. Saves by itself, because it is also called when a page only reads."""
@@ -334,8 +364,8 @@ def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
     hidden = hidden_kinds(session, user)
     if not shows_figures(permissions_of(user)):
         newest = newest.where(Notification.kind.in_(kinds_for(user)))
-    elif not may(user, Permission.DOCUMENTS):
-        hidden.append(PAPER_EXPIRES)
+    else:
+        hidden += [kind for kind in NOT_BY_FIGURES if not may(user, WHO_GETS[kind])]
     if hidden:
         newest = newest.where(Notification.kind.not_in(hidden))
     shown = session.scalars(newest.limit(LATEST_SHOWN))

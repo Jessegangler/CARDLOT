@@ -13,6 +13,7 @@ export type Permission =
   | "see_cost"
   | "edit_cards"
   | "sell"
+  | "sell_below_lowest"
   | "refund"
   | "list_on_ebay"
   | "bulk_change"
@@ -57,6 +58,13 @@ export const can = (permission: Permission): boolean => allowed === null || allo
 /** Selling on eBay with Sabo's help. Sabo's price check still says what a card cost, so it takes that too (#582). */
 export const canSellOnEbay = (): boolean => uses("ebay") && can("list_on_ebay") && can("see_cost");
 
-/** Whether they may give a role with these permissions: never one that may do more than they may. */
-export const hasAll = (permissions: readonly string[]): boolean =>
-  allowed === null || permissions.every((each) => allowed!.has(each));
+/** What someone may do after a yes from who may (#583), and the permission to ask for it. As ASKS_FOR in
+ * backend/cardlot/permissions.py. */
+export const ASKS_FOR: Readonly<Record<string, string>> = { sell_below_lowest: "ask_below_lowest" };
+
+/** Whether they may give a role with these permissions: never one that may do more than they may. Asking is less. */
+export const hasAll = (permissions: readonly string[]): boolean => {
+  if (allowed === null) return true;
+  const mine = new Set([...allowed, ...[...allowed].map((each) => ASKS_FOR[each])]);
+  return permissions.every((each) => mine.has(each));
+};

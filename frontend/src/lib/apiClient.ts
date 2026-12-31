@@ -28,6 +28,20 @@ export function onRefused(call: (() => void) | null): void {
   refused = call;
 }
 
+/** What someone may do once someone who may says yes to it (#583). */
+export interface NeedsYes {
+  card_id: number;
+  price_cents: number;
+}
+
+let offerToAsk: ((ask: NeedsYes, reason: string) => void) | null = null;
+
+/** Called when the server refuses something that they can ask a yes for. It stays refused: after the yes they send it
+ * again themselves. */
+export function onNeedsYes(offer: ((ask: NeedsYes, reason: string) => void) | null): void {
+  offerToAsk = offer;
+}
+
 let askPassword: (() => Promise<boolean>) | null = null;
 let asking: Promise<boolean> | null = null;
 
@@ -67,11 +81,15 @@ export function isLost(status: number): boolean {
   return [0, SOMEONE_ELSE_NOW, 502, 503, 504].includes(status);
 }
 
-/** Pulls the plain-English reason out of an error response, or says what it means for their data when it has none. */
+/** Pulls the plain-English reason out of an error response, or says what it means for their data when it has none. When
+ * someone else can say yes to it, the window to ask them opens. */
 async function errorMessage(response: Response, method: string): Promise<string> {
   try {
     const body = await response.json();
-    if (typeof body?.detail === "string") return plainer(body.detail);
+    if (typeof body?.detail === "string") {
+      if (body.ask) offerToAsk?.(body.ask, body.detail);
+      return plainer(body.detail);
+    }
   } catch {
     // The body was not JSON. Fall through to the generic message.
   }
