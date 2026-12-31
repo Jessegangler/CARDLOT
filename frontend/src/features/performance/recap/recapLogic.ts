@@ -2,11 +2,11 @@
  * real ones, good or bad; only the tone is always kind. Pure functions. */
 
 import { dayLabel, daysIn } from "../dateRange";
-import { GOALS, measured, meets, percentOfGoal } from "../goalLogic";
+import { GOALS, measured, meets, percentOfGoal, showGoal } from "../goalLogic";
 import type { Goals, Sale } from "../performanceApi";
 import { periodBefore, periodOf, type Period } from "../periods";
 import type { PeriodLength } from "../purchases/purchasesLogic";
-import { money, salesBetween, show, slices, total, type Slice, type Split } from "../salesLogic";
+import { money, salesBetween, slices, total, type Slice, type Split } from "../salesLogic";
 import { monthBars, yearSlides, type MonthBar } from "./yearSlides";
 
 export interface GoalResult {
@@ -241,8 +241,8 @@ export function goalResults(sales: Sale[], goals: Goals): GoalResult[] {
     return [
       {
         label,
-        value: show(key, value),
-        target: show(key, target),
+        value: showGoal(key, value),
+        target: showGoal(key, target),
         percent: percentOfGoal(key, value, target),
         reached: meets(key, value, target),
       },
@@ -293,7 +293,7 @@ function finaleSlide(period: Period, sales: Sale[]): RecapSlide {
     confetti: true,
     figures: GOALS.filter((goal) => !goal.optional).map(({ key, label }) => ({
       label,
-      value: show(key, measured(sales, key)),
+      value: showGoal(key, measured(sales, key)),
     })),
   };
 }

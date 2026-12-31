@@ -19,8 +19,8 @@ export function BusinessGoals() {
       <b>Goals</b>
       <p className="lbl">
         One set for the whole business, by the calendar. Performance › Goals shows how each is going. Net profit is from
-        card sales, after card cost, fees and shipping; business expenses aren&apos;t taken out. Days to sell is met at
-        or under the number.
+        card sales, after card cost, fees and shipping; business expenses aren&apos;t taken out. Gross profit takes out
+        only card cost. Days to sell and the fee rate are met at or under the number.
       </p>
       <div className="perf-splits" role="group" aria-label="Goals for">
         {PERIOD_LENGTHS.map((one) => (

@@ -72,7 +72,7 @@ export const SALES_GUIDES: HelpGuide[] = [
     steps: [
       { text: "Open **Performance › Goals**, and pick **Month**, **Quarter** or **Year**." },
       {
-        text: "Type the goal under **Sales**, **Net profit** or **Cards sold**, and choose **Save goal**. You don't need all three.",
+        text: "Type the goal under **Sales**, **Net profit** or **Cards sold**, and choose **Save goal**. You don't need all three. The **Also track** buttons add others, such as days to sell or profit margin.",
         picture: { page: "Goals", rows: ["Sales this month", "$ a month"], button: "Save goal" },
       },
       { text: "Come back any time. The bar shows how far you are, and what is still to go." },

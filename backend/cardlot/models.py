@@ -639,6 +639,10 @@ class GoalMetric(enum.StrEnum):
     PROFIT = "profit"  # cents
     CARDS = "cards"  # cards sold
     DAYS = "days"  # average days from purchase to sale, at most
+    GROSS = "gross"  # cents: sales less what the cards cost
+    MARGIN = "margin"  # net profit in whole percent of sales
+    AVERAGE = "average"  # cents: net profit per card sold
+    FEE_RATE = "fee_rate"  # fees and shipping in whole percent of sales, at most
 
 
 class MonthlyGoal(Base):

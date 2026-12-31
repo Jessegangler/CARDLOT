@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { can } from "../../lib/whoIsIn";
 import { useAction } from "../bookkeeping/useLoad";
-import { readTarget, type GoalMeasure } from "./goalLogic";
+import { readTarget, unitOf, type GoalMeasure } from "./goalLogic";
 import { Problem } from "./page";
+import type { GoalMetric } from "./performanceApi";
 import { savePeriodGoal } from "./periodGoals";
 import type { PeriodLength } from "./purchases/purchasesLogic";
 
@@ -15,9 +16,17 @@ interface Props {
   saved: () => void;
 }
 
+function hint(metric: GoalMetric, length: PeriodLength): string {
+  if (metric === "days") return "Most days on average";
+  if (metric === "fee_rate") return "Most % of sales";
+  if (metric === "margin") return "% of sales";
+  if (metric === "average") return "$ a sale";
+  return metric === "cards" ? `Cards a ${length}` : `$ a ${length}`;
+}
+
 export function GoalForm({ length, measure, target, saved }: Props) {
-  const { key: metric, label, atMost } = measure;
-  const inMoney = metric === "sales" || metric === "profit";
+  const { key: metric, label } = measure;
+  const inMoney = unitOf(metric) === "money";
   const current = target === null ? "" : String(inMoney ? target / 100 : target);
   const [typed, setTyped] = useState(current);
   const save = useAction();
@@ -37,7 +46,7 @@ export function GoalForm({ length, measure, target, saved }: Props) {
           className="in"
           inputMode="decimal"
           aria-label={`Goal for ${label.toLowerCase()} each ${length}`}
-          placeholder={atMost ? "Most days on average" : inMoney ? `$ a ${length}` : `Cards a ${length}`}
+          placeholder={hint(metric, length)}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
         />

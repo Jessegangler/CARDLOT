@@ -188,6 +188,32 @@ describe("goals", () => {
     expect(trackedGoals(none, past).map((goal) => goal.key)).toContain("days");
   });
 
+  it("judges margin, profit per sale and fee rate as Performance shows them, once the period is over", () => {
+    // $70 sold: $1 of fees and $66 of profit.
+    const sold = [sale("2026-11-10", 7000)];
+    const past = [
+      { metric: "margin" as const, starts: "2026-11-01", target: 95 },
+      { metric: "average" as const, starts: "2026-11-01", target: 6600 },
+      { metric: "fee_rate" as const, starts: "2026-11-01", target: 1 },
+      { metric: "gross" as const, starts: "2026-11-01", target: 6700 },
+    ];
+    const reached = (today: string, row: number) => {
+      const { margin, average, fee_rate, gross } = goalHistory(sold, past, today, "month")[row].values;
+      return [margin, average, fee_rate, gross].map((cell) => cell.reached);
+    };
+    expect(reached("2026-12-05", 1)).toEqual([false, true, true, true]);
+    expect(reached("2026-11-20", 0)).toEqual([null, null, null, true]);
+    expect(progress("margin", 95, sold, "2026-11-20", "month").text).toBe("1 point under the goal so far.");
+    expect(progress("average", 7000, sold, "2026-11-20", "month").text).toBe("$4.00 under the goal so far.");
+    expect(progress("fee_rate", 1, sold, "2026-11-20", "month")).toMatchObject({ percent: 100, heading: null });
+    expect(["52%", "100", "101", "5.5"].map((typed) => readTarget("margin", typed))).toEqual([
+      52,
+      100,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("counts the whole quarter or year so far", () => {
     const quarter = progress("sales", 20000, sales, "2026-12-10", "quarter");
     expect([quarter.value, quarter.daysLeft]).toEqual([11000, 21]);
