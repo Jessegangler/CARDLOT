@@ -7,7 +7,7 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
-import { ApiError } from "../../../lib/apiClient";
+import { wentWrong } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
@@ -72,7 +72,7 @@ export function ShowCashModal({ v }: ViewProps) {
         close.differenceCents === 0 ? "Count saved. Cash matches." : "Count saved as a draft for the approver.",
       );
     } catch (error) {
-      setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
+      setServerError(wentWrong(error));
     }
     setSaving(false);
   };
@@ -92,7 +92,7 @@ export function ShowCashModal({ v }: ViewProps) {
       await postTransfer(request);
       v.saveShowCash(step === "take_out" ? "Cash taken out" : "Cash deposit", formatCents(request.amount_cents));
     } catch (error) {
-      setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
+      setServerError(wentWrong(error));
       setSaving(false);
     }
   };

@@ -6,7 +6,7 @@
 
 import { uses } from "../../../lib/features";
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { wentWrong } from "../../../lib/apiClient";
 import { useClickAway } from "../../../lib/useClickAway";
 import { Overlay } from "../../../lib/Overlay";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -143,7 +143,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
       setPickingSport(false);
       setFlash({ fields, run: flash.run + 1 });
     } catch (problem) {
-      setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
+      setError(wentWrong(problem));
     }
     setBusy(false);
   };

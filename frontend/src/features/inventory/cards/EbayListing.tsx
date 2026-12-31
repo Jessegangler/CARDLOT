@@ -6,7 +6,7 @@
 
 import { uses } from "../../../lib/features";
 import { useState } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { wentWrong } from "../../../lib/apiClient";
 import { can, canSellOnEbay } from "../../../lib/whoIsIn";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { CardRecord } from "./cardEditLogic";
@@ -78,7 +78,7 @@ export function EbayListing({ card, onListed }: Props) {
       onListed(await markListedByHand(card.id, link.trim(), cents));
       setOpen(false);
     } catch (problem) {
-      setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
+      setError(wentWrong(problem));
     }
     setBusy(false);
   };

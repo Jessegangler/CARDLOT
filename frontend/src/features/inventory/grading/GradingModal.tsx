@@ -7,7 +7,7 @@ import { firstPick } from "../../../lib/owners";
 import { WhichOwner } from "../purchase/WhichOwner";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
-import { ApiError } from "../../../lib/apiClient";
+import { wentWrong } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { todayLocal } from "../../performance/dateRange";
 import { cardLink } from "../cards/cardLink";
@@ -21,10 +21,6 @@ import { buildGradingPreview, type GradingCard } from "./gradingLogic";
 
 /** Nobody pays a grader in cash. */
 const gradingPayments = () => waysToPay().filter(([method]) => method !== "show_cash");
-
-function messageOf(error: unknown): string {
-  return error instanceof ApiError ? error.message : "Something went wrong. Try again.";
-}
 
 export function GradingModal({ v }: ViewProps) {
   useEscapeToClose(v.closeGrading);
@@ -49,7 +45,7 @@ export function GradingModal({ v }: ViewProps) {
     try {
       await work();
     } catch (problem) {
-      setError(messageOf(problem));
+      setError(wentWrong(problem));
     }
     setBusy(false);
   };

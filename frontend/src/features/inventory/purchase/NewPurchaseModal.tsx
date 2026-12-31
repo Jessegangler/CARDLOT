@@ -22,7 +22,7 @@ import { uses } from "../../../lib/features";
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
-import { ApiError } from "../../../lib/apiClient";
+import { ApiError, wentWrong } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
@@ -192,7 +192,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
       v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings, savedLot, resellCards);
     } catch (error) {
       // Keep the screen open so nothing typed is lost. The server's own words say what to fix.
-      setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
+      setServerError(wentWrong(error));
       setSaving(false);
     }
   };
