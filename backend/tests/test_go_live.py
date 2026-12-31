@@ -123,7 +123,7 @@ def test_xero_history_is_read_only(session, approver):
     go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
     entry = ledger_entries(session)[0]
     assert entry.status == EntryStatus.LOCKED
-    with pytest.raises(BookkeepingError, match="read-only"):
+    with pytest.raises(BookkeepingError, match="came over from another program"):
         ledger.reverse_entry(session, approver, entry, date(2026, 12, 20))
 
 

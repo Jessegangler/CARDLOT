@@ -145,7 +145,7 @@ def test_the_history_comes_in_locked_and_shows_in_the_reports(session, tmp_path)
     amounts = {row.label: row.amounts for row in rows if row.account_id}
     assert amounts["Checking"] == (431275, None)
     assert amounts["Opening Balance Equity"] == (None, 500000)
-    with pytest.raises(BookkeepingError, match="read-only"):
+    with pytest.raises(BookkeepingError, match="came over from another program"):
         ledger.reverse_entry(session, get_user(session, "test-approver"), entries[0], date(2026, 3, 1))
 
 
