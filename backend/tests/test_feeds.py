@@ -219,7 +219,7 @@ def test_coding_a_line_records_who(session, approver):
 def test_coding_a_line_to_a_missing_contact_is_refused(session, approver):
     feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
     (line,) = feeds.unmatched_lines(session)
-    with pytest.raises(BookkeepingError, match="Contact"):
+    with pytest.raises(BookkeepingError, match="contact"):
         feeds.create_from_line(session, approver, line, account_id(session, "5300"), "Boxes", "", 999)
 
 
@@ -245,7 +245,7 @@ def test_bank_rules_are_edited_and_deleted_by_the_approver_only(session, approve
         feeds.delete_rule(session, get_user(session, "test-accountant"), rule.id)
 
     feeds.delete_rule(session, approver, rule.id)
-    with pytest.raises(BookkeepingError, match="does not exist"):
+    with pytest.raises(BookkeepingError, match="gone already"):
         feeds.delete_rule(session, approver, rule.id)
 
 

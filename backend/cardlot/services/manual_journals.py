@@ -138,7 +138,7 @@ def apply_to_all(session: Session, user: User | None, action: BulkAction, entry_
     for entry_id in dict.fromkeys(entry_ids):
         entry = session.get(JournalEntry, entry_id)
         if entry is None:
-            raise NotFound(f"Entry {entry_id} does not exist.")
+            raise NotFound("This entry isn't in the books any more. Nothing was changed. Load this page again.")
         _ACTIONS[action](session, user, entry)
     return len(set(entry_ids))
 

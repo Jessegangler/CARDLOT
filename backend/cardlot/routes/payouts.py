@@ -269,7 +269,7 @@ async def reconcile_with_payout_file(
     the payout is clean; otherwise it waits in Payouts for review (``reconciled`` false). Jesse only."""
     line = session.get(FeedLine, line_id)
     if line is None:
-        raise NotFound(f"Feed line {line_id} does not exist.")
+        raise NotFound("This bank line isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     result = payout_reconcile.reconcile_with_payout_file(
         session, user, line, await file.read(), file.filename or "", request.app.state.files_dir
     )
@@ -295,7 +295,7 @@ def line_suggestions(payout_id: int, line_id: int, session: DbSession, _user: Cu
     """Title suggestions for an unmatched order line. Jesse confirms; the app never guesses."""
     line = session.get(PayoutLine, line_id)
     if line is None or line.payout_id != payout_id:
-        raise NotFound(f"Line {line_id} is not on payout {payout_id}.")
+        raise NotFound("This line isn't on the payout any more. Nothing was changed. Load this page again.")
     return [CardOut.of(card) for card in ebay_payouts.title_suggestions(session, line)]
 
 
@@ -326,7 +326,7 @@ def approve(payout_id: int, session: DbSession, user: CurrentUser) -> PayoutOut:
 def _load(session: DbSession, payout_id: int) -> Payout:
     payout = session.get(Payout, payout_id)
     if payout is None:
-        raise NotFound(f"Payout {payout_id} does not exist.")
+        raise NotFound("This payout isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     return payout
 
 

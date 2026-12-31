@@ -168,7 +168,7 @@ class _Matching:
                     f"Listing {item_id} isn't for sale on eBay any more. Nothing was saved. Look again."
                 )
             if card is None:
-                raise NotFound(f"No card {card_id}.")
+                raise NotFound("This card isn't in CARDLOT any more. Nothing was changed. Load this page again.")
             refusal = self._refusal(listing, card, also_picked=picks)
             if refusal:
                 raise BookkeepingError(f"{refusal} Nothing was saved.")

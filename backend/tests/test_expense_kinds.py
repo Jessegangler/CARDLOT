@@ -105,7 +105,7 @@ def test_a_shows_table_fee_is_found_after_a_rename_and_another_account(session, 
     after = spend(session, approver, "booth_and_table_fees")
     assert lines_by_account(after) == {"6400": 7500, BANK: -7500}
     assert [fee.entry_id for fee in show_table_fee.suggestions(session, show)] == [after.id]
-    with pytest.raises(BookkeepingError, match="posting rules"):  # or the past fee could no longer be found
+    with pytest.raises(BookkeepingError, match="by itself"):  # or the past fee could no longer be found
         chart_admin.archive_accounts(session, approver, [account_id(session, "6160")])
 
 
@@ -117,7 +117,7 @@ def test_an_expense_never_goes_where_other_money_is_kept(session, approver, code
 
 def test_the_account_of_a_shown_kind_is_kept(session, approver):
     rent = account_id(session, "6300")
-    with pytest.raises(BookkeepingError, match="posting rules"):
+    with pytest.raises(BookkeepingError, match="by itself"):
         chart_admin.archive_accounts(session, approver, [rent])
     expense_kinds.change(session, approver, "rent", hidden=True)
     chart_admin.archive_accounts(session, approver, [rent])

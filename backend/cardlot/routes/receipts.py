@@ -49,7 +49,7 @@ async def attach_receipt(
     """One photo (JPEG, PNG, WebP, HEIC) or PDF, up to 15 MB. An entry can have several."""
     entry = session.get(JournalEntry, entry_id)
     if entry is None:
-        raise NotFound(f"Entry {entry_id} does not exist.")
+        raise NotFound("This entry isn't in the books any more. Nothing was changed. Load this page again.")
     data = await file.read(receipts.MAX_RECEIPT_BYTES + 1)
     receipt = receipts.attach_receipt(session, user, entry, data, file.filename or "", request.app.state.files_dir)
     session.commit()
@@ -66,7 +66,7 @@ def receipt_file(receipt_id: int, request: Request, session: DbSession, _user: C
     """The file itself, for viewing or saving. Send the sign-in token like any other call."""
     receipt = session.get(Receipt, receipt_id)
     if receipt is None:
-        raise NotFound(f"Receipt {receipt_id} does not exist.")
+        raise NotFound("This receipt isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     path = receipts.receipt_path(receipt, request.app.state.files_dir)
     return FileResponse(
         path,

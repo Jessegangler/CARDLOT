@@ -61,7 +61,7 @@ def test_unbalanced_entry_returns_plain_reason(client):
     }
     response = client.post("/api/bookkeeping/entries", json=body, headers=headers)
     assert response.status_code == 400
-    assert "do not equal" in response.json()["detail"]
+    assert "two sides differ" in response.json()["detail"]
 
 
 def test_accountant_reads_but_cannot_write(client):

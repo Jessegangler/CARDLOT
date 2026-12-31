@@ -362,7 +362,7 @@ def _mark_gone(item: SaleItem) -> None:
 def _load_own_sale(session: Session, sale_id: int) -> Sale:
     sale = session.get(Sale, sale_id)
     if sale is None:
-        raise BookkeepingError(f"Sale {sale_id} does not exist.")
+        raise BookkeepingError("This sale isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     if sale.channel == Channel.CONSIGNMENT:
         raise BookkeepingError(UNDO_CONSIGNMENT_SALE)
     if not selling_places.is_own_sale(sale.channel):

@@ -22,7 +22,7 @@ from .auth import open_session, user_for_token, why_shut
 def start(session: Session, actor: User, token: str, person_id: int) -> User:
     person = session.get(User, person_id)
     if person is None:
-        raise NotFound(f"No user {person_id}.")
+        raise NotFound("This person has no login here any more. Nothing was changed. Load this page again.")
     if person.id == actor.id:
         raise BookkeepingError("That is you already.")
     _check_may_see(session, actor, person)

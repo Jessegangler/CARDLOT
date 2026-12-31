@@ -169,7 +169,7 @@ def match_line_to_cards(
     for each in picked:
         card = session.get(Card, each.card_id)
         if card is None:
-            raise BookkeepingError(f"Card {each.card_id} does not exist.")
+            raise BookkeepingError("This card isn't in CARDLOT any more. Nothing was changed. Load this page again.")
         sold.append((card, each.count))
     attach_cards(session, payout, line, sold, MatchMethod.MANUAL)
     if line.card_id is None:
@@ -196,7 +196,9 @@ def _line_to_match(session: Session, user: User | None, payout: Payout, line_id:
     _require_draft(payout)
     line = next((line for line in payout.lines if line.id == line_id), None)
     if line is None or line.kind != ORDER or _is_placed(line):
-        raise BookkeepingError(f"Line {line_id} is not an unmatched order line of this payout.")
+        raise BookkeepingError(
+            "This line has its card already, or isn't a sale. Nothing was changed. Load this page again."
+        )
     date_by_bank(session, payout)  # the entries are made again
     return line
 

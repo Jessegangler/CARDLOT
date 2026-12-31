@@ -37,6 +37,7 @@ from ..models import (
     User,
     as_utc,
 )
+from ..money import dollars
 from ..permissions import Permission, require
 from . import accounts as acct
 from . import renewal_costs, show_posting, wallet_matching
@@ -209,16 +210,22 @@ def match_line(session: Session, user: User | None, line: FeedLine, entry_ids: l
         raise BookkeepingError("Pick at least one entry.")
     entries = [session.get(JournalEntry, entry_id) for entry_id in entry_ids]
     if any(entry is None for entry in entries):
-        raise BookkeepingError("One of the entries does not exist.")
+        raise BookkeepingError(
+            "One of these entries isn't in the books any more. Nothing was changed. Load this page again."
+        )
     for entry in entries:
         if not _is_matchable(session, entry, line.account_id):
             raise BookkeepingError(
-                f"Entry {entry.id} is {entry.status.value}: only posted, unreconciled entries match."
+                f"'{entry.reference}' can't be matched: it isn't posted, or it has its bank line already. Nothing "
+                "was changed."
             )
     wallet_matching.require_transfer_entries(session, line, entries)
     total = sum(_amount_for_line(session, entry, line) for entry in entries)
     if total != line.amount_cents:
-        raise BookkeepingError(f"The entries come to {total} cents on this account; the line is {line.amount_cents}.")
+        raise BookkeepingError(
+            f"The entries come to {dollars(total)}, but the bank line is {dollars(line.amount_cents)}. Nothing was "
+            "changed."
+        )
     also = [(half, entry) for entry in entries if (half := wallet_matching.half_in_same_entry(session, line, entry))]
     _reconcile(session, user, line, entries)
     for half, entry in also:
@@ -270,7 +277,7 @@ def create_split_from_line(
             "then match this line to it. Booking it here too would count it twice."
         )
     if contact_id is not None and session.get(Contact, contact_id) is None:
-        raise BookkeepingError(f"Contact {contact_id} does not exist.")
+        raise BookkeepingError("This contact isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     if not splits:
         raise BookkeepingError("Give at least one account for the line.")
     for split in splits:
@@ -282,7 +289,8 @@ def create_split_from_line(
     wallet_matching.require_right_accounts(session, line, {split.account_id for split in splits})
     if sum(split.amount_cents for split in splits) != abs(line.amount_cents):
         raise BookkeepingError(
-            f"The parts add up to {sum(s.amount_cents for s in splits)} cents; the line is {abs(line.amount_cents)}."
+            f"The parts add up to {dollars(sum(s.amount_cents for s in splits))}, but the bank line is "
+            f"{dollars(abs(line.amount_cents))}. Nothing was saved."
         )
     if len(splits) == 1:
         sale_fee = wallet_matching.book_fee_on_sale(session, user, line, splits[0].account_id)
@@ -398,7 +406,9 @@ def auto_reconcile_payouts(session: Session, user: User | None) -> int:
 def _checked_pattern(session: Session, pattern: str, account_id: int) -> str:
     """A rule's text, upper-cased as statement lines are compared, once its account is known to exist."""
     if session.get(Account, account_id) is None:
-        raise BookkeepingError(f"Account {account_id} does not exist.")
+        raise BookkeepingError(
+            "This account isn't in the chart of accounts any more. Nothing was changed. Load this page again."
+        )
     text = pattern.strip().upper()
     if not text:
         raise BookkeepingError("A bank rule needs the text to look for.")
@@ -444,7 +454,7 @@ def delete_rule(session: Session, user: User | None, rule_id: int) -> None:
 def _rule(session: Session, rule_id: int) -> MatchRule:
     rule = session.get(MatchRule, rule_id)
     if rule is None:
-        raise BookkeepingError(f"Bank rule {rule_id} does not exist.")
+        raise BookkeepingError("This bank rule is gone already. Nothing was changed. Load this page again.")
     return rule
 
 
@@ -676,4 +686,4 @@ def _amount_on_account(entry: JournalEntry, account_id: int) -> int:
 
 def _require_unmatched(line: FeedLine) -> None:
     if line.status != FeedLineStatus.UNMATCHED:
-        raise BookkeepingError(f"Line {line.id} is already reconciled.")
+        raise BookkeepingError("This bank line has its match already. Nothing was changed. Load this page again.")

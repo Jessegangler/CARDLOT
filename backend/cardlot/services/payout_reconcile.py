@@ -49,7 +49,7 @@ def reconcile_with_payout_file(
 ) -> PayoutReconcileResult:
     require(user, "reconcile", Permission.POST)
     if line.status != FeedLineStatus.UNMATCHED:
-        raise BookkeepingError(f"Line {line.id} is already reconciled.")
+        raise BookkeepingError("This bank line has its match already. Nothing was changed. Load this page again.")
     if whatnot_payout.file_kind(data) is not None:
         raise ImportRefused(f"{file_name}: {uploads.WHATNOT_TOGETHER}")
     if not ebay_payout.looks_like(decode(data)):

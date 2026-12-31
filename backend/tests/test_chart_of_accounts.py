@@ -53,8 +53,11 @@ def test_add_account_and_bank_account(session):
         (new_expense(code="1290"), "already used"),
         (new_expense(name="card inventory"), "already an account named"),
         (new_expense(code=""), "Give the account a code"),
-        (chart_admin.AccountInput(code="6999", name="X", xero_type="Nonsense"), "Unknown account type"),
-        (chart_admin.AccountInput(code="6999", name="X", xero_type="Expense", tax_rate="VAT"), "Unknown tax rate"),
+        (chart_admin.AccountInput(code="6999", name="X", xero_type="Nonsense"), "doesn't know the account type"),
+        (
+            chart_admin.AccountInput(code="6999", name="X", xero_type="Expense", tax_rate="VAT"),
+            "doesn't know the tax rate",
+        ),
     ],
 )
 def test_bad_new_accounts_are_refused(session, data, reason):
@@ -74,9 +77,9 @@ def test_only_the_approver_changes_the_chart(session):
 def test_posting_rule_accounts_cannot_be_archived_deleted_or_renamed(session):
     approver = get_user(session, "test-approver")
     inventory = account_id(session, "1290")
-    with pytest.raises(BookkeepingError, match="posting rules"):
+    with pytest.raises(BookkeepingError, match="by itself"):
         chart_admin.archive_accounts(session, approver, [inventory])
-    with pytest.raises(BookkeepingError, match="posting rules"):
+    with pytest.raises(BookkeepingError, match="by itself"):
         chart_admin.delete_accounts(session, approver, [inventory])
     renamed = chart_admin.AccountInput(code="1290", name="Cards", xero_type="Current Asset")
     with pytest.raises(BookkeepingError, match="code and name"):
@@ -88,7 +91,7 @@ def test_account_with_entries_is_archived_not_deleted(session):
     added = chart_admin.create_account(session, approver, new_expense())
     post_entry(session, "6999", "JLJCARDLOT LLC", 500)
 
-    with pytest.raises(BookkeepingError, match="archive them instead"):
+    with pytest.raises(BookkeepingError, match="Archive them"):
         chart_admin.delete_accounts(session, approver, [added.id])
     chart_admin.archive_accounts(session, approver, [added.id])
     assert not added.active
@@ -139,7 +142,7 @@ def test_import_with_a_bad_row_imports_nothing(session):
     approver = get_user(session, "test-approver")
     csv_file = (CHART_HEADER + "6999,Test Supplies,Expense,,\n6998,Bad,Nonsense,,\n").encode()
     result = chart_files.import_chart(session, approver, csv_file, apply=True)
-    assert result.problems == ["Row 3: Unknown account type 'Nonsense'."]
+    assert result.problems == ["Row 3: CARDLOT doesn't know the account type 'Nonsense'."]
     assert not result.applied
     assert session.query(Account).filter_by(code="6999").count() == 0
 

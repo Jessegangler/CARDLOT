@@ -130,7 +130,9 @@ def change(
     require(user, "change grading submissions", Permission.EDIT_CARDS)
     submission = session.get(GradingSubmission, submission_id)
     if submission is None:
-        raise NotFound(f"No grading submission {submission_id}.")
+        raise NotFound(
+            "These cards at the grader aren't on the list any more. Nothing was changed. Load this page again."
+        )
     _check_dates(sent_date, expected_return)
     submission.grader, submission.sent_date, submission.expected_return = grader.strip(), sent_date, expected_return
     audit.log(session, user, "grading.change", "grading_submission", submission.id, _in_words(submission))

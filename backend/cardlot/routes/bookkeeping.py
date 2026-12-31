@@ -138,7 +138,7 @@ def _manual_fields(body: ManualEntryIn) -> dict[str, object]:
 def load_entry(session: DbSession, entry_id: int) -> JournalEntry:
     entry = session.get(JournalEntry, entry_id)
     if entry is None:
-        raise NotFound(f"Entry {entry_id} does not exist.")
+        raise NotFound("This entry isn't in the books any more. Nothing was changed. Load this page again.")
     return entry
 
 

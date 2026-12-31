@@ -62,7 +62,9 @@ def account_activity(
     accounts = {account.id: account for account in session.scalars(select(Account))}
     for account_id in account_ids:
         if account_id not in accounts:
-            raise NotFound(f"Account {account_id} does not exist.")
+            raise NotFound(
+                "This account isn't in the chart of accounts any more. Nothing was changed. Load this page again."
+            )
     activities = {
         account.id: AccountActivity(account.id, _label(account), opening.get(account.id, 0))
         for account in sorted(accounts.values(), key=lambda item: (item.code or "", item.name))
@@ -190,7 +192,9 @@ def daily_balances(session: Session, account_id: int, date_from: date, date_to: 
     """The account's balance at the end of each day, for the line on its Bank accounts card."""
     _check_dates(date_from, date_to)
     if session.get(Account, account_id) is None:
-        raise NotFound(f"Account {account_id} does not exist.")
+        raise NotFound(
+            "This account isn't in the chart of accounts any more. Nothing was changed. Load this page again."
+        )
     changes = session.execute(
         select(JournalEntry.entry_date, func.sum(JournalLine.debit_cents - JournalLine.credit_cents))
         .join(JournalLine)

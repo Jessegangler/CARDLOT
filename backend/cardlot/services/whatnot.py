@@ -134,7 +134,7 @@ def shows(session: Session, status: ShowStatus | None = None) -> list[WhatnotSho
 def load_show(session: Session, show_id: int) -> WhatnotShow:
     show = session.get(WhatnotShow, show_id)
     if show is None:
-        raise NotFound(f"Whatnot show {show_id} does not exist.")
+        raise NotFound("This Whatnot show isn't in CARDLOT any more. Nothing was changed. Load this page again.")
     return show
 
 
