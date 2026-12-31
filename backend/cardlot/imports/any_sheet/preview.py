@@ -89,7 +89,9 @@ def read_file(
     corrections, typed = corrections or {}, typed or {}
     unknown = ({*(chosen_sheets or ()), *corrections, *typed}) - {sheet.name for sheet in raw_sheets}
     if unknown:
-        raise ImportRefused(f"{file_name} has no sheet called {', '.join(sorted(unknown))}.")
+        raise ImportRefused(
+            f"{file_name} has no sheet called {', '.join(sorted(unknown))}. Nothing was saved. Pick the file again."
+        )
     sheets = [
         _read_sheet(raw, chosen_sheets, corrections.get(raw.name, {}), day_first, saved_layouts, typed.get(raw.name))
         for raw in raw_sheets

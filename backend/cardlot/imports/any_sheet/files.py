@@ -32,7 +32,9 @@ class RawSheet:
 
 def read_sheets(data: bytes, file_name: str) -> list[RawSheet]:
     if len(data) > MAX_SHEET_FILE_BYTES:
-        raise ImportRefused(f"{file_name} is larger than {MAX_SHEET_FILE_BYTES // (1024 * 1024)} MB.")
+        raise ImportRefused(
+            f"{file_name} is larger than {MAX_SHEET_FILE_BYTES // (1024 * 1024)} MB. Nothing was saved."
+        )
     if data.startswith(OLD_EXCEL_MARK):
         raise ImportRefused(
             f"{file_name} is in the old Excel format, or has a password. Open it in Excel, choose Save As, pick "
@@ -40,7 +42,9 @@ def read_sheets(data: bytes, file_name: str) -> list[RawSheet]:
         )
     sheets = _excel_sheets(data, file_name) if is_xlsx(data) else [_text_sheet(data, file_name)]
     if sum(len(sheet.rows) for sheet in sheets) > MAX_ROWS:
-        raise ImportRefused(f"{file_name} has more than {MAX_ROWS:,} rows. Split it into smaller files.")
+        raise ImportRefused(
+            f"{file_name} has more than {MAX_ROWS:,} rows. Split it into smaller files. Nothing was saved."
+        )
     return sheets
 
 
@@ -50,7 +54,7 @@ def _excel_sheets(data: bytes, file_name: str) -> list[RawSheet]:
     except zipfile.BadZipFile as exc:
         raise ImportRefused(f"{file_name} could not be opened. Nothing was saved.") from exc
     if unpacked > MAX_UNPACKED_BYTES:
-        raise ImportRefused(f"{file_name} is too large to read. Split it into smaller files.")
+        raise ImportRefused(f"{file_name} is too large to read. Split it into smaller files. Nothing was saved.")
     return [RawSheet(name, hidden, rows) for name, hidden, rows in xlsx_sheets(data)]
 
 

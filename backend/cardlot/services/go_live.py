@@ -92,7 +92,7 @@ def import_xero_journals(
         # Every account would otherwise come in as "deleted in Xero", and uncoded bank lines would not match.
         raise ImportRefused(
             "The chart of accounts is empty. Import your chart from Xero or use the recommended chart first "
-            "(Accounting › Imports and exports), then import the Journal Report."
+            "(Accounting › Imports and exports), then import the Journal Report. Nothing was imported."
         )
     if ledger.starting_entry(session) is not None:
         raise ImportRefused(

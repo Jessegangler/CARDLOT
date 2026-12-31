@@ -168,15 +168,15 @@ def read_files(files: Iterable[tuple[str, bytes]]) -> WhatnotFiles:
     for name, data in files:
         kind = file_kind(data)
         if kind is None:
-            raise _refused(f"{name} is not a Whatnot Ledger or Weekly Orders Report: other headings.")
+            raise _refused(f"{name} is not a Whatnot Ledger or Weekly Orders Report: it has other columns.")
         if kind == FileKind.LEDGER:
             ledgers[data] = parse_ledger(data)
         else:
             weekly.append(parse_weekly(data, name))
     if not ledgers:
-        raise ImportRefused("Add the Whatnot Ledger too: only the Ledger has the payouts.")
+        raise _refused("Add the Whatnot Ledger too: only the Ledger has the payouts.")
     if len(ledgers) > 1:
-        raise ImportRefused("Add one Whatnot Ledger at a time. These are two different ones.")
+        raise _refused("Add one Whatnot Ledger at a time. These are two different ones.")
     return WhatnotFiles(ledger=next(iter(ledgers.values())), weekly=weekly)
 
 
@@ -210,7 +210,7 @@ def parse_ledger(data: bytes | str) -> list[LedgerRow]:
             )
         )
     if not rows:
-        raise ImportRefused("The Whatnot Ledger has no lines.")
+        raise _refused("The Whatnot Ledger has no lines.")
     return rows
 
 
@@ -220,7 +220,7 @@ def parse_weekly(data: bytes | str, file_name: str = "") -> list[WeeklyRow]:
     _check_header(header, WEEKLY_NEEDED, WEEKLY_OPTIONAL, what)
     cells_by_line = _strict_rows(body, first_line, len(header))
     if cells_by_line is None:
-        raise _refused(f"{what}: a line doesn't have the same cells as the headings.")
+        raise _refused(f"{what}: one line has more or fewer cells than there are columns. Download it again.")
     rows = [
         _weekly_row(dict(zip(header, cells, strict=True)), file_name, number, f"{what}, line {number}")
         for number, cells in cells_by_line

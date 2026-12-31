@@ -81,7 +81,9 @@ class EbaySource:
 
     def refs(self) -> list[str]:
         if not ebay_payout.looks_like(decode(self.file.data)):
-            raise ImportRefused("Not an eBay payout CSV, and not a Whatnot Ledger or weekly report.")
+            raise ImportRefused(
+                "This is not an eBay payout file, and not a Whatnot Ledger or weekly report. Nothing was imported."
+            )
         return ebay_payouts.payout_refs(self.file.data)
 
     def book(self, session: Session, user: User | None, ref: str, kept: bool, find_deposit: FindDeposit) -> Payout:

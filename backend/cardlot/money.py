@@ -25,7 +25,7 @@ def to_cents(value: object) -> Cents:
     if value is None:
         return 0
     if isinstance(value, bool):
-        raise MoneyError(f"not money: {value!r}")
+        raise MoneyError(f"{value!r} is not an amount")
     if isinstance(value, int):
         return value * 100
     if isinstance(value, float):
@@ -42,7 +42,7 @@ def to_cents(value: object) -> Cents:
     try:
         amount = Decimal(text)
     except InvalidOperation as exc:
-        raise MoneyError(f"not money: {value!r}") from exc
+        raise MoneyError(f"{value!r} is not an amount") from exc
     cents = int((amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     return -cents if negative else cents
 

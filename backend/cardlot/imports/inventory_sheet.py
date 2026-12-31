@@ -78,7 +78,9 @@ def looks_like(rows: list[list[object]]) -> bool:
 
 def parse(rows: list[list[object]]) -> list[SheetCard]:
     if not looks_like(rows):
-        raise ImportRefused("This is not the inventory sheet: the first column must be 'Card Details'.")
+        raise ImportRefused(
+            "This is not the inventory sheet: the first column must be 'Card Details'. Nothing was imported."
+        )
     header = {_heading(name): i for i, name in enumerate(rows[0])}
     missing = [name for name in COLUMNS.values() if _heading(name) not in header]
     if missing:
@@ -117,7 +119,7 @@ def parse(rows: list[list[object]]) -> list[SheetCard]:
             )
         )
     if not cards:
-        raise ImportRefused("The inventory sheet has no cards.")
+        raise ImportRefused("The inventory sheet has no cards. Nothing was imported.")
     return cards
 
 

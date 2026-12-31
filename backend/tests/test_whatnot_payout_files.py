@@ -84,7 +84,7 @@ def test_kind_goes_by_the_headings_in_any_case_and_order():
 @pytest.mark.parametrize(
     ("ledger", "message"),
     [
-        ("Date,Amount\n1,2\n", "other headings"),
+        ("Date,Amount\n1,2\n", "other columns"),
         (LEDGER.replace('"Completed Date"', '"Completed Date","Balance"'), "unknown columns: balance"),
         (LEDGER.replace("$43.91", "€43.91"), "line 2: '€43.91' is not an amount in US dollars"),
         (LEDGER.replace("$43.91", ""), "line 2: the amount is missing"),
@@ -121,7 +121,7 @@ def test_quotes_in_a_title_are_repaired(title):
 def test_a_row_that_cannot_be_repaired_is_refused():
     with pytest.raises(ImportRefused, match="line 2: the cells can't be told apart"):
         parse_ledger(LEDGER.replace('"900001",', ""))
-    with pytest.raises(ImportRefused, match="same cells as the headings"):
+    with pytest.raises(ImportRefused, match="more or fewer cells"):
         parse_weekly(WEEKLY.replace('"Sample Rookie Card"', '"Sample "Rookie", Card"'))
 
 

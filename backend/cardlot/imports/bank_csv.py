@@ -12,8 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from ..errors import ImportRefused
-from ..money import to_cents
-from .common import clean, csv_rows, decode, find_header, parse_date, require_columns
+from .common import clean, csv_rows, decode, find_header, parse_date, read_amount, require_columns
 
 DEFAULT_MAP = {
     "date": "Date",
@@ -61,12 +60,12 @@ def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> list[B
     cmap = {**DEFAULT_MAP, **(column_map or {})}
     h = find_header(rows, cmap["date"])
     if h < 0:
-        raise ImportRefused("This is not a bank statement CSV: no 'Date' header.")
+        raise ImportRefused("This is not a bank statement CSV: no column is called 'Date'. Nothing was imported.")
     idx = require_columns(rows[h], [cmap["date"], cmap["description"], cmap["amount"]], "bank statement")
     bal_i = idx.get(cmap["balance"])
     check_i = idx.get(cmap["check_number"])
     out: list[BankRow] = []
-    for row in rows[h + 1 :]:
+    for number, row in enumerate(rows[h + 1 :], start=h + 2):
         if not row or not any(c.strip() for c in row):
             continue
         d = parse_date(row[idx[cmap["date"]]])
@@ -76,11 +75,13 @@ def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> list[B
             BankRow(
                 date=d,
                 description=clean(row[idx[cmap["description"]]]),
-                amount=to_cents(row[idx[cmap["amount"]]]),
-                balance=to_cents(row[bal_i]) if bal_i is not None and bal_i < len(row) and clean(row[bal_i]) else None,
+                amount=read_amount(row[idx[cmap["amount"]]], number),
+                balance=read_amount(row[bal_i], number)
+                if bal_i is not None and bal_i < len(row) and clean(row[bal_i])
+                else None,
                 check_number=clean(row[check_i]) if check_i is not None and check_i < len(row) else "",
             )
         )
     if not out:
-        raise ImportRefused("The statement has no lines.")
+        raise ImportRefused("The statement has no lines. Nothing was imported.")
     return out

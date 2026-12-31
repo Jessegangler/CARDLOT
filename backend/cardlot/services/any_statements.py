@@ -74,7 +74,10 @@ def preview(
     if len(data) > MAX_SHEET_FILE_BYTES:
         raise ImportRefused(f"{file_name} is too large. Nothing was imported.")
     if has_own_importer(session, data, account_id):
-        raise ImportRefused(f"{file_name} has its own importer. Import it without a preview.")
+        raise ImportRefused(
+            f"{file_name} is one CARDLOT knows already, so it needs no preview. Nothing was imported yet: import "
+            "it as it is."
+        )
     saved = session.get(StatementLayout, account_id)
     last_time = Layout(saved.columns, saved.day_first, saved.plus_is_out) if saved else None
     statement = read_statement(
