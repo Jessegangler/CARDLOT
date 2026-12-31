@@ -1,8 +1,8 @@
 /** The cheery recap of a month, quarter or year that is over: which slides it has and what they say. The figures are the
  * real ones, good or bad; only the tone is always kind. Pure functions. */
 
-import { dayLabel, daysIn } from "../dateRange";
 import { can } from "../../../lib/whoIsIn";
+import { dayLabel, daysIn } from "../dateRange";
 import { GOALS, measured, meets, percentOfGoal } from "../goalLogic";
 import type { Goals, Sale } from "../performanceApi";
 import { periodBefore, periodOf, type Period } from "../periods";
