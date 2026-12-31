@@ -3,6 +3,7 @@
 
 import { inMenu } from "../../lib/access";
 import { uses } from "../../lib/features";
+import { BOOKS_GUIDES } from "./booksGuides";
 import { collectsSalesTax } from "../../lib/salesTax";
 import { can, type Permission } from "../../lib/whoIsIn";
 import type { Picture } from "../settings/StepPicture";
@@ -442,6 +443,7 @@ const GUIDES: HelpGuide[] = [
     after:
       "The rates and how often you file are in **Settings**, under your business. Not sure what your state wants? Ask your accountant.",
   },
+  ...BOOKS_GUIDES,
   {
     key: "backups",
     title: "Save a backup, and keep a copy",
