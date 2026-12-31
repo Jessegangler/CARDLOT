@@ -3,10 +3,10 @@
 
 import { inMenu } from "../../lib/access";
 import { uses } from "../../lib/features";
+import { BOOKS_GUIDES } from "./booksGuides";
 import { collectsSalesTax } from "../../lib/salesTax";
 import { can, type Permission } from "../../lib/whoIsIn";
 import type { Picture } from "../settings/StepPicture";
-import { BOOKS_GUIDES } from "./booksGuides";
 
 export interface GuideStep {
   /** **Words between two stars** are bold: what to click or fill in, exactly as on the screen. */
