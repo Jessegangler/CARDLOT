@@ -5,6 +5,7 @@ import { inMenu } from "../../lib/access";
 import { uses } from "../../lib/features";
 import { collectsSalesTax } from "../../lib/salesTax";
 import { can, type Permission } from "../../lib/whoIsIn";
+import { TEAM_GUIDES } from "./teamGuides";
 import type { Picture } from "../settings/StepPicture";
 
 export interface GuideStep {
@@ -274,6 +275,7 @@ const GUIDES: HelpGuide[] = [
     after:
       "The link works once, for 7 days. Until they use it, the invitation is on the same page, with **Send again** and **Cancel**. When someone leaves, switch off their login there. What they entered stays.",
   },
+  ...TEAM_GUIDES,
   {
     key: "year-end",
     title: "Get the year ready for your accountant",
