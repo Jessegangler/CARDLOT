@@ -74,8 +74,11 @@ def test_an_empty_database_needs_nothing_and_says_when_it_looked(client):
 
 def test_one_line_per_watch_with_a_count_and_the_number_changes_what_is_found(client):
     last_month_locked(client)
-    add(client, listed("CL-000001", 45), listed("CL-000002", 31), listed("CL-000003", 2))
-    new, lines = check(client)
+    # The answers of the server below go by the real day, so this whole test does.
+    since = (date.today() - TODAY).days
+    cards = [("CL-000001", 45), ("CL-000002", 31), ("CL-000003", 2)]
+    add(client, *(listed(serial, days_ago - since) for serial, days_ago in cards))
+    new, lines = check(client, date.today())
     assert new == ["listed_too_long"]
     assert lines == {"listed_too_long": "2 listings have sat 30 days or more"}
 
