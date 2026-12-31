@@ -43,10 +43,10 @@ from ..models import (
 from ..money import dollars
 from ..permissions import Permission, may, require
 from . import accounts as acct
-from . import low_value_cards
+from . import below_lowest, low_value_cards
 from .booking import book
 from .card_names import same_name
-from .cards import SELLABLE_STATUSES, card_leaving, check_lowest_price, create_card, load_own_card, take_one_sold
+from .cards import SELLABLE_STATUSES, card_leaving, create_card, load_own_card, take_one_sold
 from .consigned_sales import BASIS_POINTS, account_id, fee_cents, leave, open_row
 from .ledger import LineInput
 from .lot_shares import standing
@@ -248,7 +248,7 @@ def sold_by_seller(
     if price_cents <= 0 or not 0 <= kept <= price_cents:
         raise BookkeepingError("Type what it sold for, and a fee that is not more than that.")
     card = row.card
-    check_lowest_price(user, card, price_cents)
+    below_lowest.check_sale(session, user, card, price_cents)
     cost = take_one_sold(card, Channel.CONSIGNMENT)
     words = f"{card.description}, sold by {deal.contact.name}"[:255]
 

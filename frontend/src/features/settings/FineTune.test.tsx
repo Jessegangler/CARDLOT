@@ -82,6 +82,26 @@ it("doesn't let someone give what they don't have", async () => {
   expect(opened.getByRole("checkbox", { name: /^Sell/ })).toBeEnabled();
 });
 
+it("has yes, asks and no for what someone can ask a yes for", async () => {
+  const before = [...ROLES.permissions];
+  ROLES.permissions.push(
+    { permission: "sell_below_lowest", words: "sell below the lowest price" },
+    { permission: "ask_below_lowest", words: "ask to sell below the lowest price" },
+  );
+  setPermissions(["people", "see_cost", "sell", "post", "sell_below_lowest"]);
+  const opened = await fineTune();
+  ROLES.permissions = before;
+  const answer = opened.getByRole("combobox", { name: "Sell below the lowest price" });
+  expect(answer).toHaveValue("no");
+  expect(opened.queryByText(/^Ask to sell/)).toBeNull();
+  fireEvent.change(answer, { target: { value: "yes" } });
+  fireEvent.change(answer, { target: { value: "asks" } });
+  expect(opened.getByText(/the role says no/)).toBeInTheDocument();
+  fireEvent.click(opened.getByRole("button", { name: "Save for test-2" }));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0][2]).toEqual({ role: "partner", added: ["ask_below_lowest"], removed: [] });
+});
+
 it("keeps the ticks as a role, and gives it to them", async () => {
   const opened = await fineTune();
   fireEvent.click(opened.getByRole("checkbox", { name: /^Sell/ }));

@@ -26,6 +26,7 @@ class Permission(enum.StrEnum):
     EDIT_CARDS = "edit_cards"  # add cards, change details and photos
     SELL = "sell"  # sell, run a show, take a payment
     SELL_BELOW_LOWEST = "sell_below_lowest"
+    ASK_BELOW_LOWEST = "ask_below_lowest"  # "asks": may do that after someone who may has said yes
     REFUND = "refund"  # refund or cancel a sale
     LIST_ON_EBAY = "list_on_ebay"
     BULK_CHANGE = "bulk_change"  # change many cards at once, write off, delete
@@ -58,6 +59,7 @@ WORDS: dict[Permission, str] = {
     Permission.EDIT_CARDS: "add cards and change their details and photos",
     Permission.SELL: "sell, run a show and take a payment",
     Permission.SELL_BELOW_LOWEST: "sell below the lowest price",
+    Permission.ASK_BELOW_LOWEST: "ask to sell below the lowest price",
     Permission.REFUND: "refund or cancel a sale",
     Permission.LIST_ON_EBAY: "list and end listings on eBay",
     Permission.BULK_CHANGE: "change many cards at once, write off or delete",
@@ -80,6 +82,9 @@ WORDS: dict[Permission, str] = {
     Permission.UPDATE: "update CARDLOT",
     Permission.ACCOUNT: "manage backups and the account",
 }
+
+# "Asks", the answer between yes and no (#583): what they may do, and the permission to ask someone who may for a yes.
+ASKS_FOR = {Permission.SELL_BELOW_LOWEST: Permission.ASK_BELOW_LOWEST}
 
 _EVERYONE = {Permission.OWN, Permission.SEE_TEAM, Permission.SEE_CARDS}
 _WORKERS = _EVERYONE | {Permission.TEAM, Permission.SEE_MILEAGE, Permission.LOG_OWN}
@@ -104,7 +109,7 @@ _LOOKING = _EVERYONE | {
 # The table of #437. The approver is its Owner. The partner is a role from before the table.
 READY_MADE: dict[Role, frozenset[Permission]] = {
     Role.APPROVER: frozenset(set(Permission) - {Permission.OPEN}),
-    Role.PARTNER: frozenset(set(Permission) - {Permission.OPEN} - _OWNERS_ONLY),
+    Role.PARTNER: frozenset(set(Permission) - {Permission.OPEN, *ASKS_FOR.values()} - _OWNERS_ONLY),
     Role.ACCOUNTANT: frozenset(_LOOKING),
     Role.MANAGER: frozenset(
         _WORKERS
@@ -121,7 +126,7 @@ READY_MADE: dict[Role, frozenset[Permission]] = {
             Permission.EXPORT,
         }
     ),
-    Role.SELLER: frozenset(_WORKERS | {Permission.SELL}),
+    Role.SELLER: frozenset(_WORKERS | {Permission.SELL, Permission.ASK_BELOW_LOWEST}),
     Role.LISTER: frozenset(_WORKERS | {Permission.EDIT_CARDS, Permission.LIST_ON_EBAY}),
     Role.HELPER: frozenset(_EVERYONE),
 }
@@ -179,6 +184,12 @@ def permissions_of(user: User) -> frozenset[Permission]:
     for nothing, however it got there: History, for one, holds the profit goals and what cards cost (#582)."""
     role = known(user.business_role.permissions) if user.business_role else READY_MADE[user.role]
     return _in_reach((role | known(user.permissions_added)) - known(user.permissions_removed))
+
+
+def beyond(permissions: frozenset[Permission], theirs: frozenset[Permission]) -> frozenset[Permission]:
+    """Which of ``permissions`` is more than someone with ``theirs`` may do. Asking for a yes is less than the yes."""
+    less = {asks for permission, asks in ASKS_FOR.items() if permission in theirs}
+    return permissions - theirs - less
 
 
 def may(user: User | None, permission: Permission) -> bool:
@@ -278,6 +289,7 @@ _ROUTES: dict[Permission, str] = {
         G /sales/waiting
         G /sales/waiting/cards
         G /sales/waiting/without-fee
+        G /sales/below-lowest
         G /consignments
         G /whatnot/shows
         G /whatnot/shows/{show_id}
@@ -382,6 +394,13 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/events/show-sales
         P /bookkeeping/events/show-cash-count
         P /sabo/cards/{card_id}/sold-on-ebay
+    """,
+    Permission.ASK_BELOW_LOWEST: """
+        P /sales/below-lowest
+    """,
+    Permission.SELL_BELOW_LOWEST: """
+        P /sales/below-lowest/{request_id}/yes
+        P /sales/below-lowest/{request_id}/no
     """,
     Permission.REFUND: """
         D /card-shows/{show_id}/sales/{client_id}

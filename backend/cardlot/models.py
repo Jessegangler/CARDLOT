@@ -1995,6 +1995,34 @@ class WaitingSale(Base):
     paid_sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id"), nullable=True)
 
 
+class RequestState(enum.StrEnum):
+    WAITING = "waiting"
+    YES = "yes"
+    NO = "no"
+    USED = "used"  # the card was sold with the yes, so it doesn't count again
+    REPLACED = "replaced"  # by a question with another price
+
+
+class BelowLowestRequest(Base):
+    """Someone asks to sell a card below its lowest price (#583, services/below_lowest.py). A yes is for this person,
+    this card and this price or more, once, and only while the lowest price is still the one it was asked with."""
+
+    __tablename__ = "below_lowest_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    price_cents: Mapped[int] = mapped_column(Integer)
+    lowest_price_cents: Mapped[int] = mapped_column(Integer)
+    state: Mapped[RequestState] = mapped_column(Enum(RequestState), default=RequestState.WAITING)
+    asked_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    answered_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    card: Mapped[Card] = relationship()
+    asked_by: Mapped[User] = relationship(foreign_keys=asked_by_id)
+
+
 class WeekReelSetting(Base):
     """How "This week" on Home is set for the whole business (#202, part 4): which areas of History it shows (empty
     for all but System) and how many days back. One row."""

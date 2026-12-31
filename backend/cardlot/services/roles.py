@@ -18,7 +18,17 @@ from .. import audit
 from ..db import start_transaction
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import BusinessRole, Invitation, Role, User
-from ..permissions import READY_MADE, WORDS, Permission, known, out_of_reach, permissions_of, require, shows_figures
+from ..permissions import (
+    READY_MADE,
+    WORDS,
+    Permission,
+    beyond,
+    known,
+    out_of_reach,
+    permissions_of,
+    require,
+    shows_figures,
+)
 from . import goal_audience, home_layout
 
 MAX_ROLE_NAME = 60
@@ -209,8 +219,8 @@ def _check_change(actor: User, person: User, before: frozenset[Permission], afte
 
 
 def check_may_give(actor: User, permissions: frozenset[Permission]) -> None:
-    if beyond := permissions - permissions_of(actor):
-        raise PermissionDenied(f"You can't give or take away what you don't have yourself: {_words(beyond)}.")
+    if missing := beyond(permissions, permissions_of(actor)):
+        raise PermissionDenied(f"You can't give or take away what you don't have yourself: {_words(missing)}.")
 
 
 def _said(person: User) -> str:

@@ -1,4 +1,5 @@
-"""How an error reaches the browser: {"detail": "<plain-English reason>"} with a 4xx status."""
+"""How an error reaches the browser: {"detail": "<plain-English reason>"} with a 4xx status. With "ask" too when someone
+else can say yes to it."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from sqlalchemy.exc import OperationalError
 from .errors import (
     BookkeepingError,
     ChangedMeanwhile,
+    NeedsYes,
     NotFound,
     NotSignedIn,
     PasswordNeeded,
@@ -40,7 +42,10 @@ def add_error_answers(app: FastAPI) -> None:
 def _bookkeeping_error_response(request: Request, error: BookkeepingError) -> JSONResponse:
     request.state.figures_in_error = error.figures  # for visibility.py
     status = next(code for error_type, code in HTTP_STATUS_BY_ERROR if isinstance(error, error_type))
-    return JSONResponse(status_code=status, content={"detail": str(error)})
+    content = {"detail": str(error)}
+    if isinstance(error, NeedsYes):
+        content["ask"] = error.ask
+    return JSONResponse(status_code=status, content=content)
 
 
 def _malformed_request_response(_request: Request, error: Exception) -> JSONResponse:

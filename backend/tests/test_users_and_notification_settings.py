@@ -118,6 +118,8 @@ def test_warnings_cant_be_switched_off_and_unknown_kinds_are_refused(client):
         "ebay_not_received": False,
         "ebay_account_closed": True,
         "connection_broke": False,
+        "below_lowest_asked": False,
+        "below_lowest_answered": False,
         "sabo_sales": False,
         "sabo_acquisitions": False,
         "sabo_bookkeeping": False,

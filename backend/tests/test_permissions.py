@@ -17,7 +17,7 @@ from cardlot.permissions import READY_MADE, ROUTE_PERMISSIONS, WORDS, Permission
 from cardlot.services.auth import _start_session
 
 # The table of #437, one line per permission: approver (its Owner), partner, accountant, manager, seller, lister and
-# helper. "asks" in the table is "-" until there are approvals.
+# helper. "asks" in the table is a permission of its own here, for who can't do it without a yes.
 TABLE = """
                        app par acc man sel lis hel
     own                 x   x   x   x   x   x   x
@@ -28,6 +28,7 @@ TABLE = """
     edit_cards          x   x   -   x   -   x   -
     sell                x   x   -   x   x   -   -
     sell_below_lowest   x   x   -   x   -   -   -
+    ask_below_lowest    x   -   -   -   x   -   -
     refund              x   x   -   x   -   -   -
     list_on_ebay        x   x   -   x   -   x   -
     bulk_change         x   x   -   x   -   -   -
@@ -59,7 +60,8 @@ MAY = {
 
 # What the three roles from before #437 could do: recorded by sending every route, as each of them, to CARDLOT as it
 # was before permissions counted. Everything that isn't named here was for the approver and the partner, and reading
-# was for all three. A new route that only the approver may use is added to this list.
+# was for all three. A new route that only the approver may use is added to this list. Asking for a yes is in it too: the
+# partner never needs one.
 APPROVER_ONLY = """
     POST /connections/youtube/key
     POST /connections/youtube/channel
@@ -192,6 +194,7 @@ APPROVER_ONLY = """
     POST /people/{user_id}/switch-on
     PUT /people/{user_id}/last-day
     POST /people/{user_id}/hand-over
+    POST /sales/below-lowest
 """
 # Not reading, and the accountant could do it too.
 FOR_ALL_THREE = """

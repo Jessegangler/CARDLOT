@@ -224,6 +224,7 @@ def test_the_lowest_price_holds_for_who_may_not_go_below_it(client, approver):
 
     refused = client.post("/api/sales/waiting", json=waiting(4999), headers=seller)
     assert refused.status_code == 403 and "below its lowest price" in refused.json()["detail"]
+    assert refused.json()["ask"] == {"card_id": card, "price_cents": 4999}
     show = f"{URL}/{opened(client, seller)['id']}"
     assert client.post(f"{show}/sales", json=sale(card, total=2120), headers=seller).status_code == 403
     assert client.post("/api/sales/waiting", json=waiting(5000), headers=seller).status_code == 201

@@ -43,8 +43,8 @@ from ..models import (
 )
 from ..money import split_proportional
 from ..permissions import Permission, require
-from . import business_choices, ebay_ending, low_value_cards
-from .cards import back_with_us, card_leaving, check_lowest_price, load_card, load_sellable_card
+from . import below_lowest, business_choices, ebay_ending, low_value_cards
+from .cards import back_with_us, card_leaving, load_card, load_sellable_card
 
 BUNDLE_BOX_CHOICE = "bundle_box"
 # The box's name, and after how many showings with no bids a card goes into it. 0 showings: no card does.
@@ -253,7 +253,7 @@ def record_results(
             card = load_card(session, result.card_id)
             raise BookkeepingError(f"{card.serial} is sold: enter its price.")
         if result.result == ShowResult.SOLD:
-            check_lowest_price(user, load_card(session, result.card_id), result.sold_cents)
+            below_lowest.check_sale(session, user, load_card(session, result.card_id), result.sold_cents)
     if giveaway_cards is None and show.giveaway_cards:
         raise BookkeepingError("Say how many giveaway cards went out, 0 if none did.")
     box = bundle_box(session)

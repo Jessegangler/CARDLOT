@@ -16,9 +16,9 @@ from ..models import Channel, Consignment, EntrySource, JournalEntry, Sale, Sale
 from ..money import split_proportional
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import consigned_sales, sales_tax, selling_places
+from . import below_lowest, consigned_sales, sales_tax, selling_places
 from .booking import book
-from .cards import card_leaving, check_lowest_price, load_sellable_card, take_one_sold
+from .cards import card_leaving, load_sellable_card, take_one_sold
 from .ledger import LineInput
 
 
@@ -286,7 +286,7 @@ def _sold_card_lines(session: Session, user: User | None, sale: Sale, cards: lis
     lines = []
     for sold in cards:
         card = load_sellable_card(session, sold.card_id)
-        check_lowest_price(user, card, sold.price_cents)
+        below_lowest.check_sale(session, user, card, sold.price_cents)
         card_leaving(session, [card], sale.channel)
         cost = take_one_sold(card, sale.channel)
         item = SaleItem(sale_id=sale.id, card=card, price_cents=sold.price_cents, cost_cents=cost)

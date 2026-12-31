@@ -295,8 +295,12 @@
   min-height: 32px;
   cursor: pointer;
 }
-.set-ticks input {
+.set-ticks input,
+.set-ticks select {
   flex: none;
+}
+.set-ticks select {
+  width: auto;
 }
 
 /* The colors to pick from for a board on Home (BoardColors.tsx). */

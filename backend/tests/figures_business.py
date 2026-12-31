@@ -225,9 +225,13 @@ def _grading_and_consignment(shop: Business, send) -> None:
     theirs = {"name": "TEST Owner", "start_date": shop.day(20), "fee_per_card_cents": our_part}
     boxes = [{"name": "TEST their box", "cards": 40, "asking_price_cents": 200}]
     cards = [{"description": f"TEST theirs {letter}"} for letter in "abcd"]
+    cards += [{"description": f"TEST theirs {letter}", "lowest_price_cents": 90000} for letter in "efg"]
     deal = send("POST", "/api/consignments/in", **theirs, cards=cards, piles=boxes)["consignment"]
     shop.ids |= {"deal_in": deal["id"], "their_pile": deal["piles"][0]["id"], "owner": deal["contact_id"]}
     shop.ids |= {f"theirs_{place}": card["card_id"] for place, card in enumerate(deal["cards"])}
+    for place in (5, 6):
+        asked = {"card_id": shop.ids[f"theirs_{place}"], "price_cents": 80000}
+        shop.ids[f"asked_{place}"] = send("POST", "/api/sales/below-lowest", **asked)["id"]
     ours = {"name": "TEST Seller", "start_date": shop.day(20), "fee_per_card_cents": our_part}
     cards = [{"card_id": shop.cards[place]} for place in (4, 5, 6)]
     shop.ids["deal_out"] = send("POST", "/api/consignments/out", **ours, cards=cards)["consignment"]["id"]
@@ -453,7 +457,7 @@ def _reading(shop: Business) -> list[Call]:
         /auth/email /auth/sessions /auth/me /auth/second-step /users /users/me/views/{view} /update
         /users/me/notification-settings /business /business/home-links /notifications /achievements /achievements/steps
         /achievements/progress /what-we-track/week-reel /calendar/events /calendar/shows /tasks /notes /note-subjects
-        /show-jobs /sales/waiting /sales/waiting/cards /sales/waiting/without-fee /consignments /whatnot/shows
+        /show-jobs /sales/below-lowest /sales/waiting /sales/waiting/cards /sales/waiting/without-fee /consignments /whatnot/shows
         /whatnot/plan /card-shows/open /card-shows/to-wrap-up /card-shows/{show_id} /events /inventory/summary
         /inventory/teams /inventory/cards/filter-choices /inventory/contents /inventory/imports /inventory/low-value
         /inventory/lost-cards /inventory/lots/changes /inventory/grading /sabo/ebay /sabo/ebay/required-details
@@ -542,6 +546,9 @@ def _selling(shop: Business) -> list[Call]:
     shipped = {"kind": "sale", "row_id": ids["sold_sale"]}
     return [
         Call("POST /sales/waiting", body=waiting(shop, 23)),
+        Call("POST /sales/below-lowest", body={"card_id": ids["theirs_4"], "price_cents": 80000}),
+        Call("POST /sales/below-lowest/{request_id}/yes", {"request_id": ids["asked_5"]}),
+        Call("POST /sales/below-lowest/{request_id}/no", {"request_id": ids["asked_6"]}),
         Call("PUT /sales/waiting/{sale_id}", {"sale_id": ids["waiting_14"]}, body=waiting(shop, 14)),
         Call("POST /sales/waiting/{sale_id}/paid", {"sale_id": ids["waiting_14"]}, body={"paid_on": today}),
         Call(

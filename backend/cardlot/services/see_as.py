@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import User
-from ..permissions import Permission, permissions_of, require
+from ..permissions import Permission, beyond, permissions_of, require
 from .auth import open_session, user_for_token, why_shut
 
 
@@ -61,5 +61,5 @@ def _check_may_see(session: Session, actor: User, person: User) -> None:
     # Not a NotSignedIn: that would send the one who looks to the sign-in page.
     if why_shut(session, person):
         raise PermissionDenied(f"{name} can't sign in now, so there is nothing to see as them.")
-    if not permissions_of(person) <= permissions_of(actor):
+    if beyond(permissions_of(person), permissions_of(actor)):
         raise PermissionDenied(f"{name} may do more than you, so you can't see CARDLOT as them.")

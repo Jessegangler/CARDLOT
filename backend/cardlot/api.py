@@ -43,6 +43,7 @@ from .routes import (
     auth,
     backups,
     bank_connections,
+    below_lowest,
     bookkeeping,
     business,
     calendar,
@@ -287,6 +288,7 @@ def create_app(
     app.include_router(achievements.router)
     app.include_router(connections.router)
     app.include_router(waiting_sales.router)
+    app.include_router(below_lowest.router)
     app.include_router(what_we_track.router)
     app.include_router(calendar.router)
     app.include_router(todos.router)

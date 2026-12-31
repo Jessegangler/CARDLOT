@@ -25,6 +25,15 @@ class PermissionDenied(BookkeepingError):
     pass
 
 
+class NeedsYes(PermissionDenied):
+    """They may do this after someone who may says yes (services/below_lowest.py). ``ask`` is what the browser sends to
+    ask for it."""
+
+    def __init__(self, message: str, ask: dict[str, int]) -> None:
+        super().__init__(message)
+        self.ask = ask
+
+
 class ImportRefused(BookkeepingError):
     """A file was refused. Nothing from it was saved (B10 C: never half imported)."""
 

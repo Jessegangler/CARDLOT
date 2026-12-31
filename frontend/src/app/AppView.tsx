@@ -12,9 +12,11 @@ import { SpreadsheetModal } from "../features/inventory/spreadsheet/SpreadsheetM
 import { TradeModal } from "../features/inventory/trade/TradeModal";
 import { WhatnotShowModal } from "../features/inventory/whatnot/WhatnotShowModal";
 import { ExpenseModal } from "../features/operations/expense/ExpenseModal";
+import { AskForYes } from "./AskForYes";
 import { AppHeader } from "./AppHeader";
 import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
 import { BulkAddModal } from "../features/inventory/BulkAddModal";
+import { BelowLowestBar } from "../features/inventory/sale/BelowLowestBar";
 import { CalendarView } from "../features/calendar/CalendarView";
 import { CardBySerial } from "../features/inventory/cards/CardBySerial";
 import { CardPeek } from "../features/inventory/cards/CardPeek";
@@ -60,6 +62,7 @@ export function AppView({ v }: ViewProps) {
         {v.showChrome ? <UpdateNote canUpdate={can("update")} /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
         {v.showChrome ? <DoubleSaleAlert /> : null}
+        {v.showChrome && can("sell_below_lowest") && !v.seenBy ? <BelowLowestBar /> : null}
         {v.isHome ? <HomeView v={v} /> : null}
         {v.isCal ? <CalendarView v={v} /> : null}
         {v.isStarting ? <StartingView /> : null}
@@ -111,6 +114,7 @@ export function AppView({ v }: ViewProps) {
         <CardPeek />
         {/* Again for each person who signs in. */}
         {v.showChrome && can("account") && !v.seenBy ? <AgreeToPapers key={v.meId} logOut={v.goLogin} /> : null}
+        <AskForYes />
         <PasswordAgain />
       </div>
     </>

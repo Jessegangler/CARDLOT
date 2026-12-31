@@ -10,6 +10,12 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    day: "2026-12-31",
+    lines: [
+      "A Seller can now ask for a yes to sell below a card's lowest price. Whoever may say yes sees it at the top of every page. Under Settings, Users and roles, you choose yes, asks or no for each person.",
+    ],
+  },
+  {
     day: "2026-12-26",
     lines: [
       "Set a goal for gross profit, profit margin, profit per sale or your fee rate, too.",
