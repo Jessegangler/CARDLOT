@@ -6,6 +6,7 @@ import { uses } from "../../lib/features";
 import { collectsSalesTax } from "../../lib/salesTax";
 import { can, type Permission } from "../../lib/whoIsIn";
 import type { Picture } from "../settings/StepPicture";
+import { BOOKS_GUIDES } from "./booksGuides";
 
 export interface GuideStep {
   /** **Words between two stars** are bold: what to click or fill in, exactly as on the screen. */
@@ -439,6 +440,7 @@ const GUIDES: HelpGuide[] = [
     after:
       "The rates and how often you file are in **Settings**, under your business. Not sure what your state wants? Ask your accountant.",
   },
+  ...BOOKS_GUIDES,
   {
     key: "backups",
     title: "Save a backup, and keep a copy",
