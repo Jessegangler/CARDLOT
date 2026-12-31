@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cardLinkAtShow } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
-import { ApiError } from "../../../lib/apiClient";
+import { wentWrong } from "../../../lib/apiClient";
 import { can } from "../../../lib/whoIsIn";
 import type { TaxRule } from "../../../lib/salesTax";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -140,7 +140,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
       v.saveTrade(cardsOut.length, cardsIn.length, canPost, note);
     } catch (error) {
       // Keep the screen open; the server's words say which card or amount to fix.
-      setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
+      setServerError(wentWrong(error));
       setSaving(false);
     }
   };

@@ -55,6 +55,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The words for an error on a screen that saves. One that isn't the server's comes from the screen itself, maybe after it
+ * was saved: "Try again" alone could enter a sale or a purchase twice. */
+export function wentWrong(error: unknown): string {
+  return error instanceof ApiError ? error.message : `Something went wrong. ${LOOK_FIRST}.`;
+}
+
 /** The connection is gone, the server is starting again, or someone else is signed in now: the same thing sent later can
  * still work. */
 export function isLost(status: number): boolean {
@@ -73,7 +79,7 @@ async function errorMessage(response: Response, method: string): Promise<string>
     return "Something filled in here isn't right, so nothing was saved. Check the boxes and try again.";
   }
   return method === ONLY_READS
-    ? `CARDLOT couldn't load this (error ${response.status}). Nothing was changed. Try again, or tell the approver.`
+    ? `CARDLOT couldn't load this (error ${response.status}). What you saved before is still there. Try again, or tell the approver.`
     : `Something went wrong (error ${response.status}). ${LOOK_FIRST}, or tell the approver.`;
 }
 
@@ -115,8 +121,17 @@ async function request(path: string, init: RequestInit, beforeAsking?: () => voi
 }
 
 async function send<Response_>(path: string, init: RequestInit, beforeAsking?: () => void): Promise<Response_> {
-  const response = await request(path, init, beforeAsking);
-  return (await response.json()) as Response_;
+  return readAnswer<Response_>(await request(path, init, beforeAsking), init.method ?? ONLY_READS);
+}
+
+/** The server did what was asked, but its answer can still be cut off on the way. */
+async function readAnswer<Answer>(response: Response, method: string): Promise<Answer> {
+  try {
+    return (await response.json()) as Answer;
+  } catch {
+    const next = method === ONLY_READS ? "Try again" : LOOK_FIRST;
+    throw new ApiError(`The answer of the server was cut off. ${next}.`, response.status);
+  }
 }
 
 export function getJson<Response_>(path: string): Promise<Response_> {
@@ -130,7 +145,7 @@ export async function getPage<Item>(path: string): Promise<Page<Item>> {
     const header = response.headers.get(`X-Total-${name}`);
     return header === null ? null : Number(header);
   };
-  const items = (await response.json()) as Item[];
+  const items = await readAnswer<Item[]>(response, ONLY_READS);
   return { items, total: total("Count"), totalCards: total("Cards"), totalCostCents: total("Cost-Cents") };
 }
 

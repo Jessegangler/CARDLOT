@@ -11,7 +11,7 @@ import { capital, firstPick, ownerName, OwnerWord } from "../../../lib/owners";
 import { filesAsCorporation } from "../../../lib/filesTaxes";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
-import { ApiError } from "../../../lib/apiClient";
+import { wentWrong } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { CardEntryList } from "../../inventory/addCards/CardEntryList";
 import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../../inventory/addCards/cardEntryLogic";
@@ -88,7 +88,7 @@ export function PartnerMoneyModal({ v }: ViewProps) {
       await postPartnerMoney(buildPartnerMoneyRequest(input, date));
       v.savePartnerMoney(KIND_LABELS[kind], ownerName(partner), total, postsNow);
     } catch (error) {
-      setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
+      setServerError(wentWrong(error));
       setSaving(false);
     }
   };

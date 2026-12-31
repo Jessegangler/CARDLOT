@@ -10,7 +10,7 @@ import { currentWorkers, firstPerson, isWorker, OwnerWord } from "../../../lib/o
 import { WhichOwner } from "../../inventory/purchase/WhichOwner";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
-import { ApiError } from "../../../lib/apiClient";
+import { ApiError, wentWrong } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useLoad } from "../../bookkeeping/useLoad";
@@ -96,7 +96,7 @@ export function ExpenseModal({ v }: ViewProps) {
       }
       v.saveExpense(formatCents(preview.amountCents + preview.salesTaxCents), receiptProblem);
     } catch (error) {
-      setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
+      setServerError(wentWrong(error));
       setSaving(false);
     }
   };

@@ -9,7 +9,7 @@ import { useState, type ReactNode } from "react";
 import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
-import { ApiError } from "../../../lib/apiClient";
+import { wentWrong } from "../../../lib/apiClient";
 import { LookOnly } from "../../../lib/LookOnly";
 import { isPlace, placeOf, placesToSell } from "../../../lib/places";
 import { collectsSalesTax } from "../../../lib/salesTax";
@@ -64,10 +64,6 @@ import {
 function daysSince(created: string, now: number): string {
   const days = Math.floor((now - new Date(created).getTime()) / 86_400_000);
   return days <= 0 ? "today" : days === 1 ? "1 day" : `${days} days`;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof ApiError ? error.message : "Something went wrong. Try again.";
 }
 
 export function NewSaleModal({ v }: ViewProps) {
@@ -135,7 +131,7 @@ export function NewSaleModal({ v }: ViewProps) {
     try {
       await work();
     } catch (problem) {
-      setError(messageOf(problem));
+      setError(wentWrong(problem));
     }
     setBusy(false);
   };

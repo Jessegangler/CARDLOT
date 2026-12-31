@@ -9,7 +9,7 @@ import { firstPerson, ownerName } from "../../../lib/owners";
 import { uses } from "../../../lib/features";
 import { useCallback, useEffect, useState } from "react";
 import type { ViewProps } from "../../../app/types";
-import { ApiError, postJson } from "../../../lib/apiClient";
+import { ApiError, postJson, wentWrong } from "../../../lib/apiClient";
 import { can } from "../../../lib/whoIsIn";
 import "../../inventory/inventory.css";
 import { formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
@@ -214,7 +214,7 @@ export function MileageLog({ v }: ViewProps) {
       await reload();
       v.sayMileage?.(`Mileage for ${ownerName(group.driver)} saved as a draft. The approver posts it.`);
     } catch (problem) {
-      setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
+      setError(wentWrong(problem));
     }
     setBusy(null);
   };

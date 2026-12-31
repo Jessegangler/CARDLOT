@@ -2,7 +2,7 @@
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
 import { inMenu } from "../../lib/access";
-import { ApiError } from "../../lib/apiClient";
+import { wentWrong } from "../../lib/apiClient";
 import { can } from "../../lib/whoIsIn";
 import { savePictures } from "./addCards/cardScanApi";
 import { batchRequest, checkBatch, emptyBatch, shareWithRows } from "./bulkAddLogic";
@@ -161,7 +161,7 @@ export const inventoryMethods = {
                 ),
               );
             } catch (problem) {
-              const error = problem instanceof ApiError ? problem.message : "Something went wrong. Try again.";
+              const error = wentWrong(problem);
               this.setState({ bulk: { ...this.state.bulk, error, saving: false } });
             }
           },
