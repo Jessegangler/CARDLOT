@@ -2001,6 +2001,11 @@ class RequestState(enum.StrEnum):
     NO = "no"
     USED = "used"  # the card was sold with the yes, so it doesn't count again
     REPLACED = "replaced"  # by a question with another price
+    OVER = "over"  # the card was sold without it, by them or by someone else
+
+    @classmethod
+    def still_open(cls) -> tuple[RequestState, ...]:
+        return cls.WAITING, cls.YES
 
 
 class BelowLowestRequest(Base):

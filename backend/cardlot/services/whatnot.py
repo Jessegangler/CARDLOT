@@ -44,7 +44,7 @@ from ..models import (
 from ..money import split_proportional
 from ..permissions import Permission, require
 from . import below_lowest, business_choices, ebay_ending, low_value_cards
-from .cards import back_with_us, card_leaving, load_card, load_sellable_card
+from .cards import back_with_us, card_leaving, end_lowest_price_requests, load_card, load_sellable_card
 
 BUNDLE_BOX_CHOICE = "bundle_box"
 # The box's name, and after how many showings with no bids a card goes into it. 0 showings: no card does.
@@ -282,6 +282,7 @@ def _apply(session: Session, row: WhatnotShowCard, box: dict) -> None:
     if row.result == ShowResult.SOLD:
         if card.status not in (CardStatus.HOLD, CardStatus.LISTED):
             raise BookkeepingError(f"{card.serial} is already {card.status.value}: it cannot be sold twice.")
+        end_lowest_price_requests(session, card)
         card.status, card.sold_channel = CardStatus.SOLD, Channel.WHATNOT
         return
     if row.result == ShowResult.NO_BIDS:

@@ -136,6 +136,45 @@ def test_a_sale_waiting_for_payment_keeps_the_yes_until_it_is_paid(client, appro
     assert paid.status_code == 200, paid.text
 
 
+def test_a_sale_by_anyone_ends_the_yes_and_what_still_waits(client, approver, seller, card):
+    add(client, "test-seller-2", Role.SELLER)
+    other = sign_in(client, "test-seller-2")
+    answer(client, approver, ask(client, seller, card, 4000), "yes")
+    unanswered = ask(client, other, card, 3000)
+    body = {"buyer_name": "TEST Buyer", "buyer_state": "OH", "cards": [{"card_id": card, "price_cents": 4000}]}
+    waiting = client.post("/api/sales/waiting", json=body, headers=seller).json()["id"]
+    paid = client.post(f"/api/sales/waiting/{waiting}/paid", json={"paid_on": "2026-11-02"}, headers=approver)
+    assert paid.status_code == 200, paid.text
+
+    change_card(client, card, status="HOLD")  # it came back
+    assert "ask" in sell(client, seller, card, 4000).json()
+    assert client.get(URL, headers=approver).json() == []
+    assert answer(client, approver, unanswered, "yes").status_code == 400
+
+
+def test_a_whatnot_sale_ends_the_yes_too(client, approver, seller, card):
+    answer(client, approver, ask(client, seller, card, 4000), "yes")
+    picked = [{"card_id": card, "listed_cents": 5000}]
+    show = {"name": "TEST stream", "show_date": "2026-11-02", "cards": picked}
+    made = client.post("/api/whatnot/shows", json=show, headers=approver)
+    assert made.status_code < 300, made.text
+    results = {"results": [{"card_id": card, "result": "sold", "sold_cents": 4000}]}
+    saved = client.post(f"/api/whatnot/shows/{made.json()['id']}/results", json=results, headers=approver)
+    assert saved.status_code < 300, saved.text
+    change_card(client, card, status="HOLD")
+    assert "ask" in sell(client, seller, card, 4000).json()
+
+
+def test_nobody_answers_themselves(client, approver, seller, card):
+    asked = ask(client, approver, card, 4000)
+    assert client.get(URL, headers=approver).json() == []
+    for word in ("yes", "no"):
+        refused = answer(client, approver, asked, word)
+        assert refused.status_code == 403 and "yourself" in refused.json()["detail"]
+    add(client, "test-manager", Role.MANAGER)
+    assert answer(client, sign_in(client, "test-manager"), asked, "yes").status_code == 200
+
+
 def test_who_may_ask_and_who_may_answer(client, approver, seller, card):
     asked = ask(client, seller, card, 4000)
     assert answer(client, seller, asked, "yes").status_code == 403

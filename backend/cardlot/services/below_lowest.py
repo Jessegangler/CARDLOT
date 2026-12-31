@@ -1,7 +1,7 @@
 """The lowest price of a card, and "asks" (#583): someone who may not go below it asks someone who may for a yes.
 
 A yes sells nothing. It only lets the one who asked save the sale again: this card, for the price they asked for or
-more, once. It is void as soon as the card's lowest price changes, or the card is gone.
+more, once. It is void as soon as the card's lowest price changes or anyone sells the card. Nobody answers themselves.
 """
 
 from __future__ import annotations
@@ -16,8 +16,6 @@ from ..money import dollars
 from ..permissions import Permission, may, require
 from . import notifications
 from .cards import SELLABLE_STATUSES, load_card
-
-OPEN = (RequestState.WAITING, RequestState.YES)
 
 
 def check_sale(session: Session, user: User | None, card: Card, price_cents: int) -> None:
@@ -70,7 +68,9 @@ def waiting(session: Session, user: User) -> list[BelowLowestRequest]:
     """What this person can say yes or no to, oldest first."""
     if not may(user, Permission.SELL_BELOW_LOWEST):
         return []
-    rows = select(BelowLowestRequest).where(BelowLowestRequest.state == RequestState.WAITING)
+    rows = select(BelowLowestRequest).where(
+        BelowLowestRequest.state == RequestState.WAITING, BelowLowestRequest.asked_by_id != user.id
+    )
     return [each for each in session.scalars(rows.order_by(BelowLowestRequest.id)) if _still_counts(each)]
 
 
@@ -79,8 +79,10 @@ def answer(session: Session, user: User, request_id: int, is_yes: bool) -> None:
     request = session.get(BelowLowestRequest, request_id)
     if request is None:
         raise NotFound("This question isn't in CARDLOT any more. Nothing was changed. Load this page again.")
+    if request.asked_by_id == user.id:
+        raise PermissionDenied("You asked this yourself, so someone else has to answer it.")
     if request.state != RequestState.WAITING:
-        raise BookkeepingError("Someone answered this already, or it was asked again with another price.")
+        raise BookkeepingError("This was answered already, asked again with another price, or the card was sold.")
     if is_yes and not _still_counts(request):
         raise BookkeepingError(
             f"{request.card.serial} was sold or changed since this was asked, so there is nothing to say yes to."
@@ -108,7 +110,7 @@ def _open_request(session: Session, user: User, card: Card) -> BelowLowestReques
     rows = select(BelowLowestRequest).where(
         BelowLowestRequest.card_id == card.id,
         BelowLowestRequest.asked_by_id == user.id,
-        BelowLowestRequest.state.in_(OPEN),
+        BelowLowestRequest.state.in_(RequestState.still_open()),
         BelowLowestRequest.lowest_price_cents == card.lowest_price_cents,
     )
     return session.scalars(rows.order_by(BelowLowestRequest.id.desc())).first()
