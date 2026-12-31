@@ -7,6 +7,7 @@ import io
 from datetime import date, datetime
 
 from ..errors import ImportRefused
+from ..money import Cents, MoneyError, to_cents
 
 EMPTY = ("", "--", None)
 
@@ -18,7 +19,8 @@ def decode(data: bytes) -> str:
             return data.decode(enc)
         except UnicodeDecodeError:
             continue
-    raise ImportRefused("The file is not readable text.")  # pragma: no cover - latin-1 always decodes
+    # latin-1 always decodes, so this is never reached.
+    raise ImportRefused("The file is not readable text. Nothing was imported.")  # pragma: no cover
 
 
 def csv_rows(text: str, delimiter: str = ",") -> list[list[str]]:
@@ -38,7 +40,7 @@ def require_columns(header: list[str], needed: list[str], what: str) -> dict[str
     if missing:
         raise ImportRefused(
             f"This {what} is missing columns: {', '.join(missing)}. Nothing was imported. "
-            "If the export changed, fix the column map in Settings."
+            "Export the file again without changing its columns."
         )
     return index
 
@@ -58,7 +60,15 @@ def parse_date(
             return datetime.strptime(text, fmt).date()
         except ValueError:
             continue
-    raise ImportRefused(f"Could not read the date '{text}'.")
+    raise ImportRefused(f"'{text}' is not a date CARDLOT can read. Nothing was imported.")
+
+
+def read_amount(value: object, row_number: int) -> Cents:
+    """An amount in cents. One that can't be read refuses the file and says in which row it is."""
+    try:
+        return to_cents(value)
+    except MoneyError as error:
+        raise ImportRefused(f"Row {row_number}: {error}. Nothing was imported.") from error
 
 
 def clean(value: object) -> str:

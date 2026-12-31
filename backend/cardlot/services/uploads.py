@@ -88,8 +88,8 @@ def detect_kind(data: bytes) -> str:
         if inventory_sheet.looks_like(csv_rows(text)):
             return "inventory_sheet"
     raise ImportRefused(
-        "Not a file the app knows (eBay payout CSV, bank, PayPal or Venmo statement CSV, Xero Journal Report or "
-        "inventory sheet). Nothing was imported."
+        "CARDLOT doesn't know this file. It reads payout files from eBay, statements from the bank, PayPal and Venmo, "
+        "Xero's Journal Report and the inventory sheet. Nothing was imported."
     )
 
 

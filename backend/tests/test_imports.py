@@ -29,6 +29,11 @@ def test_bank_csv_refuses_other_files():
         bank_csv.parse("a,b\n1,2\n")
 
 
+def test_an_amount_that_cant_be_read_refuses_the_file_and_names_its_row():
+    with pytest.raises(ImportRefused, match="'TEST' is not an amount. Nothing was imported"):
+        bank_csv.parse(BANK.replace("-55.81", "TEST").replace("-$55.81", "TEST"))
+
+
 @pytest.mark.parametrize("header", ["Date,Description,Amount", "Date,Description,Currency,Gross,Fee,Net,Balance"])
 def test_a_statement_of_somewhere_else_is_not_taken_for_the_banks(header):
     assert bank_csv.looks_like(BANK) and bank_csv.looks_like("\ufeff" + BANK)

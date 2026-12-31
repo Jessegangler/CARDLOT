@@ -89,7 +89,9 @@ def _money(row: Sequence[object], place: int, number: int) -> int:
     try:
         return read_money(row[place] if place < len(row) else None) or 0
     except MoneyError as problem:
-        raise ImportRefused(f"Row {number} has '{text_of(row[place])}' where an amount belongs.") from problem
+        raise ImportRefused(
+            f"Row {number} has '{text_of(row[place])}' where an amount belongs. Nothing was saved."
+        ) from problem
 
 
 def _day(row: Sequence[object], columns: dict[str, int], number: int) -> date | None:
@@ -101,5 +103,5 @@ def _day(row: Sequence[object], columns: dict[str, int], number: int) -> date | 
     except ValueError:
         day = None
     if day is None:
-        raise ImportRefused(f"Row {number} has pay without a date.")
+        raise ImportRefused(f"Row {number} has pay without a date. Nothing was saved.")
     return day

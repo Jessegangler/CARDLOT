@@ -17,8 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from ..errors import ImportRefused
-from ..money import to_cents
-from .common import clean, csv_rows, decode, find_header, parse_date, require_columns
+from .common import clean, csv_rows, decode, find_header, parse_date, read_amount, require_columns
 
 HEADER_FIRST = "Transaction creation date"
 
@@ -167,13 +166,15 @@ def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> EbayFi
     cmap = {**DEFAULT_MAP, **(column_map or {})}
     h = find_header(rows, cmap["date"])
     if h < 0:
-        raise ImportRefused("This is not an eBay payout file: no 'Transaction creation date' header row.")
+        raise ImportRefused(
+            "This is not an eBay payout file: no column is called 'Transaction creation date'. Nothing was imported."
+        )
     seller, amount = "", None
-    for row in rows[:h]:
+    for number, row in enumerate(rows[:h], start=1):
         if len(row) >= 2 and row[0].strip() == "Seller":
             seller = row[1].strip()
         if len(row) >= 2 and row[0].strip() == "Amount":
-            amount = to_cents(row[1])
+            amount = read_amount(row[1], number)
     needed = [cmap[k] for k in ("type", "net", "payout_id", "item_subtotal", "shipping", "gross")]
     idx = require_columns(rows[h], needed, "eBay payout file")
     header = [c.strip() for c in rows[h]]
@@ -189,7 +190,8 @@ def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> EbayFi
         if not row or all(not c.strip() for c in row):
             continue
         raw_type = get(row, "type")
-        fees = {name: to_cents(row[i]) for name, i in fee_idx.items() if i < len(row) and to_cents(row[i])}
+        read_fees = {name: read_amount(row[i], n) for name, i in fee_idx.items() if i < len(row)}
+        fees = {name: cents for name, cents in read_fees.items() if cents}
         qty = get(row, "quantity")
         result.rows.append(
             EbayRow(
@@ -199,7 +201,7 @@ def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> EbayFi
                 txn_date=parse_date(get(row, "date")),
                 order_number=get(row, "order_number"),
                 buyer_state=get(row, "buyer_state"),
-                net=to_cents(get(row, "net")),
+                net=read_amount(get(row, "net"), n),
                 payout_date=parse_date(get(row, "payout_date")),
                 payout_id=get(row, "payout_id"),
                 hold_reason=get(row, "hold_reason"),
@@ -207,16 +209,16 @@ def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> EbayFi
                 title=get(row, "title"),
                 custom_label=get(row, "custom_label"),
                 quantity=int(qty) if qty.isdigit() else 0,
-                item=to_cents(get(row, "item_subtotal")),
-                shipping=to_cents(get(row, "shipping")),
-                ebay_tax=to_cents(get(row, "ebay_tax")),
+                item=read_amount(get(row, "item_subtotal"), n),
+                shipping=read_amount(get(row, "shipping"), n),
+                ebay_tax=read_amount(get(row, "ebay_tax"), n),
                 fees=fees,
-                charity=to_cents(get(row, "charity")),
-                gross=to_cents(get(row, "gross")),
+                charity=read_amount(get(row, "charity"), n),
+                gross=read_amount(get(row, "gross"), n),
                 reference_id=get(row, "reference_id"),
                 description=get(row, "description"),
             )
         )
     if not result.rows:
-        raise ImportRefused("The eBay file has no transaction lines.")
+        raise ImportRefused("The eBay file has no sales, fees or refunds in it. Nothing was imported.")
     return result

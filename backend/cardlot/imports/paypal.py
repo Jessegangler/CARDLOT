@@ -59,7 +59,7 @@ def looks_like(text: str) -> bool:
 def parse(text: str) -> WalletStatement:
     rows = [_read(sheet) for sheet in read_rows(text, MARKER_COLUMN, REQUIRED, "PayPal statement")]
     if not rows:
-        raise ImportRefused("The PayPal statement has no lines.")
+        raise ImportRefused("The PayPal statement has no lines. Nothing was imported.")
     rows = _oldest_first(rows)
     statement = WalletStatement()
     coming_in = []

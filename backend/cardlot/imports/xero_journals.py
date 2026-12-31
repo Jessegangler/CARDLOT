@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from ..errors import ImportRefused
-from ..money import to_cents
+from .common import read_amount
 
 HEADER = ["Date", "Journal ID", "Account Code", "Account", "Debit", "Credit"]
 TITLE_PATTERN = re.compile(r"^ID (\d+)\s*(.*)$")
@@ -45,7 +45,10 @@ def parse(rows: list[list[object]]) -> list[XeroJournal]:
         (i for i, row in enumerate(rows[:20]) if [str(c or "").strip() for c in row[: len(HEADER)]] == HEADER), -1
     )
     if header_index < 0:
-        raise ImportRefused("This is not a Xero Journal Report: no 'Date, Journal ID, Account Code...' header.")
+        raise ImportRefused(
+            "This is not a Xero Journal Report: the columns 'Date', 'Journal ID' and 'Account Code' are missing. "
+            "Nothing was imported."
+        )
     journals: list[XeroJournal] = []
     current: XeroJournal | None = None
     for number, row in enumerate(rows[header_index + 1 :], start=header_index + 2):
@@ -68,12 +71,12 @@ def parse(rows: list[list[object]]) -> list[XeroJournal]:
             XeroLine(
                 account_code=str(row[2]).strip() if row[2] not in (None, "") else None,
                 account_name=str(row[3] or "").strip(),
-                debit_cents=to_cents(row[4]),
-                credit_cents=to_cents(row[5]),
+                debit_cents=read_amount(row[4], number),
+                credit_cents=read_amount(row[5], number),
             )
         )
     if not journals:
-        raise ImportRefused("The Journal Report has no journals.")
+        raise ImportRefused("The Journal Report has no journals. Nothing was imported.")
     return journals
 
 
@@ -82,4 +85,4 @@ def _as_date(value: object) -> date:
         return value.date()
     if isinstance(value, date):
         return value
-    raise ImportRefused(f"'{value}' is not a date.")
+    raise ImportRefused(f"'{value}' is not a date. Nothing was imported.")

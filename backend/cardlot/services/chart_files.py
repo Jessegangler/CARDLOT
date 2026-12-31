@@ -144,14 +144,18 @@ def _read_rows(data: bytes) -> list[tuple[int, dict[str, str]]]:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as error:
-        raise BookkeepingError("This file is not a CSV saved as text (UTF-8).") from error
+        raise BookkeepingError(
+            "This file can't be read. Save it as a CSV file and pick it again. Nothing was imported."
+        ) from error
     reader = csv.DictReader(io.StringIO(text))
     missing = [column for column in REQUIRED_COLUMNS if column not in (reader.fieldnames or [])]
     if missing:
-        raise BookkeepingError(f"This is not a chart of accounts file: missing the columns {', '.join(missing)}.")
+        raise BookkeepingError(
+            f"This is not a chart of accounts file: missing the columns {', '.join(missing)}. Nothing was imported."
+        )
     rows = [(number, row) for number, row in enumerate(reader, start=FIRST_DATA_ROW) if any(row.values())]
     if not rows:
-        raise BookkeepingError("The file has no accounts in it.")
+        raise BookkeepingError("The file has no accounts in it. Nothing was imported.")
     return rows
 
 
