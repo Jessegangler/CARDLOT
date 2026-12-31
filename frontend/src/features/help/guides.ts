@@ -6,6 +6,7 @@ import { uses } from "../../lib/features";
 import { collectsSalesTax } from "../../lib/salesTax";
 import { can, type Permission } from "../../lib/whoIsIn";
 import type { Picture } from "../settings/StepPicture";
+import { SALES_GUIDES } from "./salesGuides";
 
 export interface GuideStep {
   /** **Words between two stars** are bold: what to click or fill in, exactly as on the screen. */
@@ -29,6 +30,7 @@ export interface HelpGuide {
   after?: string;
 }
 
+/** In the order of the list. Those that would make this file too long are in files of their own. */
 const GUIDES: HelpGuide[] = [
   {
     key: "bring-in-cards",
@@ -175,6 +177,7 @@ const GUIDES: HelpGuide[] = [
     after:
       "The sold cards leave your inventory now. The sales get into your books with Whatnot's payout, so don't enter them as sales to a buyer too.",
   },
+  ...SALES_GUIDES,
   {
     key: "match-the-bank",
     title: "Match your bank statement to your books",
