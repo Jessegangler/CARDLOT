@@ -9,6 +9,8 @@ import { can, type Permission } from "../../lib/whoIsIn";
 import { TEAM_GUIDES } from "./teamGuides";
 import type { Picture } from "../settings/StepPicture";
 import { SALES_GUIDES } from "./salesGuides";
+import { INVENTORY_GUIDES } from "./inventoryGuides";
+import { SABO_GUIDES } from "./saboGuides";
 
 export interface GuideStep {
   /** **Words between two stars** are bold: what to click or fill in, exactly as on the screen. */
@@ -280,6 +282,8 @@ const GUIDES: HelpGuide[] = [
       "The link works once, for 7 days. Until they use it, the invitation is on the same page, with **Send again** and **Cancel**. When someone leaves, switch off their login there. What they entered stays.",
   },
   ...TEAM_GUIDES,
+  ...INVENTORY_GUIDES,
+  ...SABO_GUIDES,
   {
     key: "year-end",
     title: "Get the year ready for your accountant",

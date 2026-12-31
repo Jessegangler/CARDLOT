@@ -53,6 +53,28 @@ export const TEAM_GUIDES: HelpGuide[] = [
       "A payment or pay run may wait as a draft until the approver posts it. The page also says which contractors need a 1099-NEC for the year. CARDLOT doesn't send that form: the list is in the year-end package for your accountant.",
   },
   {
+    key: "what-we-track",
+    title: "Choose what Home tracks for your team",
+    pages: ["ops/track"],
+    alsoFoundBy: "what we track this week keeping up achievements goals feeds",
+    steps: [
+      {
+        text: 'Open **Operations › What we track**. Under **"This week" on Home**, tick the areas to show and set **Days back**. Choose **Save**, if it is there for you.',
+        picture: { page: '"This week" on Home', rows: ["Days back"], button: "Save" },
+      },
+      {
+        text: "If you use to-dos, **Who's keeping up** shows who did theirs early, on time, late or not at all this month.",
+      },
+      {
+        text: "**Open What Sabo watches** changes Sabo's box. **Set goals**, if it is there for you, opens the business's targets.",
+      },
+      {
+        text: "To add one under **Achievements**, give it a name, say how many, pick the step and the period, and choose **Add**. You may need permission for this.",
+      },
+    ],
+    after: "An achievement counts each person's own steps. Everyone hears it in the bell when someone gets there.",
+  },
+  {
     key: "who-did-what",
     title: "Find out who changed something, and when",
     pages: ["ops/history", "notifs/history"],

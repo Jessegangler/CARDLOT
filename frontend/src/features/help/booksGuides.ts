@@ -4,6 +4,29 @@ import type { HelpGuide } from "./guides";
 
 export const BOOKS_GUIDES: HelpGuide[] = [
   {
+    key: "books-dashboard",
+    title: "See what your books are waiting for",
+    pages: ["bookkeeping/home"],
+    alsoFoundBy: "bookkeeping dashboard home tasks reconcile payouts drafts cash profit bank balance",
+    steps: [
+      {
+        text: "Open **Bookkeeping**. Its **Dashboard** shows your profit this year, your bank accounts and your sales by channel.",
+      },
+      {
+        text: "Look at **Tasks**. Under **Banking**, **Payouts** and **Journals** is what still needs doing. Choose a line to go there.",
+        picture: { page: "Tasks", rows: ["Banking", "Payouts"], button: "Reconcile 3 items" },
+      },
+      {
+        text: "For a task of your own, type it under **Write a task name** and choose **+**. Tick it when it is done.",
+      },
+      {
+        text: "Under **Bank accounts**, compare **Statement** with **In CARDLOT**. A difference can mean that lines are still to be matched.",
+      },
+      { text: "For the details behind the profit, choose **Go to the Profit and Loss report**." },
+    ],
+    after: "Posting a draft entry is for the approver.",
+  },
+  {
     key: "reports",
     title: "Look something up in a report",
     pages: ["bookkeeping/reports", "bookkeeping/sales"],
