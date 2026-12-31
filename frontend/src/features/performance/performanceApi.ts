@@ -149,6 +149,24 @@ export function loadGoalTargets(period: GoalPeriod = "month"): Promise<GoalTarge
   return getJson<GoalTarget[]>(`/api/performance/goals/history?period=${period}`);
 }
 
+/** Who sees each goal (#516). A goal that isn't in `audiences` is for everyone who may see profit. */
+export interface GoalAudiences {
+  /** The roles there are to pick from. `own_name` is null for a ready-made one. */
+  roles: { key: string; own_name: string | null }[];
+  audiences: Partial<Record<GoalMetric, string[]>>;
+}
+
+const audiencesPath = (period: GoalPeriod) => `/api/performance/goals/audiences?period=${period}`;
+
+export function loadGoalAudiences(period: GoalPeriod): Promise<GoalAudiences> {
+  return getJson<GoalAudiences>(audiencesPath(period));
+}
+
+/** `roles` null: everyone who may see profit. */
+export function saveGoalAudience(metric: GoalMetric, roles: string[] | null, period: GoalPeriod) {
+  return putJson<GoalAudiences>(audiencesPath(period), { metric, roles });
+}
+
 export type OutsideSourceKey = "ebay" | "whatnot" | "youtube";
 
 /** What one outside service counts (backend/cardlot/services/outside_analytics.py). */

@@ -13,7 +13,17 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
 from ..models import Channel, ExpenseNoteKind, GoalMetric, GoalPeriod
-from ..services import avoidable_costs, business, connections, goals, owners_money, performance, report_files
+from ..permissions import Permission, may
+from ..services import (
+    avoidable_costs,
+    business,
+    connections,
+    goal_audience,
+    goals,
+    owners_money,
+    performance,
+    report_files,
+)
 from ..services.beside_profit import beside_profit
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
@@ -250,9 +260,10 @@ class Goals(BaseModel):
 
 
 @router.get("/goals")
-def get_goals(session: DbSession, _user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH) -> Goals:
-    """The goals for every month, quarter or year (``period``, monthly when left out). Shared by all partners."""
-    return Goals(**goals.goals_for(session, period))
+def get_goals(session: DbSession, user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH) -> Goals:
+    """The goals for every month, quarter or year (``period``, monthly when left out). One that isn't for this person
+    is null, as if there were none."""
+    return Goals(**goals.goals_seen_by(session, user, period))
 
 
 class GoalTargetOut(BaseModel):
@@ -265,10 +276,52 @@ class GoalTargetOut(BaseModel):
 
 @router.get("/goals/history")
 def get_goal_history(
-    session: DbSession, _user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH
+    session: DbSession, user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH
 ) -> list[GoalTargetOut]:
     """What each goal was from which period on (#516)."""
-    return [GoalTargetOut.model_validate(row) for row in goals.targets(session, period)]
+    return [GoalTargetOut.model_validate(row) for row in goals.targets_seen_by(session, user, period)]
+
+
+class RoleToPickOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    key: str
+    own_name: str | None
+
+
+class GoalAudiencesOut(BaseModel):
+    """``audiences``: the roles that see a goal, for each goal that isn't for everyone who may see profit."""
+
+    roles: list[RoleToPickOut]
+    audiences: dict[GoalMetric, list[str]]
+
+
+class GoalAudienceIn(BaseModel):
+    metric: GoalMetric
+    roles: list[str] | None = Field(max_length=200)
+
+
+@router.get("/goals/audiences")
+def get_goal_audiences(
+    session: DbSession, user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH
+) -> GoalAudiencesOut:
+    """Who sees each goal (#516). Empty for someone who may not change goals."""
+    if not may(user, Permission.GOALS):
+        return GoalAudiencesOut(roles=[], audiences={})
+    return GoalAudiencesOut(
+        roles=[RoleToPickOut.model_validate(each) for each in goal_audience.roles_to_pick(session)],
+        audiences=goal_audience.audiences(session, period),
+    )
+
+
+@router.put("/goals/audiences")
+def put_goal_audience(
+    body: GoalAudienceIn, session: DbSession, user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH
+) -> GoalAudiencesOut:
+    """``roles`` null: everyone who may see profit. Empty: only who may change goals."""
+    goal_audience.set_audience(session, user, period, body.metric, body.roles)
+    session.commit()
+    return get_goal_audiences(session, user, period)
 
 
 @router.put("/goals")

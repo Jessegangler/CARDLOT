@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..models import GoalMetric, GoalPeriod, GoalTarget, MonthlyGoal, PeriodGoal, User
 from ..permissions import Permission, require
-from . import business
+from . import business, goal_audience
 
 
 def goals_for(session: Session, period: GoalPeriod) -> dict[GoalMetric, int]:
@@ -19,6 +19,29 @@ def goals_for(session: Session, period: GoalPeriod) -> dict[GoalMetric, int]:
         return {goal.metric: goal.target for goal in session.scalars(select(MonthlyGoal))}
     rows = session.scalars(select(PeriodGoal).where(PeriodGoal.period == period))
     return {goal.metric: goal.target for goal in rows}
+
+
+def goals_seen_by(session: Session, user: User, period: GoalPeriod) -> dict[GoalMetric, int]:
+    hidden = goal_audience.hidden_from(session, user, period)
+    return {metric: target for metric, target in goals_for(session, period).items() if metric not in hidden}
+
+
+def targets_seen_by(session: Session, user: User, period: GoalPeriod) -> list[GoalTarget]:
+    hidden = goal_audience.hidden_from(session, user, period)
+    return [row for row in targets(session, period) if row.metric not in hidden]
+
+
+def names_hidden_from(session: Session, user: User) -> frozenset[str]:
+    """The goals this person doesn't see, as the audit log names them."""
+    return frozenset(
+        _name_in_log(period, metric)
+        for period in GoalPeriod
+        for metric in goal_audience.hidden_from(session, user, period)
+    )
+
+
+def _name_in_log(period: GoalPeriod, metric: GoalMetric) -> str:
+    return metric.value if period == GoalPeriod.MONTH else f"{period.value} {metric.value}"
 
 
 def period_start(period: GoalPeriod, day: date) -> date:
@@ -62,6 +85,6 @@ def set_goals(session: Session, user: User, period: GoalPeriod, targets: dict[Go
             session.add(PeriodGoal(period=period, metric=metric, target=target))
         starts = period_start(period, business.today(session))
         session.merge(GoalTarget(period=period, metric=metric, starts=starts, target=target))
-        entity = metric.value if period == GoalPeriod.MONTH else f"{period.value} {metric.value}"
-        audit.log(session, user, "goal.set", "goal", entity, f"{period.value}: {old or 'none'} -> {target or 'none'}")
+        said = f"{period.value}: {old or 'none'} -> {target or 'none'}"
+        audit.log(session, user, "goal.set", "goal", _name_in_log(period, metric), said)
     session.flush()

@@ -34,7 +34,7 @@ class Home:
 
 
 def home_of(session: Session, user: User) -> Home:
-    set_for_role = by_role(session).get(_role_key(user), RoleHome({}, is_locked=False))
+    set_for_role = by_role(session).get(role_key_of(user), RoleHome({}, is_locked=False))
     own = session.get(ViewSettings, (user.id, HOME))
     if own is None or set_for_role.is_locked:
         return Home(set_for_role.layout, is_own=False, is_locked=set_for_role.is_locked)
@@ -63,7 +63,7 @@ def by_role(session: Session) -> dict[str, RoleHome]:
 def save_for_role(session: Session, actor: User, role_key: str, home: RoleHome | None) -> None:
     """For everyone with the role, from the next time they open CARDLOT. None goes back to the way CARDLOT starts."""
     require(actor, "decide what is on Home for others", Permission.PEOPLE)
-    name = _role_name(session, role_key)
+    name = role_name(session, role_key)
     homes = {key: vars(each) for key, each in by_role(session).items() if key != role_key}
     said = "back to standard"
     if home is not None:
@@ -78,11 +78,11 @@ def forget_role(session: Session, actor: User, role: BusinessRole) -> None:
         save_for_role(session, actor, str(role.id), None)
 
 
-def _role_key(user: User) -> str:
+def role_key_of(user: User) -> str:
     return user.role.value if user.business_role_id is None else str(user.business_role_id)
 
 
-def _role_name(session: Session, role_key: str) -> str:
+def role_name(session: Session, role_key: str) -> str:
     if role_key in set(Role):
         return role_key
     role = session.get(BusinessRole, int(role_key)) if role_key.isdecimal() else None

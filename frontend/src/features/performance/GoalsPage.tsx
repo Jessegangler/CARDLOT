@@ -29,6 +29,7 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
   const { length: shown, goals: targets, past } = goals.data;
   const tracked = trackedGoals(targets, past);
   const followed = GOALS.filter((goal) => tracked.includes(goal) || added.includes(goal.key));
+  const maySet = can("goals");
   const others = GOALS.filter((goal) => !followed.includes(goal));
   return (
     <>
@@ -63,7 +64,7 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
           />
         ))}
       </div>
-      {can("goals") && others.length ? (
+      {maySet && others.length ? (
         <div className="perf-splits" role="group" aria-label="Measure something else">
           {others.map(({ key, label }) => (
             <button key={key} className="chip perf-split" onClick={() => setAdded([...added, key])}>
@@ -95,7 +96,7 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
                       <td key={key}>
                         {showGoal(key, value)}
                         {reached === null ? "" : reached ? " ✓" : " ✗"}
-                        {hadGoal ? "" : " (no goal)"}
+                        {hadGoal || !maySet ? "" : " (no goal)"}
                       </td>
                     );
                   })}
@@ -140,7 +141,9 @@ function GoalCard({ length, measure, target, sales, today, saved }: GoalCardProp
           <div className="perf-note">{now.text}</div>
         </>
       ) : (
-        <div className="perf-empty">No goal yet. Set one below to track it.</div>
+        <div className="perf-empty">
+          {can("goals") ? "No goal yet. Set one below to track it." : "No goal to show."}
+        </div>
       )}
       <GoalForm length={length} measure={measure} target={target} saved={saved} />
     </section>

@@ -1,6 +1,7 @@
 /** The cheery recap of a month, quarter or year that is over: which slides it has and what they say. The figures are the
  * real ones, good or bad; only the tone is always kind. Pure functions. */
 
+import { can } from "../../../lib/whoIsIn";
 import { dayLabel, daysIn } from "../dateRange";
 import { GOALS, measured, meets, percentOfGoal, showGoal } from "../goalLogic";
 import type { Goals, Sale } from "../performanceApi";
@@ -258,7 +259,9 @@ function goalsSlide(period: Period, sales: Sale[], goals: Goals): RecapSlide {
     return {
       ...slide,
       headline: "A clean slate",
-      text: `No goal was saved for that ${period.length}. Set one on the Goals page and the next recap will cheer for it.`,
+      text: can("goals")
+        ? `No goal was saved for that ${period.length}. Set one on the Goals page and the next recap will cheer for it.`
+        : `There is no goal to show for that ${period.length}.`,
     };
   }
   if (reached === results.length) {

@@ -460,7 +460,7 @@ def _reading(shop: Business) -> list[Call]:
         /sabo/seasons /sabo/sat-too-long /sabo/still-live /sabo/double-sales /sabo/ebay-health /sabo/list-again
         /sabo/ebay-auto-end /sabo/shipping /sabo/watches /sabo/suggestions /purchase-draft /card-shows/{show_id}/results
         /performance/avoidable-costs /performance/data-check /performance/lots /performance/goals
-        /performance/goals/history /performance/outside-analytics/{source} /sabo/listed-prices /mileage/legs
+        /performance/goals/history /performance/goals/audiences /performance/outside-analytics/{source} /sabo/listed-prices /mileage/legs
         /mileage/shows-without-drive /mileage/shows/{show_id}/legs /home /papers/to-agree /support /help /business/bundle-box
         /bookkeeping/expense-kinds /business/sales-tax /business/owners /workers/names /inventory/lost-cards/not-received
         /team /roles /home/roles /users/{user_id}/permissions /people /business/features /business/owners/shares
@@ -792,6 +792,7 @@ def _buying(shop: Business) -> list[Call]:
             body={"grader": "TEST", "sent_date": today, "card_ids": [cards[2], cards[3]]},
         ),
         Call("PUT /performance/goals", query="?period=month", body={"cards": 5}),
+        Call("PUT /performance/goals/audiences", body={"metric": "cards", "roles": ["accountant"]}),
         Call(
             "PUT /sabo/seasons",
             body={"sport": "Hockey", "start_month": 10, "start_day": 1, "end_month": 4, "end_day": 1},
