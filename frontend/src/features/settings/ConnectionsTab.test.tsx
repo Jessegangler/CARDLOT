@@ -154,3 +154,11 @@ it("shows a business that uses someone else's CARDLOT nothing about its keys", a
   expect((await screen.findAllByRole("button", { name: "Connect eBay" })).length).toBe(2);
   expect(screen.queryByText(/own keys/)).toBeNull();
 });
+
+it("starts at the sign-in when the one at eBay ended, also for who once stopped at the policies", async () => {
+  rows[1] = { ...row("ebay", "broken"), has_keys: true, unfinished: true };
+  place = { ebay: 2 };
+  answers["GET /api/sabo/ebay"] = () => json({ environment: "production", connected: true, comes_back: false });
+  render(<ConnectionsTab asked="ebay" goBack={vi.fn()} />);
+  expect(await screen.findByRole("heading", { name: "Connect eBay" })).toBeInTheDocument();
+});

@@ -65,17 +65,17 @@ export interface Guide {
 
 interface Props {
   guide: Guide;
-  /** Opens at this step, or later if they got further. */
+  /** Opens at this step. Left out, where they left it. */
   from?: number;
   close: () => void;
 }
 
-export function ConnectionGuide({ guide, from = 0, close }: Props) {
-  const [now, setNow] = useState({ guide, from });
+export function ConnectionGuide({ guide, from, close }: Props) {
+  const [now, setNow] = useState<Pick<Props, "guide" | "from">>({ guide, from });
   const places = useLoad(loadPlaces, now.guide.id);
   if (places.loading) return <section className="card">Loading…</section>;
   // Not knowing the step is no reason to keep someone out: they start at the first one.
-  const leftAt = Math.max(now.from, places.data?.[now.guide.id] ?? 0);
+  const leftAt = now.from ?? places.data?.[now.guide.id] ?? 0;
   return (
     <GuideSteps
       key={now.guide.id}

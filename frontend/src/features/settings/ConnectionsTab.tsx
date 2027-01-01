@@ -38,7 +38,7 @@ const KEYS_GUIDES: Partial<Record<Connection, Guide>> = { bank: BANK_KEYS_GUIDE,
 
 export interface Opening {
   guide: Guide;
-  /** At this step, or later if they got further. */
+  /** At this step. Left out, where they left it. */
   from?: number;
 }
 
@@ -46,10 +46,12 @@ export interface Opening {
 function openingFor(row: ConnectionState): Opening | null {
   const keys = KEYS_GUIDES[row.key];
   if (keys && !row.has_keys) return row.takes_keys ? { guide: keys } : null;
-  return { guide: GUIDES[row.key], from: needsPolicies(row) ? POLICIES_STEP : 0 };
+  // CARDLOT knows how far eBay is. The step they left at may be from before the sign-in ended.
+  if (row.key === "ebay") return { guide: EBAY_GUIDE, from: needsPolicies(row) ? POLICIES_STEP : 0 };
+  return { guide: GUIDES[row.key] };
 }
 
-const needsPolicies = (row: ConnectionState) => row.key === "ebay" && row.unfinished;
+const needsPolicies = (row: ConnectionState) => row.key === "ebay" && row.state === "connected" && row.unfinished;
 const SIGNS = { connected: "✓", not_connected: "○", not_checked: "…", broken: "!" };
 
 interface Props {
@@ -326,7 +328,7 @@ function ChangeConnection({ row, guide, reload, openGuide }: Omit<CardProps, "bu
   }
   return (
     <div className="guide-buttons">
-      <button className="btn2" onClick={() => openGuide({ guide })}>
+      <button className="btn2" onClick={() => openGuide({ guide, from: row.key === "ebay" ? 0 : undefined })}>
         {guide.change}
       </button>
       {row.key === "ebay" && !row.unfinished ? (
