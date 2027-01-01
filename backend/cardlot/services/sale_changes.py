@@ -2,8 +2,9 @@
 
 A sale only remembers what was given back in total. The entries behind it know when: "Refund sale 5", "Cancel sale 5"
 and "Return CL-000012, sale 5" (services/problems.py), or the reversal of the sale's own entry. A return that brought
-nothing back books no entry, so its day comes from the audit log. Anything no entry explains counts from the day of the
-sale.
+nothing back books no entry, so its day comes from the audit log. eBay and Whatnot give money back in a payout, so that
+counts from the payout's day, as in the books, and from the day of the return while no payout has it. Anything no entry
+explains counts from the day of the sale.
 """
 
 from __future__ import annotations
@@ -32,8 +33,9 @@ from ..models import (
     as_utc,
 )
 from . import accounts as acct
-from . import business
-from .problems import pile_cost, pile_price
+from . import business, consigned_sales
+from .order_refunds import OrderRefund, pile_price, posted_refunds, split_up_to
+from .problems import pile_cost
 from .selling_places import is_own_sale
 
 NAMES_A_SALE = re.compile(r"^(?:Refund |Cancel |.*, )sale (\d+)$")
@@ -56,6 +58,7 @@ class SaleChange:
     shipping_cents: int = 0
     cards_back: int = 0
     cost_back_cents: int = 0
+    only_money: bool = False  # a payout's refund: it says nothing about the card
 
 
 class SalesOnDay:
@@ -74,8 +77,10 @@ class SalesOnDay:
         return item.returned - sum(change.cards_back for change in self._later.get(item, []))
 
     def outcome(self, item: SaleItem) -> SaleItemOutcome:
-        """Nothing can happen to a card's sale once it is closed. So if anything happened later, it was still open."""
-        return SaleItemOutcome.SOLD if item in self._later else item.outcome
+        """Nothing but a payout's refund can happen to a card's sale once it is closed. So if anything else happened
+        later, it was still open."""
+        was_open = any(not change.only_money for change in self._later.get(item, []))
+        return SaleItemOutcome.SOLD if was_open else item.outcome
 
 
 def sale_changes(session: Session) -> list[SaleChange]:
@@ -83,9 +88,13 @@ def sale_changes(session: Session) -> list[SaleChange]:
     entries = _entries_by_sale(session)
     undone = _undone_sales(session)
     closed = _closed_without_entry(session)
+    in_payouts = posted_refunds(session)
     changes = []
     for sale in session.scalars(_touched_sales()):
-        changes += _changes_of(session, sale, entries[sale.id], undone.get(sale.id), closed)
+        refunds = in_payouts.get((sale.channel, sale.order_number), [])
+        if refunds and consigned_sales.is_in_order(session, sale.order_number):
+            refunds = []  # waits in 9000, and comes out of the price with the return
+        changes += _changes_of(session, sale, entries[sale.id], undone.get(sale.id), closed, refunds)
     return sorted(changes, key=lambda change: change.day)
 
 
@@ -139,6 +148,7 @@ def _changes_of(
     entries: Sequence[JournalEntry],
     reversal: JournalEntry | None,
     closed: dict[tuple[int, int], date],
+    in_payouts: Sequence[OrderRefund],
 ) -> Iterator[SaleChange]:
     """The sale's changes. What is left unexplained at the end gets the day of the sale."""
     price_left = {item: item.refunded_cents for item in [*sale.items, *sale.pile_items]}
@@ -148,6 +158,13 @@ def _changes_of(
     for item, move in _back_without_entry(session, sale):
         cards_left[item] -= move.cards
         yield SaleChange(move.move_date, BACK_WITHOUT_ENTRY, sale, item, cards_back=move.cards)
+    items = [*price_left]
+    for refund in in_payouts:
+        shares = split_up_to(refund.price_cents, [price_left[item] for item in items])
+        for item, share in zip(items, shares, strict=True):
+            if share:
+                price_left[item] -= share
+                yield SaleChange(refund.day, refund.reference, sale, item, share, only_money=True)
     for entry in entries:
         shipping = min(shipping_left, _debits(entry.lines, {acct.EBAY_SHIPPING_INCOME}))
         if shipping:
@@ -211,7 +228,7 @@ def _pile_changes(
     for item in sale.pile_items:
         if not is_own_sale(sale.channel) and cards[item]:  # the money itself went back in a payout
             back_before = item.returned - cards_left[item] - cards[item]
-            refunded[item] = pile_price(item, back_before, back_before + cards[item])
+            refunded[item] = min(price_left[item], pile_price(item, back_before, back_before + cards[item]))
             price_left[item] -= refunded[item]
         if refunded[item] or cards[item]:
             yield SaleChange(entry.entry_date, entry.reference, sale, item, refunded[item], 0, cards[item], cost[item])

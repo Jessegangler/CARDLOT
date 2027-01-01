@@ -480,8 +480,12 @@ def test_pile_cards_that_come_back_bring_their_cost(session, approver, box):
     entry = problems.pile_cards_returned(session, approver, pile_item_id=item.id, cards_back=25, entry_date=day)
     assert lines_by_account(entry) == {"1290": 250, "5000": -250}
     assert left_in(session, box) == (125, 1250) and (item.returned, item.refunded_cents) == (25, 750)
-    (change,) = sale_changes.sale_changes(session)
-    assert (change.day, change.refunded_cents, change.cards_back, change.cost_back_cents) == (day, 750, 25, 250)
+    # The money on the day of the payout, as in the books, and the cards on the day they came back.
+    changes = sale_changes.sale_changes(session)
+    assert [(each.day, each.refunded_cents, each.cards_back, each.cost_back_cents) for each in changes] == [
+        (payout.deposit_date, 750, 0, 0),
+        (day, 0, 25, 250),
+    ]
 
 
 def test_someone_elses_pile_owes_its_owner_until_the_cards_come_back(session, approver):

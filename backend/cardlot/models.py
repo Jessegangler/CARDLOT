@@ -1490,6 +1490,8 @@ class SaleItem(Base):
     refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
     # B2 C: item price + shipping charged - that order's fees - its labels. Profit = this - cost_cents.
     net_after_fees_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # What else moved with a refund of eBay or Whatnot (#720): fees that came back, less shipping that was given back.
+    refund_fees_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     outcome: Mapped[SaleItemOutcome] = mapped_column(Enum(SaleItemOutcome), default=SaleItemOutcome.SOLD)
     # Sold on consignment (#294), either way.
     consignment_id: Mapped[int | None] = mapped_column(ForeignKey("consignments.id"), nullable=True)

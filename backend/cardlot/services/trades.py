@@ -20,6 +20,7 @@ class TradedOut:
     trade_date: date
     price_cents: int  # what it counted for, without the sales tax
     cost_cents: int
+    undone_by_id: int | None = None  # the entry that took the trade back
 
 
 def traded_out(session: Session, *, card_id: int | None = None, as_of: date | None = None) -> list[TradedOut]:
@@ -59,7 +60,7 @@ def traded_out(session: Session, *, card_id: int | None = None, as_of: date | No
         # A card that cost nothing has no line on 5000.
         paid = costs[key] + [0] * (len(sold) - len(costs[key]))
         out += [
-            TradedOut(line.card, line.entry.entry_date, line.credit_cents, cost)
+            TradedOut(line.card, line.entry.entry_date, line.credit_cents, cost, line.entry.reversed_by_entry_id)
             for line, cost in zip(sold, paid, strict=True)
         ]
     return out

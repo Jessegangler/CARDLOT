@@ -53,6 +53,7 @@ ITEM_FACTS = Bundle(
     SaleItem.cost_cents,
     SaleItem.refunded_cents,
     SaleItem.net_after_fees_cents,
+    SaleItem.refund_fees_cents,
     SaleItem.owner_cents,
 )
 
@@ -135,7 +136,7 @@ def set_sheet_channel(session: Session, user: User, card_ids: list[int], channel
 def net_cents(item: SaleItem | Row) -> int:
     """What the sale brought in: after fees and labels for eBay; the price for sales we take ourselves."""
     received = item.price_cents if item.net_after_fees_cents is None else item.net_after_fees_cents
-    return received - item.refunded_cents - item.owner_cents
+    return received - item.refunded_cents + item.refund_fees_cents - item.owner_cents
 
 
 def sheet_net_cents(card: Card | Row) -> int:

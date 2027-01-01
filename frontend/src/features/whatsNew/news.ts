@@ -15,6 +15,7 @@ export const NEWS: News[] = [
       "Sell a card on eBay in an auction, or at a fixed price with offers. Start it now or at a time you pick. Your cards say when their auction ends.",
       "Connect Whatnot under Settings, Connections: four short steps, and a box for the key. Nothing to restart.",
       "Connect eBay and your bank there too. Each step says what to press, and checks what you paste right away.",
+      "When eBay gives a buyer part of the price back, that sale's profit goes down too, also for refunds from before.",
       "Where something isn't connected yet, a button now opens the right guide.",
       "Mileage uses the IRS rate for 2027, 76.5 cents a mile. December's drives stay in the list until they are posted, and you can look at last year and download its log.",
       "Drop any spreadsheet of cards on an empty inventory, not only CARDLOT's own.",
