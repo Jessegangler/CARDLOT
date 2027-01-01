@@ -184,6 +184,19 @@ export interface OutsideFigures {
   read_at?: string;
 }
 
+/** eBay's views of each card listed now, by item number (#395). A listing it has no figure for isn't in `views`. */
+export interface ListingViews {
+  state: "not_connected" | "ready" | "error";
+  error: string;
+  views: Record<string, number>;
+  since: string;
+  until: string;
+  /** Listings that were not asked about, because there are too many for one look. */
+  left_out: number;
+}
+
+export const loadListingViews = () => getJson<ListingViews>("/api/performance/listing-views");
+
 export function loadOutsideFigures(source: OutsideSourceKey): Promise<OutsideFigures> {
   return getJson<OutsideFigures>(`/api/performance/outside-analytics/${source}`);
 }

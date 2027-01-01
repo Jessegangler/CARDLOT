@@ -10,6 +10,7 @@ import {
   placesFor,
   switchBox,
   switchFigure,
+  topBoxes,
   type BoxId,
   type HomeLayout,
   type LayoutKind,
@@ -38,6 +39,12 @@ export function BoxList({ layout, kind, may, change }: BoxListProps) {
   );
   return (
     <div className="box-list">
+      <section aria-label="At the top">
+        <h3 className="lbl">At the top</h3>
+        <div className="box-row">
+          <div className="box-ticks">{topBoxes(may).map(tick)}</div>
+        </div>
+      </section>
       {placesFor(layout, kind, may).map(({ name, units }) => (
         <section key={name} aria-label={name}>
           <h3 className="lbl">{name}</h3>

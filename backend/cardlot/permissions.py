@@ -305,6 +305,7 @@ _ROUTES: dict[Permission, str] = {
         G /card-shows/{show_id}
         G /events
         G /inventory/summary
+        G /inventory/listed-between
         G /inventory/cards
         G /inventory/teams
         G /inventory/cards/title-suggestions
@@ -351,6 +352,7 @@ _ROUTES: dict[Permission, str] = {
         G /performance/goals/history
         G /performance/goals/audiences
         G /performance/outside-analytics/{source}
+        G /performance/listing-views
     """,
     Permission.EDIT_CARDS: """
         P /consignments/in

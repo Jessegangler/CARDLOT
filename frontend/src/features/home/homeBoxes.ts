@@ -2,8 +2,8 @@
 // it only hides and sorts. What a role may see comes first: a box it may not have is never offered (lib/whoIsIn.ts), and
 // neither is one of something the business doesn't use (lib/features.ts).
 //
-// The two boxes at the top (Current listings and Total sales) are not on this list: what they show waits for issue #268.
-// Other figures can be added under them (homeFigures.ts).
+// The two boxes at the top, Current listings and Total sales, can be hidden but not moved. Other figures can be added
+// under them (homeFigures.ts).
 
 import { uses } from "../../lib/features";
 import type { Permission } from "../../lib/whoIsIn";
@@ -12,6 +12,8 @@ import type { ScreenSize } from "../../lib/useScreenSize";
 
 /** Saved on the server, so a name never gets another meaning. */
 export type BoxId =
+  | "listings"
+  | "total_sales"
   | "calendar"
   | "next"
   | "shortcuts"
@@ -40,6 +42,8 @@ export const STANDARD_LAYOUT: HomeLayout = { hidden: [], desktop: [], compact: [
 export const kindOf = (size: ScreenSize): LayoutKind => (size === "desktop" ? "desktop" : "compact");
 
 const BOXES: Record<BoxId, { name: string; needs?: Permission; isTodos?: boolean }> = {
+  listings: { name: "Current listings" },
+  total_sales: { name: "Total sales", needs: "see_cost" },
   calendar: { name: "Rolling calendar", needs: "see_team" },
   next: { name: "Up next", needs: "see_team" },
   shortcuts: { name: "Shortcuts" },
@@ -125,6 +129,10 @@ export function placesFor(
     }))
     .filter((place) => place.units.length);
 }
+
+/** The boxes at the top that someone with these permissions can have. */
+export const topBoxes = (may: (permission: Permission) => boolean) =>
+  offered(["listings", "total_sales"], may).map((box) => ({ id: box, name: BOXES[box].name }));
 
 export const PICTURES = { id: "pictures", name: BOXES.pictures.name } as const;
 

@@ -40,7 +40,7 @@ from ..services.card_search import CardFilters, CardSort, check_shows_no_cost, f
 from ..services.cards import back_with_us, card_leaving, check_answers, ruled_out_by, sold_in_app
 from ..services.completed_sales import CompletedSale, latest_sale
 from ..services.import_names import names_by_card
-from ..services.inventory_summary import inventory_summary
+from ..services.inventory_summary import inventory_summary, listed_between
 from ..services.lots import check_lot_date
 from ..services.text_search import contains_text, match_rank
 from ..services.waiting_sales import waiting_for
@@ -63,6 +63,12 @@ TOTAL_CARDS_HEADER, TOTAL_COST_HEADER = "X-Total-Cards", "X-Total-Cost-Cents"
 def get_summary(session: DbSession, _user: CurrentUser) -> dict:
     """The inventory dashboard's figures, as of today. See services/inventory_summary.py for the fields."""
     return asdict(inventory_summary(session, business.today(session)))
+
+
+@router.get("/listed-between")
+def get_listed_between(date_from: date, date_to: date, session: DbSession, _user: CurrentUser) -> dict[str, int]:
+    """``{listed, sold}``: cards put up for sale in these dates, and how many of them sold (#268)."""
+    return asdict(listed_between(session, date_from, date_to))
 
 
 # A filter that can repeat in the address: ?sport=Hockey&sport=Baseball.

@@ -29,6 +29,10 @@ export interface InventorySummary {
   lot_returns?: { lot: string; return_percent: number }[];
 }
 
+/** Cards put up for sale in these dates, and how many of them sold (#268). */
+export const loadListedBetween = (from: string, to: string) =>
+  getJson<{ listed: number; sold: number }>(`/api/inventory/listed-between?date_from=${from}&date_to=${to}`);
+
 export function loadInventorySummary(): Promise<InventorySummary> {
   return getJson<InventorySummary>("/api/inventory/summary");
 }

@@ -37,7 +37,7 @@ keyboard and screen readers follow that order.
 - **An empty board takes one line.** A long list shows its six most urgent to-dos and a "Show all" button.
 - Each box is a component that stands alone, so #439 can leave one out or move it. The gaps come from the column, so
   nothing leaves a hole. Take a place out of `JumpTo` together with its part.
-- What Current listings and Total sales show waits for #268. Only their size changes here.
+- The dates change both boxes at the top. The big number of Current listings stays what is listed now (#268).
 
 ## Notes, and what other screens can copy (#457)
 
@@ -73,4 +73,4 @@ box goes there too.** `HomeView` and `HomeCompact` draw what `shownBoxes()` give
 - **More figures at the top** (`homeFigures.ts`): under the two boxes, only for who picked some. Each is a number another page
   already shows, with the permission that page needs. Cash and sales tax owed go by whose login asks, so they are a dash
   while someone looks at CARDLOT as another person.
-- Current listings and Total sales are not on the list until #268 is settled.
+- Current listings and Total sales can be hidden, but not moved.

@@ -1,7 +1,8 @@
 // What Home's two boxes show when opened (#137): every sale behind Total sales, chart first, and every card behind
 // Current listings. Only real data: the sales Home already loads, and the listed cards from the inventory.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { usesChannel } from "../../lib/features";
 import { NotConnected } from "../../lib/NotConnected";
 import { can } from "../../lib/whoIsIn";
 import { useLoad } from "../bookkeeping/useLoad";
@@ -11,7 +12,7 @@ import { NO_FILTERS } from "../inventory/cards/cardTableLogic";
 import { dayLabel, type DateRange } from "../performance/dateRange";
 import type { Missing } from "../performance/missingData";
 import type { OpenBooks } from "../performance/MissingNote";
-import type { Sale } from "../performance/performanceApi";
+import { loadListingViews, type ListingViews, type Sale } from "../performance/performanceApi";
 import { SalesChart } from "../performance/SalesChart";
 import { groupOf, money, salesBetween } from "../performance/salesLogic";
 import {
@@ -145,7 +146,8 @@ const SORTS: { key: ListingSort; label: string }[] = [
   { key: "cost", label: "Cost" },
 ];
 
-export function ListingsOpen({ today }: { today: string }) {
+/** `inDates`: what the chosen dates say, under the totals. */
+export function ListingsOpen({ today, inDates }: { today: string; inDates: ReactNode }) {
   const loaded = useLoad(() =>
     loadCards({
       statuses: ["listed"],
@@ -155,6 +157,7 @@ export function ListingsOpen({ today }: { today: string }) {
       limit: ALL_LISTED,
     }),
   );
+  const views = useLoad(async () => (can("see_cost") && usesChannel("ebay") ? loadListingViews() : null));
   const [sort, setSort] = useState<ListingSort>("days");
   useCardSaved(loaded.reload);
 
@@ -179,6 +182,7 @@ export function ListingsOpen({ today }: { today: string }) {
           <b>{long}</b> listed {LONG_LISTED_DAYS}+ days
         </span>
       </div>
+      {inDates}
       {count === 0 ? <p className="home-stat-note">No cards are listed right now.</p> : null}
       {count ? (
         <>
@@ -194,23 +198,48 @@ export function ListingsOpen({ today }: { today: string }) {
               </button>
             ))}
           </div>
+          <ViewsNote views={views.data} error={views.error} />
           <div className="home-listings">
             {cards.map((card) => (
-              <ListingRow key={card.id} card={card} today={today} />
+              <ListingRow
+                key={card.id}
+                card={card}
+                today={today}
+                views={views.data?.state === "ready" ? views.data.views : null}
+              />
             ))}
           </div>
         </>
       ) : null}
-      <NotConnected
-        kind="build"
-        what="Views, watchers and offers for each listing will show here."
-        needs="those figures from eBay"
-      />
     </div>
   );
 }
 
-function ListingRow({ card, today }: { card: CardRow; today: string }) {
+/** Where the views come from and for which days, or why there are none. */
+function ViewsNote({ views, error }: { views: ListingViews | null; error: string }) {
+  if (error || views?.state === "error") {
+    return <p className="home-stat-note">eBay&apos;s views can&apos;t be shown now. {error || views?.error}</p>;
+  }
+  if (!views) return null;
+  if (views.state === "not_connected") {
+    return <NotConnected kind="connect" what="eBay's views of each card will show here." needs={["ebay"]} />;
+  }
+  const rest = views.left_out ? " Only your newest listings have them." : "";
+  return (
+    <p className="home-stat-note">
+      Views are eBay&apos;s own count, {dayLabel(views.since)} to {dayLabel(views.until)}.{rest}
+    </p>
+  );
+}
+
+interface ListingRowProps {
+  card: CardRow;
+  today: string;
+  /** By eBay's item number. Null when there are none to show. */
+  views: Record<string, number> | null;
+}
+
+function ListingRow({ card, today, views }: ListingRowProps) {
   const days = daysListed(card, today);
   const price = card.listed_price_cents;
   return (
@@ -225,7 +254,7 @@ function ListingRow({ card, today }: { card: CardRow; today: string }) {
           {card.serial} · listed {card.listed_date ?? "not set"}
         </span>
       </span>
-      <span className="home-sale-figures">
+      <span className={views ? "home-sale-figures with-views" : "home-sale-figures"}>
         <span>
           <b>{price === null ? "not set" : money(price, true)}</b>
           <i>asking</i>
@@ -246,6 +275,12 @@ function ListingRow({ card, today }: { card: CardRow; today: string }) {
           {days === null ? "not set" : days}
           <i>days listed</i>
         </span>
+        {views ? (
+          <span>
+            {views[card.ebay_item_id ?? ""]?.toLocaleString("en-US") ?? "—"}
+            <i>eBay views</i>
+          </span>
+        ) : null}
       </span>
     </button>
   );

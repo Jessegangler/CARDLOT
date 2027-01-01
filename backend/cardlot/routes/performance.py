@@ -342,6 +342,13 @@ def get_outside_analytics(source: Source, request: Request, session: DbSession, 
     return asdict(found)
 
 
+@router.get("/listing-views")
+def get_listing_views(request: Request, session: DbSession, _user: CurrentUser) -> dict:
+    """eBay's views of each card listed now: ``{state, error, views, since, until, left_out}``, with the item number as
+    the name in ``views`` (#395). See services/outside_analytics.py."""
+    return asdict(request.app.state.outside_analytics.listing_views(session))
+
+
 def _check_range(date_from: date, date_to: date) -> None:
     if date_from > date_to:
         raise BookkeepingError("The start date is after the end date.")

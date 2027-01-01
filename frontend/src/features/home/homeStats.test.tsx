@@ -49,6 +49,7 @@ describe("Home's boxes", () => {
           "/api/performance/goals": { sales: goal, profit: null, cards: null },
           "/api/performance/sales": SALES.filter((sale) => sale.sold_date >= from && sale.sold_date <= to),
           "/api/inventory/summary": { cards_listed: 12 },
+          "/api/inventory/listed-between": { listed: 3, sold: 1 },
           "/api/performance/data-check": { ...check, booked_expenses: 0, booked_purchases: 0 },
         };
         return new Response(JSON.stringify(answers[pathname]));
@@ -104,7 +105,7 @@ describe("Home's boxes", () => {
   });
 
   it("counts the listed cards, right now", async () => {
-    render(<ListingsBox impressions={null} box={NORMAL} today={TODAY} />);
+    render(<ListingsBox range={firstRange(TODAY)} impressions={null} box={NORMAL} today={TODAY} />);
     expect(await screen.findByRole("img", { name: "12 listed" })).toBeInTheDocument();
     expect(screen.getByText("Right now")).toBeInTheDocument();
   });

@@ -14,7 +14,7 @@ from cardlot.api import create_app
 from cardlot.db import session_scope
 from cardlot.ebay import SCOPE_ANALYTICS, SELLER_SCOPES, EbayAddresses, EbayClient
 from cardlot.marketing_sources import WhatnotClient, YouTubeClient
-from cardlot.models import EbayConnection, Role
+from cardlot.models import Card, CardStatus, EbayConnection, Role
 from cardlot.services import token_cipher
 from cardlot.services.auth import create_user
 from cardlot.services.ebay_account import TOKEN_KEY_PURPOSE
@@ -145,6 +145,48 @@ def test_a_page_open_all_day_stays_well_under_ebays_100_calls(tmp_path, server, 
         assert ask(client, "ebay")["state"] == "error"
         clock[0] += 5 * 60
     assert len([path for path, *_ in server.asked if path == TRAFFIC_PATH]) <= 30
+
+
+def list_on_ebay(client, *item_ids):
+    with session_scope(client.app.state.session_factory) as session:
+        for number, item_id in enumerate(item_ids):
+            card = Card(serial=f"TEST-{number}", description="TEST", cost_cents=0, status=CardStatus.LISTED)
+            card.ebay_item_id, card.listed_date = item_id, date(2026, 1, 1) + timedelta(days=number)
+            session.add(card)
+
+
+def test_views_of_each_listing_are_asked_for_once_in_six_hours(tmp_path, server):
+    """#395: 200 listings in a call, three calls at most, and only the listings that are up."""
+    client = ebay_client(tmp_path, server)
+    list_on_ebay(client, "", *(f"1{number:03}" for number in range(650)), "1649")
+    records = [
+        {"dimensionValues": [{"value": "1649"}], "metricValues": [{"value": 41, "applicable": True}]},
+        {"dimensionValues": [{"value": "1648"}], "metricValues": [{"applicable": False}]},
+    ]
+    server.answers[TRAFFIC_PATH] = (200, {"records": records})
+    for _ in range(3):
+        answer = client.get("/api/performance/listing-views").json()
+    assert (answer["state"], answer["views"], answer["left_out"]) == ("ready", {"1649": 41}, 50)
+    yesterday = date.today() - timedelta(days=1)
+    assert (answer["since"], answer["until"]) == (str(yesterday - timedelta(days=29)), str(yesterday))
+    asked = [query for path, query, *_ in server.asked if path == TRAFFIC_PATH]
+    assert len(asked) == 3 and {query["dimension"][0] for query in asked} == {"LISTING"}
+    first = asked[0]["filter"][0].split("listing_ids:{")[1].split("}")[0].split("|")
+    assert len(first) == 200 and first[0] == "1649"
+
+
+def test_listings_without_views_yet_are_no_error_and_none_listed_asks_nothing(tmp_path, server):
+    client = ebay_client(tmp_path, server)
+    assert client.get("/api/performance/listing-views").json()["views"] == {}
+    assert [path for path, *_ in server.asked if path == TRAFFIC_PATH] == []
+    client.app.state.outside_analytics.forget_ebay()
+    list_on_ebay(client, "1000")
+    server.answers[TRAFFIC_PATH] = (400, {"errors": [{"errorId": 50030, "message": "TEST nothing found"}]})
+    answer = client.get("/api/performance/listing-views").json()
+    assert (answer["state"], answer["views"]) == ("ready", {})
+    client.app.state.outside_analytics.forget_ebay()
+    server.answers[TRAFFIC_PATH] = (500, {"errors": [{"errorId": 1, "message": "TEST down"}]})
+    assert client.get("/api/performance/listing-views").json()["state"] == "error"
 
 
 def test_an_older_ebay_sign_in_is_asked_to_connect_again(tmp_path, server):
