@@ -46,8 +46,7 @@ describe("outside analytics", () => {
     open({ youtube: answer({ state: "error", error: "YouTube refused: API key not valid." }) });
     expect(await screen.findByText(/Figures from Whatnot will show here/)).toBeInTheDocument();
     expect(screen.getByText(/Figures from eBay will show here/)).toBeInTheDocument();
-    // Each note opens Settings › Connections, eBay's and Whatnot's alike (#211).
-    expect(screen.getAllByRole("link", { name: /Open Connections/ })).toHaveLength(2);
+    for (const name of ["Connect eBay", "Connect Whatnot"]) expect(screen.getByRole("button", { name })).toBeVisible();
     expect(await screen.findAllByText("Could not load from YouTube")).toHaveLength(2);
     expect(screen.getAllByText("YouTube refused: API key not valid.")).toHaveLength(2);
     expect(screen.queryByText(/Avg viewers|Followers/)).toBeNull();

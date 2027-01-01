@@ -13,7 +13,7 @@ through the eBay client, which keeps to eBay's call limits (ebay_limits.py).
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -37,7 +37,7 @@ from ..models import (
     utcnow,
 )
 from ..permissions import Permission, require
-from . import ebay_account, ebay_health, restore_pending
+from . import ebay_account, ebay_health, ebay_terms, restore_pending
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +50,12 @@ END_CODE_LENGTH = StillLiveOnEbay.end_code.type.length
 # eBay's answers that mean it refused this request itself (4xx), as opposed to not being reached or failing.
 HTTP_REFUSED_FIRST, HTTP_REFUSED_LAST = 400, 499
 SOLD_ON_EBAY = "SOLD_ON_EBAY"
+# An auction that someone bid on has eBay's own rules (#477): ending it takes a valid reason, can cost a fee, and isn't
+# possible in the last 12 hours. https://www.ebay.com/help/selling/listings/creating-managing-listings/ending-listing?id=4146
+HAS_BIDS = "HAS_BIDS"
+BIDS_UNKNOWN = "BIDS_UNKNOWN"
+# What eBay says about a published offer that nobody can buy from any more.
+LISTING_OVER = ("ENDED", "EBAY_ENDED", "OUT_OF_STOCK")
 MADE_BY_HAND = (
     "This listing was made on eBay by hand, so CARDLOT can't end it. On eBay: More actions, End listing. "
     "Then tick it here."
@@ -65,9 +71,13 @@ class AutoEndSetting:
 
 
 def is_live_offer(offer: dict[str, Any]) -> bool:
-    """A published offer whose listing is for sale now."""
+    """A published offer whose listing is for sale now, or will be at the time it was given to start."""
     listing = offer.get("listing") or {}
-    return offer.get("status") == "PUBLISHED" and listing.get("listingStatus") == "ACTIVE"
+    return (
+        offer.get("status") == "PUBLISHED"
+        and bool(listing.get("listingId"))
+        and listing.get("listingStatus") not in LISTING_OVER
+    )
 
 
 # The switch
@@ -121,7 +131,13 @@ def end_listing(session: Session, ebay: EbayClient | None, user: User, row_id: i
 
 
 def _end_on_ebay(ebay: EbayClient, token: str, row: StillLiveOnEbay) -> None:
-    """Withdraw the offer, then check with eBay that its listing is no longer for sale."""
+    """Withdraw the offer, then check with eBay that its listing is no longer for sale. Never an auction with bids."""
+    before = ebay.offer(token, row.ebay_offer_id)
+    if ebay_terms.is_auction_offer(before):
+        if not is_live_offer(before):  # over already, so nothing to withdraw
+            _check_ended(before, row)
+            return
+        _check_no_bids(ebay, before, row)
     try:
         ebay.withdraw_offer(token, row.ebay_offer_id)
     except EbayError as refused:
@@ -132,6 +148,30 @@ def _end_on_ebay(ebay: EbayClient, token: str, row: StillLiveOnEbay) -> None:
         _check_ended(ebay.offer(token, row.ebay_offer_id), row, refused)
         return
     _check_ended(ebay.offer(token, row.ebay_offer_id), row)
+
+
+def _check_no_bids(ebay: EbayClient, offer: dict[str, Any], row: StillLiveOnEbay) -> None:
+    start = offer.get("listingStartDate")
+    if start and datetime.fromisoformat(start.replace("Z", "+00:00")) > utcnow():
+        return  # it hasn't started, so nobody could bid, and eBay doesn't show it yet
+    try:
+        has_bids = ebay.has_bids(offer["listing"]["listingId"])
+    except EbayError as problem:
+        if problem.code == SLOW_DOWN:
+            raise
+        has_bids = None
+    if has_bids is None:
+        raise EbayError(
+            BIDS_UNKNOWN,
+            f"{row.card.serial} is in an auction, and eBay didn't say whether it has bids, so CARDLOT didn't end it. "
+            "Look at it on eBay.",
+        )
+    if has_bids:
+        raise EbayError(
+            HAS_BIDS,
+            f"The auction of {row.card.serial} has bids, so CARDLOT doesn't end it. On eBay you can cancel the bids "
+            "and end it while 12 hours or more are left. After that the highest bidder wins it. eBay may charge a fee.",
+        )
 
 
 def _check_ended(offer: dict[str, Any], row: StillLiveOnEbay, refused: EbayError | None = None) -> None:
@@ -165,14 +205,16 @@ def wait_to_end(session: Session, rows: Sequence[StillLiveOnEbay]) -> None:
     session.info.setdefault(WAITING_TO_END, []).extend(rows)
 
 
-def end_after_saving(factory: sessionmaker[Session], ebay: EbayClient) -> None:
+def end_after_saving(factory: sessionmaker[Session], ebay_now: Callable[[], EbayClient | None]) -> None:
     """Every save made with ``factory`` ends, right after it, the listings its cards left behind, when the switch is
-    on. A save that is rolled back ends nothing."""
+    on. A save that is rolled back ends nothing. ``ebay_now`` gives the client in use, which can change while CARDLOT is
+    open (#440)."""
 
     @event.listens_for(factory, "after_commit")
     def _after_commit(session: Session) -> None:
         rows = session.info.pop(WAITING_TO_END, [])
-        if not rows:
+        ebay = ebay_now()
+        if not rows or ebay is None:
             return
         ebay_health.look_now.set()  # eBay may have sold one of them a moment ago
         row_ids = [row.id for row in rows if row.id is not None and row.ebay_offer_id]

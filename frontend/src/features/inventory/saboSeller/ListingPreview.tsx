@@ -12,6 +12,8 @@ interface ListingPreviewProps {
   error: string;
   /** The price in the box, or null while it isn't a price. */
   priceCents: number | null;
+  /** "Price", or what an auction starts at. */
+  priceLabel: string;
   /** The ungraded card's condition as picked in the form, in words. */
   conditionLabel: string;
   /** The shipping policy's name, or a sentence while it isn't known. */
@@ -23,7 +25,7 @@ interface ListingPreviewProps {
 }
 
 export function ListingPreview(props: ListingPreviewProps) {
-  const { serial, preview, error, priceCents, conditionLabel, shipping, toFill, photos } = props;
+  const { serial, preview, error, priceCents, priceLabel, conditionLabel, shipping, toFill, photos } = props;
   if (!preview) {
     return (
       <section className="saboSeller-preview" aria-label={`eBay listing of ${serial}`}>
@@ -58,7 +60,7 @@ export function ListingPreview(props: ListingPreviewProps) {
       <h4 className="saboSeller-preview-title">{preview.title}</h4>
       {preview.title_was_cut ? <p className="saboSeller-block">Cut to eBay's 80 characters, at a word.</p> : null}
       <dl className="saboSeller-preview-facts">
-        <dt>Price</dt>
+        <dt>{priceLabel}</dt>
         <dd>{priceCents === null ? "—" : formatCents(priceCents)}</dd>
         <dt>{preview.graded ? "Grade" : "Condition"}</dt>
         <dd>{preview.graded ? gradeLabel(preview) : conditionLabel}</dd>

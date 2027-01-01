@@ -43,6 +43,7 @@ from ..permissions import Permission, require
 from . import (
     double_sales,
     ebay_account,
+    ebay_auctions,
     ebay_ending,
     ebay_group_orders,
     ebay_health,
@@ -271,6 +272,8 @@ def look_at_ebay(factory: sessionmaker[Session], ebay: EbayClient) -> None:
             ebay_ending.retry_endings(session, ebay)
         with session_scope(factory) as session:
             check_orders(session, ebay)
+        with session_scope(factory) as session:
+            ebay_auctions.look_at_ended(session, ebay)  # after the orders: a sold card is locked by then
     except EbayError as refused:
         problem = refused
     with session_scope(factory) as session:

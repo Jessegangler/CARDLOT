@@ -5,13 +5,13 @@ Sabo recommends and a person decides: nothing goes on eBay without POST /api/sab
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import select
 
 from ..deps import CurrentUser, DbSession, is_online
@@ -29,6 +29,7 @@ from ..services import (
     ebay_listing,
     ebay_listing_match,
     ebay_orders,
+    ebay_terms,
     listed_prices,
     price_check,
     sabo_watches,
@@ -84,8 +85,18 @@ class SeenSoldIn(BaseModel):
 
 
 class ListingIn(BaseModel):
+    """``price_cents``: the fixed price, or what the auction starts at. See services/ebay_terms.py for the rest."""
+
     card_id: int
     price_cents: int
+    sell_as: ebay_terms.SellAs = ebay_terms.SellAs.FIXED_PRICE
+    takes_offers: bool = False
+    lowest_offer_cents: int | None = None
+    days: int = ebay_terms.USUAL_DAYS
+    reserve_cents: int | None = None
+    buy_now_cents: int | None = None
+    starts_at: AwareDatetime | None = None
+    is_usual: bool = False  # the form starts this way from now on
     condition: ebay_listing.Condition = ebay_listing.Condition.NEAR_MINT
     # One of the seller's other shipping policies, for this listing only; blank uses the usual one.
     shipping_policy_id: str = Field(default="", max_length=40)
@@ -258,14 +269,22 @@ def get_photo(card_id: int, side: PhotoSide, request: Request, session: DbSessio
 
 @router.post("/listings", status_code=201)
 def list_card(body: ListingIn, request: Request, session: DbSession, user: CurrentUser) -> dict:
-    """Put the card up for sale on eBay now: ``{listing_id, url, price_cents, is_test}``. The card becomes Listed."""
+    """Put the card up for sale on eBay: ``{listing_id, url, price_cents, is_test, how}``. The card becomes Listed."""
     card = _card(session, body.card_id)
     files_dir = request.app.state.files_dir
-    return asdict(
-        ebay_listing.list_card(
-            session, _ebay(request), user, card, body.price_cents, body.condition, files_dir, body.shipping_policy_id
-        )
+    terms = ebay_terms.Terms(**{field.name: getattr(body, field.name) for field in fields(ebay_terms.Terms)})
+    listed = ebay_listing.list_card(
+        session,
+        _ebay(request),
+        user,
+        card,
+        terms,
+        body.condition,
+        files_dir,
+        body.shipping_policy_id,
+        is_usual=body.is_usual,
     )
+    return asdict(listed)
 
 
 @router.get("/cards/{card_id}/listing-preview")

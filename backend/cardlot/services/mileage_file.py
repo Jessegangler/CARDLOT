@@ -15,12 +15,14 @@ from . import mileage_legs, worker_debts
 from .expenses import Trip
 from .report_files import Table
 
-# The IRS business rate in cents a mile, by the first day it applies (IR-2025-128, IR-2026-29). The Mileage page has
-# the same list (RATES in mileageLogic.ts); a test fails when the two differ, so file and page agree to the cent.
+# The IRS business rate in cents a mile, by the first day it applies (IR-2025-128, IR-2026-29, IR-2026-155). The
+# Mileage page has the same list (RATES in mileageLogic.ts); a test fails when the two differ, so file and page agree to
+# the cent.
 RATES: tuple[tuple[date, Decimal], ...] = (
     (date(2025, 1, 1), Decimal("70")),
     (date(2026, 1, 1), Decimal("72.5")),
     (date(2026, 7, 1), Decimal("76")),
+    (date(2027, 1, 1), Decimal("76.5")),
 )
 
 

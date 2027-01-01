@@ -83,7 +83,9 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
   // A listing CARDLOT couldn't end on eBay is Sabo's news too: it opens Sabo's page.
   const fromSabo =
     (notification.kind ?? "").startsWith("sabo_") ||
-    ["ebay_listing_not_ended", "ebay_sold", "ebay_sold_twice", "ebay_not_received"].includes(notification.kind ?? "");
+    ["ebay_listing_not_ended", "ebay_auction_unsold", "ebay_sold", "ebay_sold_twice", "ebay_not_received"].includes(
+      notification.kind ?? "",
+    );
   const isPaper = notification.screen === "documents";
   const fromHome = notification.screen === "home";
   const isConnection = notification.screen === "connections";

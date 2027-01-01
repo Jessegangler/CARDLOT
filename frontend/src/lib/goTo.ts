@@ -12,6 +12,9 @@ export function goTo(link: AppLink): void {
 /** Bookkeeping › Accounting › Chart of accounts. */
 export const CHART_OF_ACCOUNTS: AppLink = { screen: "bookkeeping", books: { tab: "coa", focus: null } };
 
+/** Bookkeeping › Accounting › Bank accounts. */
+export const BANK_ACCOUNTS: AppLink = { screen: "bookkeeping", books: { tab: "bank-accounts", focus: null } };
+
 /** What the card table starts with when a link opens it: the cards one of Sabo's watches means (#264), or everything
  * as this person left it. */
 export function cardsFor(link: Record<string, unknown>) {

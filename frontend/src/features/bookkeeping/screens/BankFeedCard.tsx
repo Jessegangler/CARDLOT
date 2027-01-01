@@ -4,6 +4,7 @@
  */
 
 import { useState } from "react";
+import { NotConnected } from "../../../lib/NotConnected";
 import { serverTime } from "../../../lib/serverTime";
 import { booksApi, type Account, type BankConnection } from "../api";
 import { bankAccountLabel } from "../format";
@@ -49,9 +50,7 @@ export function BankFeedCard({ isApprover, onNewLines }: { isApprover: boolean; 
           ) : null;
         })}
         {feeds.data?.environment === "" ? (
-          <p className="bkMuted">
-            Not switched on yet: whoever runs this CARDLOT has to add the bank feed's keys first.
-          </p>
+          <NotConnected kind="connect" what="New transactions will come in by themselves." needs={["bank"]} />
         ) : isApprover && notConnected.length > 0 ? (
           <button className="btn" onClick={() => setSigningIn(notConnected)}>
             Connect bank account
@@ -155,7 +154,8 @@ function ConnectionRow({
   );
 }
 
-function ChooseBankAccount({
+/** Also in the guide on the Connections page. */
+export function ChooseBankAccount({
   connection,
   isApprover,
   onChosen,

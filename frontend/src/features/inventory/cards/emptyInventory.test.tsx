@@ -12,6 +12,7 @@ beforeEach(() => {
     if (init?.method === "POST") {
       posted.push({ path, body: init.body });
       if (path.endsWith("/uploads")) return uploadAnswer();
+      if (path.endsWith("/import-previews")) return new Response(JSON.stringify({ detail: "TEST" }), { status: 400 });
       return new Response(JSON.stringify({ removed: 5, kept: 2, backup: "TEST.db" }));
     }
     if (path.endsWith("/contents")) return new Response(JSON.stringify(contents));
@@ -43,14 +44,14 @@ describe("an empty inventory", () => {
     ]);
   });
 
-  it("shows why another file is refused, and stays open for the right one", async () => {
+  it("hands any other spreadsheet to the window that asks what its columns are", async () => {
     contents = { cards: 0, sold_in_app: 0 };
     uploadAnswer = () => new Response(JSON.stringify({ detail: "TEST.xlsx is not it." }), { status: 400 });
     render(<CardTable onImported={vi.fn()} />);
     await screen.findByText("Inventory empty");
     fireEvent.change(screen.getByLabelText("Inventory spreadsheet"), { target: { files: [SHEET] } });
-    expect(await screen.findByRole("alert")).toHaveTextContent("TEST.xlsx is not it.");
-    expect(screen.getByRole("button", { name: "Choose the file" })).toBeEnabled();
+    await waitFor(() => expect(posted.map(({ path }) => path)).toContain("/api/inventory/import-previews"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("is not offered while there are cards", async () => {

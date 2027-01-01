@@ -19,6 +19,11 @@ export function businessYear(day: string): number {
   return Number(day.slice(0, 4)) - (Number(day.slice(5, 7)) < firstMonth ? 1 : 0);
 }
 
+/** The year Tax time opens on: the one that ended last, until two months before the next one ends. */
+export function taxTimeYear(day: string): number {
+  return businessYear(day) - (monthsIntoYear(day) < 10 ? 1 : 0);
+}
+
 export function yearStart(year: number): string {
   return `${year}-${String(firstMonth).padStart(2, "0")}-01`;
 }

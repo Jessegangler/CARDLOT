@@ -171,12 +171,11 @@ because the bank's statement has it too: book the payment on this line, and the 
 
 With a Plaid account the bank's lines arrive by themselves, so bank statement CSVs are only a backup.
 
-1. Sign up at [dashboard.plaid.com](https://dashboard.plaid.com/signup) and apply for the free Trial plan (real
-   banks, up to 10 connections ever: removing one does not free its place).
-2. Start the API with `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV=production` set, using the keys from the
-   Plaid dashboard. Keep them out of the repo and out of chats. If the secret changes, the bank stays
-   connected: its sign-in is locked with [CARDLOT's own key](#cardlots-own-key).
-3. In **Bank accounts**, connect the account and sign in on the bank's page.
+Settings › Connections › **Connect your bank** leads through it, one step at a time (#440): first CARDLOT's own keys at
+Plaid, once, and then the sign-in at the bank. Plaid's free Trial plan gives 10 connections to real banks ever: removing
+one does not free its place. Nothing is set on the PC and nothing restarts. `PLAID_CLIENT_ID`, `PLAID_SECRET` and
+`PLAID_ENV=production` from before keep working. If the secret changes, enter the new one there: the bank stays connected,
+because its sign-in is locked with [CARDLOT's own key](#cardlots-own-key).
 
 CARDLOT checks when it starts and every 4 hours; Plaid itself looks at the bank only about one to four times a day.
 Only settled transactions come in. A line that is also in a statement CSV is kept once.
@@ -192,17 +191,15 @@ pretend transactions land in the books like real ones.
 
 Sabo's selling assistant (Inventory, bottom of the left menu) lists cards on eBay.
 
-1. Join the [eBay Developers Program](https://developer.ebay.com) and create a **Production** keyset. eBay turns the
-   keys on after you subscribe to its account deletion notices, under Application Keys. **Don't apply for the exemption:**
-   it is only for apps that keep no eBay data, and CARDLOT keeps order numbers and payouts. Follow
-   [receiver/README.md](../receiver/README.md) for the address eBay asks for: it is set up once.
-2. Next to the App ID, open **User Tokens**, "Get a Token from eBay via Your Application", and add a redirect name
-   (RuName).
-3. Start the API with `EBAY_CLIENT_ID` (App ID), `EBAY_CLIENT_SECRET` (Cert ID), `EBAY_REDIRECT_NAME` (RuName) and
-   `EBAY_ENV=production` set. Keep them out of the repo and out of chats. If the Cert ID changes, eBay stays
-   connected: the sign-in is locked with [CARDLOT's own key](#cardlots-own-key).
-4. On eBay, save a payment, a return and a shipping policy (Business policies).
-5. Open Sabo, sign in on eBay, paste back the address of the page you land on, and pick the policies.
+Settings › Connections › **Connect eBay** leads through it, one step at a time (#440): first CARDLOT's own keys at eBay,
+once, and then the sign-in to the shop and the policies. Nothing is set on the PC and nothing restarts.
+
+- eBay turns the keys on only after CARDLOT subscribes to its account deletion notices. The guide gives the address and
+  token to paste. They come from the receiver, which is set up once: [receiver/README.md](../receiver/README.md).
+  **Don't apply for the exemption:** it is only for apps that keep no eBay data, and CARDLOT keeps order numbers and payouts.
+- `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_REDIRECT_NAME` and `EBAY_ENV=production` from before keep working. If the
+  Cert ID changes, enter the new one there: eBay stays connected, because the sign-in is locked with
+  [CARDLOT's own key](#cardlots-own-key).
 
 The sign-in asks for every permission CARDLOT will use, all at once, so it only has to be done once: listing and
 policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and changing
@@ -231,7 +228,7 @@ person to look at.
 Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, a "Not
 connected yet" note stands in its place. CARDLOT only reads them, and each one works without the others. Keep every key out of the repo and out of chats.
 
-- **eBay**: connect eBay for Sabo (above). An eBay sign-in from before these figures were added has to be done again.
+- **eBay**: connect eBay on the Connections page (above). An eBay sign-in from before these figures were added has to be done again.
 - **YouTube**: Settings › Connections › **Connect YouTube** leads through it, with a box for each thing (#440). Nothing
   is set on the PC and nothing restarts. `YOUTUBE_API_KEY` and `YOUTUBE_CHANNEL` from before keep working.
 - **Whatnot**: Settings › Connections › **Connect Whatnot** does the same. Whoever owns the Whatnot account makes the
@@ -333,7 +330,7 @@ first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore
 are missing come back from the `files` folder next to the backup, so keep the two together. Everything entered after the
 backup was made has to be entered again.
 
-On a new computer, set the bank and eBay keys again (they are never in a backup), and connect the bank and eBay again:
+On a new computer, enter the bank and eBay keys again under Settings › Connections (they are never in a backup), and connect the bank and eBay again:
 [CARDLOT's own key](#cardlots-own-key) isn't in a backup either.
 
 To try it without touching the books, set `CARDLOT_DATA_DIR` to a new, empty folder first and restore into that.

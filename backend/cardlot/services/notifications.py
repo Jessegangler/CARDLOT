@@ -35,6 +35,7 @@ PAPER_EXPIRES = "paper_expires"
 EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
 EBAY_SOLD = "ebay_sold"
 EBAY_SOLD_TWICE = "ebay_sold_twice"
+EBAY_AUCTION_UNSOLD = "ebay_auction_unsold"
 EBAY_PAYOUT = "ebay_payout"
 EBAY_NOT_RECEIVED = "ebay_not_received"
 EBAY_ACCOUNT_CLOSED = "ebay_account_closed"
@@ -59,6 +60,7 @@ KINDS = {
     EBAY_LISTING_NOT_ENDED: "CARDLOT can't end eBay listings",
     EBAY_SOLD: "A card sold on eBay",
     EBAY_SOLD_TWICE: "A card sold twice",
+    EBAY_AUCTION_UNSOLD: "An eBay auction ended without a buyer",
     EBAY_PAYOUT: "An eBay payout came in",
     EBAY_NOT_RECEIVED: "An eBay buyer says a card never arrived",
     EBAY_ACCOUNT_CLOSED: "Your eBay account was closed",
@@ -90,6 +92,7 @@ WHO_GETS = {
     EBAY_LISTING_NOT_ENDED: Permission.SEE_CARDS,
     EBAY_SOLD: Permission.SEE_CARDS,
     EBAY_SOLD_TWICE: Permission.SEE_CARDS,
+    EBAY_AUCTION_UNSOLD: Permission.SEE_CARDS,
     EBAY_PAYOUT: Permission.SEE_BOOKS,
     EBAY_ACCOUNT_CLOSED: Permission.SEE_CARDS,
     EBAY_NOT_RECEIVED: Permission.SEE_CARDS,
@@ -232,6 +235,16 @@ def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
             "eBay sold a card that had already left another way. Cancel the eBay order today: see the red bar on top."
         )
         session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
+
+
+def auction_without_buyer(session: Session, serial: str, still_for_sale: bool) -> None:
+    title = f"Nobody won the auction of {serial}"
+    body = (
+        "eBay keeps it for sale at a fixed price now. Look at that price, or end the listing."
+        if still_for_sale
+        else "It is on Hold again. List it again when you want to."
+    )
+    session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_AUCTION_UNSOLD))
 
 
 def not_received(session: Session, order_id: str, what: str) -> None:

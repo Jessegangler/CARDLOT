@@ -7,8 +7,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from ..models import Account, Card, Channel, EntrySource, JournalEntry, JournalLine
 from .accounts import COST_OF_GOODS_SOLD, SALE_OF_GOODS
@@ -22,16 +22,22 @@ class TradedOut:
     cost_cents: int
 
 
-def traded_out(session: Session, *, card_id: int | None = None) -> list[TradedOut]:
-    """Every card we traded away, oldest trade first. A group that gave two cards to one trade is in it twice."""
+def traded_out(session: Session, *, card_id: int | None = None, as_of: date | None = None) -> list[TradedOut]:
+    """Every card we traded away, oldest trade first. A group that gave two cards to one trade is in it twice.
+    ``as_of``: as it stood on that day, so a trade that was taken back later still counts."""
+    taken_back = aliased(JournalEntry)
+    stands = JournalEntry.reversed_by_entry_id.is_(None)
+    if as_of is not None:
+        stands = or_(stands, taken_back.entry_date > as_of)
     lines = (
         select(JournalLine)
         .join(JournalEntry)
         .join(Account, Account.id == JournalLine.account_id)
+        .outerjoin(taken_back, taken_back.id == JournalEntry.reversed_by_entry_id)
         .where(
             JournalEntry.source == EntrySource.PURCHASE,
             JournalEntry.channel == Channel.TRADE,
-            JournalEntry.reversed_by_entry_id.is_(None),
+            stands,
             JournalLine.card_id.is_not(None),
             Account.books_as.in_((SALE_OF_GOODS, COST_OF_GOODS_SOLD)),
         )

@@ -363,6 +363,7 @@ def test_one_click_lists_the_card_from_the_database(client, ebay):
         "url": "https://ebay.test/itm/110000000001",
         "price_cents": 123456,
         "is_test": False,
+        "how": "",
     }
     item = ebay.items["CL-000001"]
     assert item["condition"] == "USED_VERY_GOOD"

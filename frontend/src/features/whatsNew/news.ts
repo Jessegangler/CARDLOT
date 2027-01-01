@@ -12,7 +12,14 @@ export const NEWS: News[] = [
   {
     day: "2027-01-01",
     lines: [
+      "Sell a card on eBay in an auction, or at a fixed price with offers. Start it now or at a time you pick. Your cards say when their auction ends.",
       "Connect Whatnot under Settings, Connections: four short steps, and a box for the key. Nothing to restart.",
+      "Connect eBay and your bank there too. Each step says what to press, and checks what you paste right away.",
+      "Where something isn't connected yet, a button now opens the right guide.",
+      "Mileage uses the IRS rate for 2027, 76.5 cents a mile. December's drives stay in the list until they are posted, and you can look at last year and download its log.",
+      "Drop any spreadsheet of cards on an empty inventory, not only CARDLOT's own.",
+      "Tax time opens on the year that ended, and a year's profit can't be split before the year is over.",
+      "Reconcile tells you when a draft for the same amount still waits, so nothing is booked twice.",
     ],
   },
   {

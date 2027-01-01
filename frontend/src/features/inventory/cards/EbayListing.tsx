@@ -36,6 +36,7 @@ export function EbayListing({ card, onListed }: Props) {
             See it on eBay ↗
           </a>
           {card.listed_price_cents === null ? "" : ` at ${formatCents(card.listed_price_cents)}`}
+          {card.ebay_how ? ` · ${card.ebay_how}` : ""}
           {card.listed_date ? `, listed ${card.listed_date}` : ""}
         </span>
       </div>

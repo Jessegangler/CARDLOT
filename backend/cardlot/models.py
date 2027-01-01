@@ -2210,6 +2210,22 @@ class EbayRequiredDetails(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class EbayListing(Base):
+    """A listing that isn't simply for sale at a fixed price (#477, services/ebay_terms.py). Its cards have the same
+    ``ebay_item_id``. Nothing about bids or bidders is kept."""
+
+    __tablename__ = "ebay_listings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ebay_item_id: Mapped[str] = mapped_column(String(30), unique=True)
+    is_auction: Mapped[bool] = mapped_column(Boolean, default=False)
+    takes_offers: Mapped[bool] = mapped_column(Boolean, default=False)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When CARDLOT saw how the auction ended, so it doesn't ask again.
+    over_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class EbaySkippedListing(Base):
     """A live eBay listing that isn't one of our cards, so matching doesn't ask about it again (#474). Only its item
     number is kept, and only while it is live."""

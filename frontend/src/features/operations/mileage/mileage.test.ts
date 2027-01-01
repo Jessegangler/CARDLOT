@@ -20,7 +20,7 @@ const draft: LegDraft = {
   driver: "lucas",
   category: "Card show",
   event: "Saginaw card show",
-  from: "Meeting place (Lucas's)",
+  from: "Meeting place",
   to: "Saginaw Civic Center",
   miles: "32.4",
   milesSource: "Google Maps",
@@ -62,7 +62,7 @@ describe("mileage", () => {
     const newest = legFromDraft({ ...draft, date: "2026-12-13", miles: "33.1" }, "newest");
     const older = legFromDraft({ ...draft, date: "2026-11-02" }, "older");
     expect(findRepeatLeg([newest, older], draft.from, draft.to)?.id).toBe("newest");
-    expect(findRepeatLeg([newest, older], " meeting place  (LUCAS'S)", "saginaw civic center ")?.id).toBe("newest");
+    expect(findRepeatLeg([newest, older], " MEETING  place ", "saginaw civic center ")?.id).toBe("newest");
   });
 
   it("uses the same direction first, then the way back, and nothing for a new or unfinished route", () => {

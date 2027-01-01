@@ -21,7 +21,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import __version__
 from .backup_schedule import keep_backed_up
-from .bank_polling import poll_banks
 from .card_reader import CardReader, load_card_reader
 from .config import OWN_ADDRESS, load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
@@ -34,6 +33,7 @@ from .help_desk import HelpDesk
 from .leaked_passwords import is_leaked
 from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
+from .outside_work import OutsideWork
 from .own_keys import OwnKeys
 from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
@@ -110,13 +110,11 @@ from .routes import (
 )
 from .sabo_checking import keep_reminding, keep_watching
 from .services import bank_connections as saved_banks
-from .services import business as business_settings
 from .services import (
     closed_ebay_accounts,
     ebay_account,
     ebay_ending,
     ebay_health,
-    ebay_orders,
     restore_pending,
     restored_cards,
     second_step,
@@ -126,8 +124,10 @@ from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
 from .services.download_everything import DownloadMaker
+from .services.ebay_keys import EbayKeys, EbayNotices
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
+from .services.plaid_keys import PlaidKeys
 from .services.updates import UpdateChecker, UpdateNews, running_version
 from .services.whatnot_connection import WhatnotConnection
 from .services.youtube_connection import YouTubeConnection
@@ -187,6 +187,15 @@ def create_app(
     # A restore asked for on the screen is done now, before anything opens the database (#263).
     restore_pending.at_start(backup_plan)
 
+    own_keys = OwnKeys(key_dir) if key_dir and not practice_copy else None
+    # CARDLOT's own keys at eBay and Plaid. Of several businesses on a server nobody may type them: they share those in
+    # the server's settings.
+    keys_of_this_cardlot = None if business_id else own_keys
+    ebay_keys = EbayKeys(keys_of_this_cardlot, ebay)
+    ebay_notices = EbayNotices(keys_of_this_cardlot, notice_receiver)
+    plaid_keys = PlaidKeys(keys_of_this_cardlot, plaid)
+    ebay, notice_receiver, plaid = ebay_keys.client, ebay_notices.receiver, plaid_keys.client
+
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine, SignInKeys(key_dir))
@@ -195,19 +204,6 @@ def create_app(
     with session_scope(session_factory) as session:
         closed_ebay_accounts.forget_again(session, files_dir)  # a backup may have brought one back
     _lock_sign_ins_with_newest_key(session_factory, ebay, plaid)
-    if isinstance(ebay, EbayClient):
-
-        def business_zone() -> int:
-            with session_scope(session_factory) as session:
-                return business_settings.clock(session)
-
-        ebay.limits.shown_zone = business_zone  # "Trying again at 10:02 AM" is the business's own time (#428)
-        if business_id:
-            ebay.limits.share()
-        if files_dir is not None:
-            ebay.limits.keep_in(files_dir.parent)
-    if ebay is not None:
-        ebay_ending.end_after_saving(session_factory, ebay)  # #231 step 2, only once Jesse turns it on
     with session_scope(session_factory) as session:
         fill_missing_tax_rates(session)
         fill_missing_kinds(session)  # notices saved before they had a kind (#146)
@@ -226,17 +222,7 @@ def create_app(
         stop = threading.Event()
         if business_id:
             app.state.troubles.listen()
-        if ebay is not None:  # first of all: eBay may have sold cards while CARDLOT was closed (#231)
-            threading.Thread(
-                target=ebay_orders.keep_checking, args=(session_factory, ebay, stop, files_dir), daemon=True
-            ).start()
-            if notice_receiver is not None:
-                threading.Thread(
-                    target=closed_ebay_accounts.keep_picking_up,
-                    args=(session_factory, ebay, notice_receiver, files_dir, stop),
-                    daemon=True,
-                ).start()
-        threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
+        work.open()
         threading.Thread(target=keep_watching, args=(session_factory, stop), daemon=True).start()
         threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()
         if backup_plan is not None:
@@ -245,8 +231,8 @@ def create_app(
             threading.Thread(target=download_maker.keep_tidy, args=(stop,), daemon=True).start()
         yield
         stop.set()
+        work.close()
         app.state.troubles.stop()
-        ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
 
     app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan, dependencies=[Depends(check_permission)])
     app.add_middleware(HiddenFigures)
@@ -270,9 +256,14 @@ def create_app(
     app.state.notice_receiver = notice_receiver
     app.state.card_reader = card_reader
     app.state.outside_analytics = OutsideAnalytics(ebay, whatnot_api, youtube_api)
-    own_keys = OwnKeys(key_dir) if key_dir else None
+    app.state.ebay_keys, app.state.ebay_notices, app.state.plaid_keys = ebay_keys, ebay_notices, plaid_keys
     app.state.whatnot_connection = WhatnotConnection(own_keys, app.state.outside_analytics, whatnot_api)
     app.state.youtube_connection = YouTubeConnection(own_keys, app.state.outside_analytics, youtube_api)
+    work = OutsideWork(app.state, session_factory)
+    if isinstance(ebay, EbayClient):
+        work.set_limits(ebay)
+    ebay_keys.changed, ebay_notices.changed, plaid_keys.changed = work.use_ebay, work.use_receiver, work.use_plaid
+    ebay_ending.end_after_saving(session_factory, lambda: app.state.ebay)  # #231 step 2, only once it's switched on
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
