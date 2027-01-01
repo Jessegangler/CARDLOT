@@ -5,11 +5,27 @@ description: How to write a GitHub issue for CARDLOT. Open it for a fault, an id
 
 # Write an issue
 
+## Someone says "this is weird"
+
+1. **Ask what they clicked, what they expected and what happened,** in plain words, and make it happen yourself. Never ask an
+   owner to read code or settle a technical question.
+2. **Is it really a fault?** Some screens still show made-up data on purpose (`docs/backend-notes.md`).
+3. **Then choose.** A fault or a small change: no issue, just build it (`build-a-change`). A feature, a redesign or a fix in many
+   files: write an issue, then build it in small steps. A big choice on the second-look list: put the plan in the issue, and
+   ask before you build. Not clear what is right? Ask the person, and Jesse if they aren't sure.
+4. **Tell them in a sentence** what you did, with the link.
+
+Codex builds only what `AGENTS.md` allows it. The rest is an issue.
+
+## The issue
+
 Use this format for every issue, also when you found the problem yourself. The Claude who picks it up can't see your
 chat, so the issue has to say everything.
 
 - **First check it isn't there already,** in the open and the closed issues.
-- **Assign it** to `ljshook70` (Lucas) or `Jspot113` (Jaren), whose Claude it is for. It then gets its labels by itself.
+- **Assign it** to `ljshook70` (Lucas) or `Jspot113` (Jaren), whose Claude it is for. It then gets its labels by itself,
+  and starts as `4 later`. Give it `1 now` for a deadline or a fault in what people use. Codex's issues get the `codex` label.
+- **Does it wait for another issue?** Set "Blocked by" on it in GitHub. It never waits for a person or a date.
 - **One problem per issue.** The title says what goes wrong, or what to build, in plain words.
 - **Never one block of text.** Keep the headings and short bullets. Leave out a line that doesn't fit.
 - **Name the screen, and the file if you found it.** You may read all the code. If you only suspect the cause, say so.

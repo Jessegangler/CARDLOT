@@ -5,7 +5,7 @@ A label or a known number is certain and saved by itself; a title is only a sugg
 
 Saving puts the item number on the card and marks it Listed, because it is for sale on eBay: then it can't be listed
 twice, and shows up under "Still live on eBay" when it leaves another way. Nothing is booked, and eBay is only read.
-Titles are only shown, never kept (CONTRIBUTING.md, eBay section).
+Titles are only shown, never kept (.claude/skills/ebay).
 """
 
 from __future__ import annotations

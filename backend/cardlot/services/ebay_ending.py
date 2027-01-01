@@ -1,7 +1,7 @@
 """Ending an eBay listing from CARDLOT (#231, step 2), for a card that left us another way while it was Listed.
 
 A person clicks "End the listing" on the "Still live on eBay" list. Only when Jesse turned on the switch "End a listing
-by itself when its card is sold somewhere else" does CARDLOT end one without a click (CONTRIBUTING.md, eBay section):
+by itself when its card is sold somewhere else" does CARDLOT end one without a click (.claude/skills/ebay):
 right after the save in which the card left, so a sale that fails to save never ends a listing. What fails is tried
 again at every regular check (step 5).
 
