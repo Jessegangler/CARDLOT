@@ -42,7 +42,7 @@ export function EbayAutoEndSwitch() {
       </label>
       <div className="sbWhat">
         {on
-          ? "On: when a card CARDLOT listed is sold, traded or taken off, CARDLOT ends its eBay listing at once, and keeps trying if that fails. With more of the same card left, it only lowers the number on eBay."
+          ? "On: when a card CARDLOT listed is sold, traded or taken off, CARDLOT ends its eBay listing at once, and keeps trying if that fails. With more of the same card left, it only lowers the number on eBay, and it takes one card out of a listing where buyers pick a card."
           : 'Off: nothing ends on eBay without a click on "End the listing".'}
         {changed_at && changed_by ? ` Changed by ${changed_by}, ${whenChanged(changed_at)}.` : ""}
         {can_change ? "" : " Only the approver can change it."}

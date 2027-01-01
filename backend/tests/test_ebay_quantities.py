@@ -99,7 +99,7 @@ def order_comes(client, ebay, count, cancelled=False):
 
 
 def test_a_group_goes_up_with_its_number(client, ebay, group):
-    assert put_up(client, group, 500, quantity=3)["how"] == "Fixed price, 3 for sale"
+    assert put_up(client, group, 500, quantity=3)["how"] == "3 for sale"
     [offer] = ebay.offers
     assert (offer["availableQuantity"], offer["pricingSummary"]["price"]["value"]) == (3, "5.00")
     assert ebay.items[SERIAL]["availability"]["shipToLocationAvailability"]["quantity"] == 3
@@ -129,7 +129,7 @@ def test_a_copy_sold_elsewhere_lowers_the_number_on_ebay(client, ebay, group):
     assert client.post(f"{STILL_LIVE}/{row['id']}/end").status_code == 200
     assert (ebay.offers[0]["availableQuantity"], ebay.withdrawn) == (3, [])
     assert client.get(STILL_LIVE).json() == []
-    assert card_of(client, group)["ebay_how"] == "Fixed price, 3 for sale"
+    assert card_of(client, group)["ebay_how"] == "3 for sale"
 
 
 def test_the_switch_lowers_it_too_and_ends_it_with_the_last_copy(client, ebay, group):
@@ -149,7 +149,7 @@ def test_a_sale_on_ebay_that_cardlot_has_not_heard_of_counts_as_gone(client, eba
     sold_at_a_show(client, group)
     assert ebay.offers[0]["availableQuantity"] == 2  # five, less one at the show, less the two eBay sold
     order_comes(client, ebay, 2)
-    assert card_of(client, group)["ebay_how"] == "Fixed price, 2 for sale"
+    assert card_of(client, group)["ebay_how"] == "2 for sale"
     sold_at_a_show(client, group)
     assert ebay.offers[0]["availableQuantity"] == 1
 
@@ -248,7 +248,7 @@ def test_a_copy_that_sells_while_the_number_goes_down_counts_too(client, ebay, g
     left = 4 - sold_meanwhile
     assert (ebay.offers[0]["availableQuantity"], ebay.withdrawn) == (left, [])
     assert client.get(STILL_LIVE).json() == []
-    assert card_of(client, group)["ebay_how"] == f"Fixed price, {left} for sale"
+    assert card_of(client, group)["ebay_how"] == f"{left} for sale"
 
 
 def test_the_last_copies_sell_while_the_number_goes_down(client, ebay, group):
@@ -303,7 +303,7 @@ def test_after_a_new_price_cardlot_knows_the_number_on_ebay(client, ebay, group)
     sold_at_a_show(client, group, times=2)
     assert new_price(client, group, 600) == []
     assert client.get(STILL_LIVE).json() == []
-    assert card_of(client, group)["ebay_how"] == "Fixed price, 3 for sale"
+    assert card_of(client, group)["ebay_how"] == "3 for sale"
     ebay.sells(3)
     order_comes(client, ebay, 3)
     assert card_of(client, group)["status"] == "hold"
@@ -317,3 +317,25 @@ def test_sold_twice_is_only_said_when_ebay_sold_more_than_are_here(client, ebay,
     answer = lower_it(client)
     assert ("may have sold twice" in answer.text) == is_double
     assert len(client.get(STILL_LIVE).json()) == is_double
+
+
+def test_a_whole_group_that_is_still_here_comes_off_ebay(client, ebay, group):
+    put_up(client, group, 500, quantity=5)
+    assert client.post(f"/api/sabo/cards/{group}/end-listing").status_code == 200
+    assert (ebay.withdrawn, card_of(client, group)["status"]) == (["TEST-offer"], "hold")
+    assert client.get(STILL_LIVE).json() == []
+
+
+@pytest.mark.parametrize(
+    ("bids", "sold", "why"), [(True, 0, "has bids"), (None, 0, "didn't say"), (False, 1, "has already sold there")]
+)
+def test_what_ebay_will_not_end_stays_listed(client, ebay, bids, sold, why):
+    card_id = ready_card(client)
+    put_up(client, card_id, 999, sell_as="auction", days=7)
+    ebay.bids = bids
+    if sold:
+        ebay.over(sold=1)
+    answer = client.post(f"/api/sabo/cards/{card_id}/end-listing")
+    assert answer.status_code >= 400 and why in answer.json()["detail"]
+    assert (ebay.withdrawn, card_of(client, card_id)["status"]) == ([], "listed")
+    assert client.get(STILL_LIVE).json() == []

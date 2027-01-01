@@ -13,6 +13,7 @@ import { CardFilterPanel } from "../cards/CardFilterPanel";
 import { loadCards, loadFilterChoices, type CardRow } from "../cards/cardsApi";
 import { EbaySetup } from "./EbaySetup";
 import { ListMany } from "./ListMany";
+import { SeveralForm } from "./SeveralForm";
 import { SellerCard } from "./SellerCard";
 import { checkPrices, loadEbayStatus, loadListingChoices, type CheckResults, type PriceCheck } from "./saboSellerApi";
 import { BATCH_SIZE, EBAY_CARDS, bestFirst, sourceNotes, withEbay } from "./saboSellerLogic";
@@ -53,6 +54,7 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
   const [batches, setBatches] = useState(1);
   const [results, setResults] = useState<CheckResults | null>(null);
   const [ticked, setTicked] = useState<number[]>([]);
+  const [together, setTogether] = useState(false);
   const listers = useRef(new Map<number, () => Promise<string>>());
   const { busy, error, run } = useAction();
 
@@ -180,6 +182,22 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
           No cards on Hold match. Set a card&apos;s &quot;Assigned to&quot; to eBay in its details, or change the
           filters here.
         </p>
+      ) : null}
+      {can("list_on_ebay") && batch.length > 1 ? (
+        together ? (
+          <SeveralForm
+            cards={batch}
+            notReady={isReady ? "" : "Connect eBay first."}
+            onClose={() => {
+              setTogether(false);
+              cards.reload();
+            }}
+          />
+        ) : (
+          <button className="btn2" onClick={() => setTogether(true)}>
+            Sell several cards in one listing
+          </button>
+        )
       ) : null}
       <ul className="saboSeller-cards">
         {bestFirst(batch, checks).map((card) => (

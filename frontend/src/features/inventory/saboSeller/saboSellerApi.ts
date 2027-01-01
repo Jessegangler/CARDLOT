@@ -184,6 +184,18 @@ const asked = (cardId: number, priceCents: number, condition: Condition, shippin
   ...terms,
 });
 
+/** Several cards as one lot, for one price or in one auction (backend services/ebay_several.py). */
+export const listLot = (cardIds: number[], title: string, priceCents: number, terms: ListingTerms) =>
+  postJson<NewListing>("/api/sabo/lots", { card_ids: cardIds, title, price_cents: priceCents, ...terms });
+
+/** One listing where buyers pick a card. `price_cents` in the answer is the lowest. */
+export const listChoices = (
+  cards: { card_id: number; price_cents: number }[],
+  title: string,
+  condition: Condition,
+  startsAt?: string,
+) => postJson<NewListing>("/api/sabo/choices", { cards, title, condition, starts_at: startsAt });
+
 const photoPath = (cardId: number, side: PhotoSide) => `/api/sabo/cards/${cardId}/photos/${side}`;
 export const loadPhoto = (cardId: number, side: PhotoSide) => fetchBlob(photoPath(cardId, side));
 export function savePhoto(cardId: number, side: PhotoSide, file: File): Promise<unknown> {

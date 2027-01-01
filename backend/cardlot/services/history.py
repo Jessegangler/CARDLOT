@@ -140,6 +140,7 @@ WORDINGS = {
     "card.match_ebay": Wording(LISTINGS, "Matched to its eBay listing:"),
     "card.unmatch_ebay": Wording(LISTINGS, "Not the card in this eBay listing:"),
     "card.ebay_price": Wording(LISTINGS, "Changed the price on eBay:"),
+    "ebay.lot_ended": Wording(LISTINGS, "Back on Hold because its eBay lot ended:"),
     "ebay.quantity_checked": Wording(LISTINGS, "Kept the eBay listing going for the copies left of:"),
     "ebay.auction_unsold": Wording(LISTINGS, "Nobody won the eBay auction of:"),
     "ebay.listing_ended_by_hand": Wording(LISTINGS, "Ticked off an eBay listing as ended:"),

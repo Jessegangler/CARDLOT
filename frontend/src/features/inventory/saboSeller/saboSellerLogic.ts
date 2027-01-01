@@ -82,6 +82,20 @@ export function listingBlock(check: PriceCheck, status: EbayStatus | null, price
   return "";
 }
 
+const MOST_TOGETHER = { lot: 50, choices: 30 };
+
+/** Why several cards can't go up in one listing yet, or "". The server has the last word (ebay_several.py). */
+export function severalBlock(kind: "lot" | "choices", count: number, title: string, prices: string[]): string {
+  const most = MOST_TOGETHER[kind];
+  if (count < 2 || count > most) return `Pick 2 to ${most} cards.`;
+  if (!title.trim()) return "Give the listing a title.";
+  const cents = prices.map(parseDollarsToCents);
+  if (cents.some((price) => price === null || price < LOWEST_EBAY_PRICE_CENTS)) {
+    return kind === "lot" ? "Enter a price of $0.99 or more." : "Each card needs a price of $0.99 or more.";
+  }
+  return "";
+}
+
 /** The listing in words, to copy into eBay's own form. The serial goes in Custom label, so the payout finds the card. */
 export function textToCopy(
   serial: string,

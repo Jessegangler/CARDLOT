@@ -38,14 +38,18 @@ def save_listing_text(session: Session, user: User | None, text: str) -> str:
     text = text.replace("\r\n", "\n").strip()
     if len(text) > MOST_LETTERS:
         raise BookkeepingError(f"The text has {len(text)} letters. There is room for {MOST_LETTERS}.")
+    check_contact_details(text)
+    business_choices.save(session, user, LISTING_TEXT, {"text": text}, f"text under eBay listings: {text or 'none'}")
+    return text
+
+
+def check_contact_details(text: str) -> None:
     found = CONTACT_DETAILS.search(text)
     if found:
         raise BookkeepingError(
             f"eBay doesn't allow an email address, a phone number or a web address in a listing. Take out the part "
             f'with "{found.group().strip()}".'
         )
-    business_choices.save(session, user, LISTING_TEXT, {"text": text}, f"text under eBay listings: {text or 'none'}")
-    return text
 
 
 def description(title: str, text: str) -> str:

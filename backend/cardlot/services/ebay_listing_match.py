@@ -10,7 +10,6 @@ Titles are only shown, never kept (.claude/skills/ebay).
 
 from __future__ import annotations
 
-import threading
 from collections import defaultdict
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
@@ -25,6 +24,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import (
     Card,
     CardStatus,
+    EbayListing,
     EbaySkippedListing,
     ShowStatus,
     StillLiveOnEbay,
@@ -36,14 +36,12 @@ from ..permissions import Permission, require
 from . import ebay_account
 from .card_match import CardFacts, read_title, same_card
 from .cards import SELLABLE_STATUSES
+from .ebay_listing import one_at_a_time
 
 ITEM_NUMBER = r"^\d{9,15}$"
 MOST_PICKS = 500  # confirmed at once
 SUGGESTIONS_SHOWN = 5
 SIGN_IN_AGAIN = "This eBay sign-in can't read your listings yet. Connect eBay again, and it asks for that permission."
-
-# Two people matching at the same moment must not give two cards one listing.
-_one_at_a_time = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -95,7 +93,7 @@ def confirm(session: Session, ebay: EbayClient, user: User, picks: dict[str, int
     if len(set(picks.values())) < len(picks):
         raise BookkeepingError("You picked one card for two listings. Nothing was saved.")
     listings = _read_listings(session, ebay)
-    with _one_at_a_time:
+    with one_at_a_time:  # two people matching at the same moment must not give two cards one listing
         session.expire_all()
         start_transaction(session)
         matching = _Matching(session, ebay, user, listings)
@@ -157,6 +155,8 @@ class _Matching:
             for row in session.scalars(select(StillLiveOnEbay).where(StillLiveOnEbay.ended_at.is_(None)))
         }
         self._new: set[str] = set()
+        # CARDLOT put these up with several cards, so they have theirs already.
+        self._several = set(session.scalars(select(EbayListing.ebay_item_id).where(EbayListing.kind != "")))
 
     def take_picks(self, picks: dict[str, int]) -> None:
         """All are checked before one is saved, by how things stand after all of them: so two cards can swap."""
@@ -181,6 +181,8 @@ class _Matching:
         found = Matches(listings=len(self._listings))
         left: list[OwnListing] = []
         for listing in self._listings.values():
+            if listing.item_id in self._several:
+                continue
             card = self._certain_card(listing)
             if card is None:
                 left.append(listing)
@@ -269,7 +271,7 @@ class _Matching:
     def _refusal(self, listing: OwnListing, card: Card, also_picked: Collection[str] = ()) -> str:
         """Why this card can't be the one in this listing, or "". ``also_picked``: the listings that get a card in the
         same save."""
-        if listing.has_choices:
+        if listing.has_choices or listing.item_id in self._several:
             return "That listing sells several cards, so it can't be matched to one."
         problem = self._problem(card)
         if problem:

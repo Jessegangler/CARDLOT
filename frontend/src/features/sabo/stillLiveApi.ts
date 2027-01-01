@@ -19,6 +19,8 @@ export interface StillLive {
   can_end: boolean;
   /** Why CARDLOT's last try to end it by itself failed, or "". */
   end_problem: string;
+  /** Its listing has other cards to pick from and goes on without this one. */
+  take_out?: boolean;
   /** Of a group with cards left: how many eBay may still sell. 0 when the whole listing has to end. */
   lower_to?: number;
 }
@@ -53,6 +55,11 @@ export function loadStillLive(): Promise<StillLive[]> {
 /** A person ended the listing on eBay: it comes off the list. */
 export function tickEnded(rowId: number): Promise<{ ended: boolean }> {
   return postJson<{ ended: boolean }>(`/api/sabo/still-live/${rowId}/ended`, {});
+}
+
+/** Takes a card that is still here off eBay. It goes back on Hold. Throws eBay's answer when that didn't work. */
+export function takeOffEbay(cardId: number): Promise<{ ended: boolean }> {
+  return postJson<{ ended: boolean }>(`/api/sabo/cards/${cardId}/end-listing`, {});
 }
 
 /** CARDLOT ends the listing on eBay and checks that it ended; it comes off the list. Throws eBay's answer when not. */

@@ -45,7 +45,7 @@ def server():
             if answer is not None:
                 self.wfile.write(json.dumps(answer).encode())
 
-        do_GET = do_POST = do_PUT = answer
+        do_GET = do_POST = do_PUT = do_DELETE = answer
 
         def log_message(self, *_args):
             pass
@@ -399,3 +399,29 @@ def test_requests_about_lost_mail_come_from_every_group_and_page(cancelling, ser
     server.answers["/graphql"] = (200, {"data": {"sellerOrderInquiries": refused}})
     with pytest.raises(EbayError, match="Too long ago"):
         cancelling.not_received_requests("TEST-token", datetime(2026, 12, 1, tzinfo=UTC))
+
+
+def test_a_pick_your_card_listing_goes_through_its_group(server, client):
+    """Calls and bodies as in eBay's Inventory API."""
+    inventory = "/sell/inventory/v1"
+    server.answers[f"{inventory}/offer/publish_by_inventory_item_group"] = (200, {"listingId": "110000000001"})
+    server.answers[f"{inventory}/inventory_item/CL-000001"] = (200, {"inventoryItemGroupKeys": ["TEST-key"]})
+    client.save_item_group("TEST-token", "TEST-key", {"variantSKUs": ["CL-000001"]})
+    assert client.publish_item_group("TEST-token", "TEST-key") == "110000000001"
+    assert client.item_groups("TEST-token", "CL-000001") == ["TEST-key"]
+    server.answers[f"{inventory}/inventory_item_group/TEST-key"] = (200, {"variantSKUs": ["CL-000001"]})
+    assert client.items_in_group("TEST-token", "TEST-key") == ["CL-000001"]
+    client.delete_offer("TEST-token", "TEST-offer")
+    client.withdraw_item_group("TEST-token", "TEST-key")
+    client.delete_item_group("TEST-token", "TEST-key")
+    assert [(method, path.removeprefix(inventory)) for method, path, *_ in server.asked] == [
+        ("PUT", "/inventory_item_group/TEST-key"),
+        ("POST", "/offer/publish_by_inventory_item_group"),
+        ("GET", "/inventory_item/CL-000001"),
+        ("GET", "/inventory_item_group/TEST-key"),
+        ("DELETE", "/offer/TEST-offer"),
+        ("POST", "/offer/withdraw_by_inventory_item_group"),
+        ("DELETE", "/inventory_item_group/TEST-key"),
+    ]
+    key = {"inventoryItemGroupKey": "TEST-key", "marketplaceId": "EBAY_US"}
+    assert [json.loads(body) for method, _, _, body in server.asked if method == "POST"] == [key, key]

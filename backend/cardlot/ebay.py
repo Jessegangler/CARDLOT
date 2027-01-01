@@ -27,6 +27,7 @@ from .errors import BookkeepingError
 MARKETPLACE = "EBAY_US"
 LANGUAGE = "en-US"
 SPORTS_CARD_SINGLES_CATEGORY = "261328"
+SPORTS_CARD_LOTS_CATEGORY = "261329"  # https://www.ebay.com/b/Sports-Trading-Card-Lots/261329
 US_CATEGORY_TREE = "0"  # eBay's category tree for ebay.com
 
 SCOPE_PUBLIC = "https://api.ebay.com/oauth/api_scope"
@@ -397,6 +398,38 @@ class EbayClient:
     def withdraw_offer(self, token: str, offer_id: str) -> None:
         """End the listing of a published offer (withdrawOffer). The offer stays, so the card can be listed again."""
         self._seller_call("POST", f"/sell/inventory/v1/offer/{urllib.parse.quote(offer_id)}/withdraw", token)
+
+    def delete_offer(self, token: str, offer_id: str) -> None:
+        """Take one card out of a "pick your card" listing, and out of its group (deleteOffer). Not one that sold."""
+        self._seller_call("DELETE", f"/sell/inventory/v1/offer/{urllib.parse.quote(offer_id)}", token)
+
+    def item_groups(self, token: str, sku: str) -> list[str]:
+        """The keys of the "pick your card" listings that this item is in, over or not."""
+        item = self._seller_call("GET", f"/sell/inventory/v1/inventory_item/{urllib.parse.quote(sku)}", token)
+        return item.get("inventoryItemGroupKeys") or []
+
+    def items_in_group(self, token: str, key: str) -> list[str]:
+        """The Custom Labels of a "pick your card" listing's items."""
+        group = self._seller_call("GET", f"/sell/inventory/v1/inventory_item_group/{urllib.parse.quote(key)}", token)
+        return group.get("variantSKUs") or []
+
+    def save_item_group(self, token: str, key: str, group: dict[str, Any]) -> None:
+        self._seller_call("PUT", f"/sell/inventory/v1/inventory_item_group/{urllib.parse.quote(key)}", token, group)
+
+    def delete_item_group(self, token: str, key: str) -> None:
+        """Only the group: its items and offers stay."""
+        self._seller_call("DELETE", f"/sell/inventory/v1/inventory_item_group/{urllib.parse.quote(key)}", token)
+
+    def publish_item_group(self, token: str, key: str) -> str:
+        """Put all the group's offers up as one listing, and return its eBay item number."""
+        body = {"inventoryItemGroupKey": key, "marketplaceId": MARKETPLACE}
+        answer = self._seller_call("POST", "/sell/inventory/v1/offer/publish_by_inventory_item_group", token, body)
+        return answer["listingId"]
+
+    def withdraw_item_group(self, token: str, key: str) -> None:
+        """End the whole "pick your card" listing."""
+        body = {"inventoryItemGroupKey": key, "marketplaceId": MARKETPLACE}
+        self._seller_call("POST", "/sell/inventory/v1/offer/withdraw_by_inventory_item_group", token, body)
 
     def has_bids(self, item_id: str) -> bool | None:
         """Whether someone has bid on one of our own auctions (Browse API, getItemByLegacyId: an offer doesn't say).

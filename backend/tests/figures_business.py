@@ -693,8 +693,17 @@ def _cards(shop: Business) -> list[Call]:
         Call("PUT /sabo/cards/{card_id}/seen-sold", {"card_id": cards[34]}, body={"price_cents": 700}),
         Call("PUT /sabo/cards/{card_id}/photos/{side}", {"card_id": cards[34], "side": "front"}, files=photo),
         Call("POST /sabo/listings", body={"card_id": cards[34], "price_cents": 9900}, fails=(NO_EBAY,)),
+        Call(
+            "POST /sabo/lots", body={"card_ids": cards[34:36], "title": "TEST", "price_cents": 9900}, fails=(NO_EBAY,)
+        ),
+        Call(
+            "POST /sabo/choices",
+            body={"cards": [{"card_id": cards[34], "price_cents": 9900}], "title": "TEST"},
+            fails=(NO_EBAY,),
+        ),
         Call("POST /sabo/listing-fees", body={"card_id": cards[34], "price_cents": 9900}, fails=(NO_EBAY,)),
         Call("POST /sabo/cards/{card_id}/listed-by-hand", {"card_id": cards[34]}, body=listing),
+        Call("POST /sabo/cards/{card_id}/end-listing", {"card_id": cards[34]}, fails=(NO_EBAY,)),
         Call("POST /sabo/still-live/{row_id}/end", live, fails=(NO_EBAY,)),
         Call("POST /sabo/double-sales/{row_id}/keep", {"row_id": ids["double"]}, fails=(400,)),
         Call("POST /sabo/list-again/{row_id}", again, fails=(NO_EBAY,)),

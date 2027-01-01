@@ -226,6 +226,8 @@ WHOLE = {
     ("PUT", "/api/sabo/cards/{card_id}/seen-sold"),  # the price they typed
     ("PUT", "/api/sabo/cards/{card_id}/photos/{side}"),
     ("POST", "/api/sabo/listings"),  # the asking price they typed
+    ("POST", "/api/sabo/lots"),
+    ("POST", "/api/sabo/choices"),
     ("POST", "/api/sabo/listing-fees"),  # what eBay charges for that
     ("POST", "/api/sabo/list-again/{row_id}"),
     ("DELETE", "/api/mileage/legs/{leg_id}"),

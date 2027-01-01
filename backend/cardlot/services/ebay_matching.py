@@ -3,7 +3,8 @@
 The Custom Label says it best: the serial of the card, or for a lot the serial of every card in it, such as
 "CL-000001, CL-000002". Low-value cards nobody logged have the name of their pile, and how many: "Dollar box x100".
 Without a label there is eBay's item number, which a card keeps from its listing. When several cards
-have the same one, it can be a lot, a listing with a choice, or copies of one card, so a person says which were sold.
+have the same one, it is a lot that CARDLOT listed. If not, it can be a lot made by hand, a listing with a choice, or
+copies of one card, so a person says which were sold.
 """
 
 from __future__ import annotations
@@ -14,7 +15,8 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Card, LowValuePile, MatchMethod
+from ..models import Card, EbayListing, LowValuePile, MatchMethod
+from . import ebay_terms
 from .card_names import name_key
 from .low_value_cards import POOL_DESCRIPTION
 
@@ -59,11 +61,19 @@ def find(session: Session, custom_label: str, item_id: str) -> Match:
         cards = list(session.scalars(select(Card).where(Card.ebay_item_id == item_id).order_by(Card.serial)))
         if len(cards) == 1:
             return Match(cards, MatchMethod.ITEM_ID)
+        if cards and _is_lot(session, item_id):
+            return Match(cards, MatchMethod.ITEM_ID)
         if cards:
             return Match(problem=SHARED_ITEM.format(count=len(cards)), maybe=cards)
     if custom_label and _pile_called(session, custom_label) is not None:
         return Match(problem=HOW_MANY.format(pile=custom_label.strip()))
     return Match(problem=NO_CARD)
+
+
+def _is_lot(session: Session, item_id: str) -> bool:
+    """A lot that CARDLOT listed: whoever buys it gets every card."""
+    query = select(EbayListing.kind).where(EbayListing.ebay_item_id == item_id)
+    return session.scalar(query) == ebay_terms.Kind.LOT
 
 
 def _named_in_label(session: Session, custom_label: str) -> Match | None:
