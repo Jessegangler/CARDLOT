@@ -47,8 +47,8 @@ describe("outside analytics", () => {
     expect(await screen.findByText(/Figures from Whatnot will show here/)).toBeInTheDocument();
     expect(screen.getByText(/Figures from eBay will show here/)).toBeInTheDocument();
     for (const name of ["Connect eBay", "Connect Whatnot"]) expect(screen.getByRole("button", { name })).toBeVisible();
-    expect(await screen.findAllByText("Could not load from YouTube")).toHaveLength(2);
-    expect(screen.getAllByText("YouTube refused: API key not valid.")).toHaveLength(2);
+    expect(await screen.findByText("The connection to YouTube needs you.")).toBeVisible();
+    expect(screen.getByText("YouTube refused: API key not valid.")).toBeVisible();
     expect(screen.queryByText(/Avg viewers|Followers/)).toBeNull();
   });
 

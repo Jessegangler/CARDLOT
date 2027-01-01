@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { openServicePage } from "../../lib/openServicePage";
+import { can } from "../../lib/whoIsIn";
 import { ErrorNote } from "../bookkeeping/ui";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import {
@@ -183,6 +184,7 @@ export function PickPolicies({ right }: OwnStepProps) {
   const choices = useLoad(loadListingChoices);
   const [picked, setPicked] = useState<Partial<ListingSettings>>({});
   const { busy, error, run } = useAction();
+  if (!can("business")) return <p>eBay is connected. Ask the owner to choose the policies.</p>;
   if (!choices.data) {
     return choices.error ? (
       <>

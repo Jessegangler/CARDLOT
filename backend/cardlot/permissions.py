@@ -228,6 +228,7 @@ _ROUTES: dict[Permission, str] = {
     Permission.OWN: """
         D /purchase-draft/{client_id}
         G /update
+        G /connections/states
         P /auth/change-password
         G /auth/sessions
         G /auth/email
@@ -475,6 +476,7 @@ _ROUTES: dict[Permission, str] = {
         G /card-shows/{show_id}/booking
         G /card-shows/{show_id}/table-fees
         G /connections
+        G /connections/files
         P /connections/{service}/check
         G /performance/expenses
         G /performance/beside-profit

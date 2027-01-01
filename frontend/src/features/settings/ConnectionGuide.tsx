@@ -2,7 +2,7 @@
 // back in that same step. Leave and come back, and it opens where it was.
 
 import { useEffect, useId, useRef, useState, type ComponentType, type FormEvent } from "react";
-import { goTo as openPage, type AppLink } from "../../lib/goTo";
+import { goTo as openPage, openHelp, type AppLink } from "../../lib/goTo";
 import type { Connection } from "../../lib/connections";
 import { ErrorNote } from "../bookkeeping/ui";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
@@ -247,6 +247,10 @@ function StepOnScreen({ step, passed, isLast, service, back, next }: StepProps) 
             <li key={each}>{each}</li>
           ))}
         </ul>
+        <p>Still stuck? Help has more, and that is where you ask us.</p>
+        <button className="btn2" onClick={openHelp}>
+          Open Help
+        </button>
       </details>
       <div className="guide-buttons">
         <button className="btn2" onClick={back}>

@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { HELP_EVENT } from "../../lib/goTo";
 import { HelpWindow } from "./HelpWindow";
 import "./help.css";
 
 /** The question mark in the top bar, so it is on every page. */
 export function HelpButton() {
   const [openedOn, setOpenedOn] = useState<string | null>(null);
+  useEffect(() => {
+    const open = () => setOpenedOn(window.location.hash);
+    window.addEventListener(HELP_EVENT, open);
+    return () => window.removeEventListener(HELP_EVENT, open);
+  }, []);
   return (
     <>
       <button

@@ -5,9 +5,11 @@
 // - "build": nobody can connect it yet. Says so.
 // Use it anywhere something isn't hooked up, so every such note looks the same. Never fill the gap with made-up data.
 
+import { useState } from "react";
 import { mayFollow } from "./access";
 import { CONNECTION_NAMES, CONNECTIONS_TAB, guideOf, type Connection } from "./connections";
 import { usesChannel } from "./features";
+import { switchFeature } from "./featureSwitch";
 import { goTo } from "./goTo";
 import { can } from "./whoIsIn";
 import "./notConnected.css";
@@ -58,6 +60,60 @@ export function NotConnected(props: NotConnectedProps) {
       ) : (
         <span>Ask the owner to connect {listed(names)}.</span>
       )}
+      <NotUsed services={needs} />
+    </div>
+  );
+}
+
+/** Every one of these has its own switch, so `services` are names of features too. */
+const SERVICE_NAMES: Record<string, string> = {
+  bank: "the bank connection",
+  ebay: "eBay",
+  whatnot: "Whatnot",
+  youtube: "YouTube",
+  paypal: "PayPal files",
+  venmo: "Venmo files",
+};
+
+/** "We don't use this": hides the service for everyone. It comes back on the Connections page. */
+export function NotUsed({ services }: { services: string[] }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!can("business")) return null;
+  if (!asking) {
+    return (
+      <button className="linkish not-connected-unused" onClick={() => setAsking(true)}>
+        We don&apos;t use this
+      </button>
+    );
+  }
+  const hide = async (service: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      await switchFeature(service, false);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "That didn't work. Try again.");
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="not-connected-ask">
+      <div>
+        Hide it everywhere in CARDLOT, for everyone? Nothing is deleted, and it comes back under Settings, Connections.
+      </div>
+      {error ? <div role="alert">{error}</div> : null}
+      <div className="not-connected-buttons">
+        {services.map((service) => (
+          <button key={service} className="btn2" disabled={busy} onClick={() => void hide(service)}>
+            Hide {SERVICE_NAMES[service]}
+          </button>
+        ))}
+        <button className="btn2" onClick={() => setAsking(false)}>
+          Keep {services.length > 1 ? "them" : "it"}
+        </button>
+      </div>
     </div>
   );
 }

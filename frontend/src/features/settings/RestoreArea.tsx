@@ -96,7 +96,7 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
       {now?.last && !now.pending ? (
         <div className={now.last.ok ? "set-saved" : "set-warning"} role="status">
           {now.last.ok
-            ? `CARDLOT is back to ${now.last.backup}. Everyone signs in again, with the password from that time. On a new PC, set the same bank and eBay keys as before: then both work without connecting them again.`
+            ? `CARDLOT is back to ${now.last.backup}. Everyone signs in again, with the password from that time. On a new PC, connect the bank and eBay again under Connections: a backup never holds a sign-in or a key.`
             : `The restore didn't happen, and the books are as they were: ${now.last.reason}`}
           {now.last.ok && now.last.saved_first ? (
             <span>

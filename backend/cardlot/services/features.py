@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
 from ..models import (
+    BankConnection,
     BusinessChoice,
     Card,
     CardShow,
@@ -99,6 +100,11 @@ def _todos(session: Session) -> list[str]:
     return _counted(waiting, "to-do isn't done", "to-dos aren't done")
 
 
+def _bank(session: Session) -> list[str]:
+    is_connected = session.scalar(select(BankConnection.id).limit(1)) is not None
+    return ["a bank is still connected, so its transactions keep coming in"] if is_connected else []
+
+
 def _nothing(_session: Session) -> list[str]:
     return []
 
@@ -114,6 +120,10 @@ FEATURES: dict[str, tuple[str, Callable[[Session], list[str]]]] = {
     "consignment": ("Consignment", _consignment),
     "low_value": ("Low-value cards", _low_value),
     "youtube": ("YouTube", _nothing),
+    # These three only hide the notes that say nothing comes in yet (#440). Their accounts and files always work.
+    "bank": ("Signing in to a bank", _bank),
+    "paypal": ("PayPal files", _nothing),
+    "venmo": ("Venmo files", _nothing),
     "mileage": ("Mileage", _nothing),
     "todos": ("To-dos and sticky notes", _todos),
     "workers": ("Workers and contractors", _nothing),
