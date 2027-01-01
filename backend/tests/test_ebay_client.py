@@ -409,6 +409,8 @@ def test_a_pick_your_card_listing_goes_through_its_group(server, client):
     client.save_item_group("TEST-token", "TEST-key", {"variantSKUs": ["CL-000001"]})
     assert client.publish_item_group("TEST-token", "TEST-key") == "110000000001"
     assert client.item_groups("TEST-token", "CL-000001") == ["TEST-key"]
+    server.answers[f"{inventory}/inventory_item_group/TEST-key"] = (200, {"variantSKUs": ["CL-000001"]})
+    assert client.items_in_group("TEST-token", "TEST-key") == ["CL-000001"]
     client.delete_offer("TEST-token", "TEST-offer")
     client.withdraw_item_group("TEST-token", "TEST-key")
     client.delete_item_group("TEST-token", "TEST-key")
@@ -416,6 +418,7 @@ def test_a_pick_your_card_listing_goes_through_its_group(server, client):
         ("PUT", "/inventory_item_group/TEST-key"),
         ("POST", "/offer/publish_by_inventory_item_group"),
         ("GET", "/inventory_item/CL-000001"),
+        ("GET", "/inventory_item_group/TEST-key"),
         ("DELETE", "/offer/TEST-offer"),
         ("POST", "/offer/withdraw_by_inventory_item_group"),
         ("DELETE", "/inventory_item_group/TEST-key"),

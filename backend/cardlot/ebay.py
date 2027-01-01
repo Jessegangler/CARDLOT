@@ -408,6 +408,11 @@ class EbayClient:
         item = self._seller_call("GET", f"/sell/inventory/v1/inventory_item/{urllib.parse.quote(sku)}", token)
         return item.get("inventoryItemGroupKeys") or []
 
+    def items_in_group(self, token: str, key: str) -> list[str]:
+        """The Custom Labels of a "pick your card" listing's items."""
+        group = self._seller_call("GET", f"/sell/inventory/v1/inventory_item_group/{urllib.parse.quote(key)}", token)
+        return group.get("variantSKUs") or []
+
     def save_item_group(self, token: str, key: str, group: dict[str, Any]) -> None:
         self._seller_call("PUT", f"/sell/inventory/v1/inventory_item_group/{urllib.parse.quote(key)}", token, group)
 

@@ -64,7 +64,7 @@ MADE_BY_HAND = (
     "This listing was made on eBay by hand, so CARDLOT can't end it. On eBay: More actions, End listing. "
     "Then tick it here."
 )
-END_BY_HAND = "On eBay: More actions, End listing. Then change the card's status to Hold here."
+END_BY_HAND = "On eBay: More actions, End listing. Then tick the card in your inventory, and set it to Hold."
 NOT_CONNECTED = "eBay is not connected. On eBay: More actions, End listing. Then tick it here."
 
 

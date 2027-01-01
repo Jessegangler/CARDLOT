@@ -15,6 +15,7 @@ out of the choices.
 from __future__ import annotations
 
 import hashlib
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -24,7 +25,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..ebay import SPORTS_CARD_LOTS_CATEGORY, EbayClient
+from ..ebay import SPORTS_CARD_LOTS_CATEGORY, EbayClient, EbayError
 from ..errors import BookkeepingError
 from ..models import Card, EbayConnection, PhotoSide, User
 from ..money import dollars
@@ -34,6 +35,8 @@ from . import ebay_listing as single
 from .card_details import listing_facts
 from .ebay_ending import is_live_offer
 from .ebay_terms import Kind, Terms
+
+logger = logging.getLogger(__name__)
 
 MOST_IN_A_LOT = 50
 MOST_CHOICES = 30  # eBay's limit for the choices under one name
@@ -102,11 +105,23 @@ def list_lot(
             offer=offer | {"categoryId": SPORTS_CARD_LOTS_CATEGORY, "lotSize": len(cards)},
             photos=photos[:MOST_PHOTOS],
         )
-        published = single.publish(ebay, ready)
+        published = _publish_lot(ebay, ready)
         price_cents = ebay_terms.price_of(published.offer)
         detail = f"in a lot of {len(cards)} at {dollars(price_cents)}"
         up = [_Up(card, published.offer_id, None) for card in cards]
         return _save(session, ebay, user, published, up, price_cents, detail, Kind.LOT, sku)
+
+
+def _publish_lot(ebay: EbayClient, ready: single.Ready) -> single.Published:
+    """When eBay's answer is lost, look whether the lot is up. Nothing on its cards leads to it, so one of them could
+    go up a second time."""
+    try:
+        return single.publish(ebay, ready)
+    except EbayError:
+        for offer in ebay.offers_for(ready.token, ready.serial):
+            if is_live_offer(offer):
+                return single.Published(offer["offerId"], offer["listing"]["listingId"], offer, is_new=True)
+        raise
 
 
 def list_choices(
@@ -153,6 +168,7 @@ def list_choices(
         begun = [(card, begin(card)) for card in cards]
         listing_id = _live_already(begun)
         is_new = not listing_id
+        group: dict[str, Any] = {}
         if is_new:
             group = {
                 "title": title,
@@ -173,17 +189,35 @@ def list_choices(
             if is_live_offer(ebay.offer(token, one.offer_id)):
                 up.append(_Up(card, one.offer_id, terms[card.id].price_cents))
             else:
-                left_out.append(card.serial)
+                left_out.append(card)
+        if left_out and is_new:
+            _take_out_of_group(ebay, token, key, group, {card.serial: names[card.id] for card in left_out})
         published = single.Published(begun[0][1].offer_id, listing_id, begun[0][1].offer, is_new)
         lowest = min(each.price_cents for each in terms.values())
         detail = f"in a listing with {len(up)} cards to pick from"
         listed = _save(session, ebay, user, published, up, lowest, detail, Kind.CHOICES, key)
     if left_out:
+        serials = ", ".join(card.serial for card in left_out)
         raise BookkeepingError(
-            f"The listing is up, but eBay left out {', '.join(left_out)}, still on Hold here. Look at it on eBay: "
-            f"{listed.url}"
+            f"The listing is up, but eBay left out {serials}, still on Hold here. Look at it on eBay: {listed.url}"
         )
     return listed
+
+
+def _take_out_of_group(ebay: EbayClient, token: str, key: str, group: dict[str, Any], left_out: dict[str, str]) -> None:
+    """The cards that eBay left out, each with its name as a choice. In the group of a live listing they couldn't go up
+    any other way. When eBay refuses this, that is what the next try to list one says (``prepare``)."""
+    varies = group["variesBy"]
+    names = [name for name in varies["specifications"][0]["values"] if name not in left_out.values()]
+    rest = {
+        **group,
+        "variantSKUs": [serial for serial in group["variantSKUs"] if serial not in left_out],
+        "variesBy": {**varies, "specifications": [{"name": CHOICE, "values": names}]},
+    }
+    try:
+        ebay.save_item_group(token, key, rest)
+    except EbayError:
+        logger.warning("eBay kept a card that it left out in the group of its listing.")
 
 
 def _live_already(begun: Sequence[tuple[Card, single.Published]]) -> str:
@@ -215,7 +249,7 @@ def _connected(session: Session, ebay: EbayClient, cards: Sequence[Card]) -> Eba
         session.refresh(card)
         if card.group_count > 1:
             stops.append(f"{card.serial} is a group of {card.group_count} cards. Pick single cards.")
-        stops.extend(single.what_stops(session, card))
+        stops.extend(single.what_stops(session, card, alone=False))
     connected = ebay_account.connection(session, ebay)
     if not ebay_account.is_ready(connected):
         stops.append("Finish connecting eBay first.")

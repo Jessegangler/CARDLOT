@@ -107,6 +107,17 @@ def count_still_live(session: Session) -> int:
     return len(still_live(session))
 
 
+def may_be_for_sale(session: Session, card: Card, *, alone: bool) -> bool:
+    """Whether a listing that this card was in waits to be ended, so the card must not go up again. ``alone``: one that
+    CARDLOT made for this card only doesn't count, because eBay finds it by the serial and it is taken over."""
+    row = session.scalars(_waiting().where(StillLiveOnEbay.card_id == card.id)).first()
+    if row is None or not alone:
+        return row is not None
+    listing = ebay_terms.of_item(session, row.ebay_item_id) if row.ebay_item_id else None
+    made_by_hand = bool(row.ebay_item_id) and not row.ebay_offer_id
+    return made_by_hand or (listing is not None and bool(listing.kind))
+
+
 def mark_ended(session: Session, user: User, row_id: int) -> None:
     """A person ended the listing on eBay and ticks it off. Shows in History."""
     require(user, "tick off eBay listings", Permission.LIST_ON_EBAY)

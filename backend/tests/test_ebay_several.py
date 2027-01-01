@@ -24,6 +24,7 @@ class SeveralEbay(FakeEbay):
         super().__init__()
         self.groups, self.orders, self.ended = {}, [], []
         self.left_out = set()  # serials that eBay leaves out of a listing
+        self.no_changes = self.loses_answer = False
 
     def _one(self, offer_id):
         for offer in self.offers:
@@ -52,7 +53,13 @@ class SeveralEbay(FakeEbay):
     def publish_offer(self, _token, offer_id):
         offer = self._one(offer_id)
         assert not self.item_groups(_token, offer["sku"]), "eBay refuses an item of a group"
-        return self._put_up([offer])
+        item_id = self._put_up([offer])
+        if self.loses_answer:
+            raise EbayError("", "TEST no answer")
+        return item_id
+
+    def live(self):
+        return [offer["sku"] for offer in self.offers if offer["status"] == "PUBLISHED"]
 
     def withdraw_offer(self, _token, offer_id):
         self.ended.append(offer_id)
@@ -67,7 +74,12 @@ class SeveralEbay(FakeEbay):
     def item_groups(self, _token, sku):
         return [key for key, group in self.groups.items() if sku in group["variantSKUs"]]
 
+    def items_in_group(self, _token, key):
+        return list(self.groups[key]["variantSKUs"])
+
     def save_item_group(self, _token, key, group):
+        if self.no_changes and key in self.groups:
+            raise EbayError("TEST", "TEST eBay refuses", 400)
         self.groups[key] = group
 
     def delete_item_group(self, _token, key):
@@ -303,3 +315,85 @@ def test_one_choice_taken_off_ebay_leaves_the_others(client, ebay, cards):
     assert take_off(client, cards[0]).status_code == 200
     assert [status for status, _ in states(client, cards)] == ["hold", "listed", "listed"]
     assert client.get(STILL_LIVE).json() == []
+
+
+# Never in two live listings
+
+
+def list_alone(client, card_id):
+    return client.post("/api/sabo/listings", json={"card_id": card_id, "price_cents": 700})
+
+
+def to_hold(client, *cards):
+    body = {"card_ids": cards, "changes": {"status": "hold"}}
+    assert client.patch("/api/inventory/cards/bulk", json=body).status_code == 200
+
+
+def end_what_is_left(client):
+    for row in client.get(STILL_LIVE).json():
+        assert client.post(f"{STILL_LIVE}/{row['id']}/end").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("first", "then"),
+    [
+        (list_lot, lambda client, cards: list_alone(client, cards[0])),
+        (list_lot, lambda client, cards: list_choices(client, cards[:2])),
+        (list_lot, lambda client, cards: list_lot(client, cards[:2])),
+        (list_choices, lambda client, cards: list_lot(client, cards[:2])),
+        (list_choices, lambda client, cards: list_alone(client, cards[0])),
+        (lambda client, cards: list_alone(client, cards[0]), list_lot),
+        (lambda client, cards: list_alone(client, cards[0]), list_choices),
+    ],
+)
+def test_a_card_whose_old_listing_is_still_live_cannot_go_up_again(client, ebay, cards, first, then):
+    up(first(client, cards))
+    before = ebay.live()
+    to_hold(client, *cards[:2])
+    refused = then(client, cards)
+    assert refused.status_code == 400 and "may still be for sale in another eBay listing" in refused.json()["detail"]
+    assert ebay.live() == before
+    end_what_is_left(client)
+    to_hold(client, *cards)
+    end_what_is_left(client)
+    up(then(client, cards))
+
+
+def test_a_listing_made_by_hand_has_to_end_before_its_card_goes_up_again(client, ebay, cards):
+    by_hand = {"link": "https://www.ebay.com/itm/123456789012", "price_cents": 700}
+    assert client.post(f"/api/sabo/cards/{cards[0]}/listed-by-hand", json=by_hand).status_code == 200
+    to_hold(client, cards[0])
+    assert "may still be for sale" in list_alone(client, cards[0]).json()["detail"]
+    [row] = client.get(STILL_LIVE).json()
+    assert client.post(f"{STILL_LIVE}/{row['id']}/ended").status_code == 200
+    up(list_alone(client, cards[0]))
+
+
+def test_a_left_out_card_goes_up_alone_and_the_first_listing_can_still_end(client, ebay, cards):
+    ebay.left_out = {"CL-000002"}
+    list_choices(client, cards)
+    up(list_alone(client, cards[1]))
+    [group] = ebay.groups.values()
+    assert group["variantSKUs"] == ["CL-000001", "CL-000003"]
+    assert len(group["variesBy"]["specifications"][0]["values"]) == 2
+    for card_id in (cards[0], cards[2]):
+        assert take_off(client, card_id).status_code == 200
+    assert ebay.live() == ["CL-000002"]
+
+
+def test_the_group_of_a_live_listing_is_never_deleted(client, ebay, cards):
+    ebay.left_out, ebay.no_changes = {"CL-000002"}, True
+    list_choices(client, cards)
+    refused = list_alone(client, cards[1])
+    assert refused.status_code == 400 and "still a part of" in refused.json()["detail"]
+    assert len(ebay.groups) == 1
+    for card_id in (cards[0], cards[2]):
+        assert take_off(client, card_id).status_code == 200
+    up(list_alone(client, cards[1]))
+    assert (ebay.live(), ebay.groups) == (["CL-000002"], {})
+
+
+def test_a_lot_that_went_up_without_an_answer_is_noted(client, ebay, cards):
+    ebay.loses_answer = True
+    up(list_lot(client, cards))
+    assert {status for status, _ in states(client, cards)} == {"listed"}

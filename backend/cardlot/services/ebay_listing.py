@@ -112,7 +112,7 @@ DETAIL_FIELDS = {
 }
 TICK_BOXES = frozenset({"Graded", "Autographed", "Features"})
 
-# Two clicks at the same moment must not make two listings.
+# Two clicks at the same moment must not make two listings, nor give a card one while it goes up in another.
 one_at_a_time = threading.Lock()
 
 
@@ -344,8 +344,10 @@ def _missing(session: Session, ebay: EbayClient | None, card: Card, required: li
     return missing + [_needs(name) for name in _missing_details(card, required)]
 
 
-def what_stops(session: Session, card: Card) -> list[str]:
-    """Why this card can't go up for sale now, whatever eBay wants to know about it."""
+def what_stops(session: Session, card: Card, *, alone: bool = True) -> list[str]:
+    """Why this card can't go up for sale now, whatever eBay wants to know about it. A listing of its own that is still
+    live is no reason when it goes up ``alone`` again: eBay finds that one by its serial, and it is taken over. Nothing
+    finds a lot that way."""
     stops = []
     if card.status != CardStatus.HOLD:
         stops.append(f"Card {card.serial} is {card.status.value}. Only cards on Hold can be listed.")
@@ -353,6 +355,11 @@ def what_stops(session: Session, card: Card) -> list[str]:
         stops.append(f"{card.serial} already sold on eBay and waits for the payout.")
     if on_open_whatnot_show(session, card):
         stops.append(f"{card.serial} is in a Whatnot show that isn't finished, so it could sell twice.")
+    if still_live.may_be_for_sale(session, card, alone=alone):
+        stops.append(
+            f'{card.serial} may still be for sale in another eBay listing. End that first, under "Still live on eBay" '
+            "on Sabo's page."
+        )
     return stops
 
 
@@ -464,10 +471,10 @@ def prepare(ebay: EbayClient, ready: Ready, in_group: str = "") -> Published:
     if live:
         return Published(live["offerId"], live["listing"]["listingId"], live, is_new=False)
     if offers:
-        # A card that was one of the choices of a listing that is over can't be sold any other way until it is out.
+        # A card that was one of the choices of a listing can't be sold any other way until it is out of that group.
         for key in ebay.item_groups(ready.token, ready.serial):
             if key != in_group:
-                ebay.delete_item_group(ready.token, key)
+                _delete_group(ebay, ready, key)
     image_urls = [ebay.upload_image(ready.token, photo.data, photo.content_type) for photo in ready.photos]
     ebay.save_item(ready.token, ready.serial, ready.item(image_urls))
     # eBay never changes the format of an offer, so an auction doesn't carry on from a fixed price.
@@ -478,6 +485,17 @@ def prepare(ebay: EbayClient, ready: Ready, in_group: str = "") -> Published:
     else:
         offer_id = ebay.create_offer(ready.token, ready.offer)
     return Published(offer_id, "", ready.offer, is_new=True, image_urls=tuple(image_urls))
+
+
+def _delete_group(ebay: EbayClient, ready: Ready, key: str) -> None:
+    """Never of a listing that other cards are still for sale in: without its group, it can't be ended any more."""
+    for serial in ebay.items_in_group(ready.token, key):
+        if any(is_live_offer(offer) for offer in ebay.offers_for(ready.token, serial)):
+            raise BookkeepingError(
+                f'{ready.serial} is still a part of a "pick your card" listing that is live on eBay, with {serial}. '
+                "End that listing first, or wait until it is over. Nothing was put up."
+            )
+    ebay.delete_item_group(ready.token, key)
 
 
 def publish(ebay: EbayClient, ready: Ready) -> Published:
@@ -702,24 +720,30 @@ def listed_by_hand(session: Session, user: User, card: Card, link: str, price_ce
         raise BookkeepingError("Paste the link of the listing on eBay, such as https://www.ebay.com/itm/123456789012.")
     if price_cents < LOWEST_PRICE_CENTS:
         raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.", Figures.TYPED)
+    with one_at_a_time:
+        start_transaction(session)  # so that two people can't give two cards one listing (#474)
+        session.refresh(card)
+        _note_by_hand(session, user, card, found.group(1), price_cents)
+        session.commit()
+    return card
+
+
+def _note_by_hand(session: Session, user: User, card: Card, item_id: str, price_cents: int) -> None:
     if card.status not in (CardStatus.HOLD, CardStatus.LISTED):
         raise BookkeepingError(f"Card {card.serial} is {card.status.value}; only a Hold or Listed card can be listed.")
     if card.ebay_order_id:
         raise BookkeepingError(f"{card.serial} already sold on eBay and waits for the payout.")
     if card.status == CardStatus.LISTED and card.ebay_item_id:
         raise BookkeepingError(f"Card {card.serial} already has its listing.")
-    start_transaction(session)  # so that two people can't give two cards one listing (#474)
-    other = session.scalars(select(Card).where(Card.ebay_item_id == found.group(1), Card.id != card.id)).first()
+    other = session.scalars(select(Card).where(Card.ebay_item_id == item_id, Card.id != card.id)).first()
     if other is not None:
         raise BookkeepingError(f"That listing is already on {other.serial}. Check the link.")
-    _mark_listed(session, card, found.group(1), price_cents)
+    _mark_listed(session, card, item_id, price_cents)
     audit.log(
         session,
         user,
         "card.list_ebay",
         "card",
         card.id,
-        f"{card.serial} at {dollars(price_cents)}, by hand, item {found.group(1)}",
+        f"{card.serial} at {dollars(price_cents)}, by hand, item {item_id}",
     )
-    session.flush()
-    return card

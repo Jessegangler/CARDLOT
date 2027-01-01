@@ -10,7 +10,6 @@ Titles are only shown, never kept (.claude/skills/ebay).
 
 from __future__ import annotations
 
-import threading
 from collections import defaultdict
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
@@ -37,14 +36,12 @@ from ..permissions import Permission, require
 from . import ebay_account
 from .card_match import CardFacts, read_title, same_card
 from .cards import SELLABLE_STATUSES
+from .ebay_listing import one_at_a_time
 
 ITEM_NUMBER = r"^\d{9,15}$"
 MOST_PICKS = 500  # confirmed at once
 SUGGESTIONS_SHOWN = 5
 SIGN_IN_AGAIN = "This eBay sign-in can't read your listings yet. Connect eBay again, and it asks for that permission."
-
-# Two people matching at the same moment must not give two cards one listing.
-_one_at_a_time = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -96,7 +93,7 @@ def confirm(session: Session, ebay: EbayClient, user: User, picks: dict[str, int
     if len(set(picks.values())) < len(picks):
         raise BookkeepingError("You picked one card for two listings. Nothing was saved.")
     listings = _read_listings(session, ebay)
-    with _one_at_a_time:
+    with one_at_a_time:  # two people matching at the same moment must not give two cards one listing
         session.expire_all()
         start_transaction(session)
         matching = _Matching(session, ebay, user, listings)
