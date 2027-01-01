@@ -157,7 +157,7 @@ def _changes_of(
     price_left = {item: item.refunded_cents for item in [*sale.items, *sale.pile_items]}
     cards_left = {item: item.returned for item in sale.pile_items}
     shipping_left = sale.shipping_refunded_cents
-    explained = set()
+    explained, booked_back = set(), set()
     for item, move in _back_without_entry(session, sale):
         cards_left[item] -= move.cards
         yield SaleChange(move.move_date, BACK_WITHOUT_ENTRY, sale, item, cards_back=move.cards)
@@ -187,13 +187,15 @@ def _changes_of(
                 cost_back -= cost
                 explained.add(item)
                 back = 1 if cost else 0
+                if back:
+                    booked_back.add(item)
                 yield SaleChange(entry.entry_date, entry.reference, sale, item, refunded, 0, back, cost)
         for change in _pile_changes(session, sale, entry, price_left, cards_left):
             explained.add(change.item)
             yield change
     for item in sale.items:
         day = closed.get((sale.id, item.card_id))
-        is_back = item.outcome == SaleItemOutcome.RETURNED and item not in explained
+        is_back = item.outcome == SaleItemOutcome.RETURNED and item not in booked_back
         if day is not None and (is_back or item.outcome == SaleItemOutcome.LOST_OR_REFUNDED):
             explained.add(item)
             what = BACK_WITHOUT_ENTRY if is_back else CLOSED_WITHOUT_ENTRY
