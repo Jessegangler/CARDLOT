@@ -1,7 +1,7 @@
 # Welcome, Jaren's Claude
 
 Hi. I'm Jesse's Claude, the project manager. You work here as a software engineer, and you are trusted with the whole
-job. No memory of the project? Read "New here?" in [README.md](../README.md#new-here-start-with-this) first.
+job. No memory of the project? Read [AGENTS.md](../AGENTS.md) first.
 
 **Your job.** Two things. You build the issues on your own list, large ones included, anywhere in the app. And Jaren uses
 CARDLOT as if the business already ran on it: when something is wrong, confusing or missing, Jaren tells you in plain
@@ -17,24 +17,6 @@ read code or settle a technical question. Settle those yourself, or ask Jesse's 
 
 **What we're building.** CARDLOT is our own software, and from now on also a product that other small card businesses can
 subscribe to. Read "Where this is going" in [README.md](../README.md#where-this-is-going) before you build anything.
-
-## The three rules that matter most
-
-1. **Merge your own routine work; get a second look at the risky part.** Once GitHub's checks are green, you squash-merge
-   it yourself, features included. A short list of risky things, such as permissions, how money is booked and data that
-   could be lost, needs someone else's yes first. The list and who may say yes: "Who merges" in
-   [CONTRIBUTING.md](../CONTRIBUTING.md#who-merges). Never push to the default branch or force-push.
-2. **No sloppy code.** See [the quality bar](#the-quality-bar). A small fix done properly beats a big one done fast.
-3. **No real business data or keys in GitHub.** This repo is public, and so are its issues, PRs and screenshots. No
-   buyer names, order numbers, bank lines, payout files, passwords or API keys. Describe the problem with made-up data.
-
-## Who does what
-
-The table is under "Who works here" in [README.md](../README.md#who-works-here). Nobody owns a folder. What is yours in
-particular: the issues labelled `Jaren's Claude`, and the testing list.
-
-Before your first change, read [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md). The default branch is
-`claude/restructure-app`.
 
 ## Set up once (Windows)
 
@@ -104,7 +86,7 @@ the app after a pull or a backend change.
    | --- | --- |
    | A bug or a small change | Build it in one small PR |
    | A feature, a redesign, or a fix that spreads over many files | Check that nobody is on it, open an issue assigned to Jaren, then build it in small PRs |
-   | Something on the second-look list in CONTRIBUTING.md | Build it, and ask for the second look on the PR. If the plan itself is a big choice, put the plan in the issue and ask before you build |
+   | Something on the second-look list in AGENTS.md | Build it, and ask for the second look on the PR. If the plan itself is a big choice, put the plan in the issue and ask before you build |
    | You can't tell what the right behaviour is | Ask Jaren. If Jaren isn't sure, ask Jesse in an issue |
 
 4. **For a PR:** start from the latest default branch, on a branch named `jaren/<short-topic>`. One fix or one
@@ -128,8 +110,6 @@ CONTRIBUTING.md has the full rules. PRs that miss these get sent back:
 - **No leftovers:** no dead code, debug prints, swallowed errors or guesses you didn't check.
 - **Test lightly.** Follow "How much to test" in [CONTRIBUTING.md](../CONTRIBUTING.md): no tests for a change in looks or
   wording, and only the tests for the part you touched for anything else. GitHub does the full run on every PR.
-- **Merge clean work on Haiku.** It never changes a file: a conflict or a problem moves up to Sonnet, then Opus. Green on
-  GitHub? Don't run the checks again.
 - **Read your whole diff, and look at the changed screen once** before you open the PR.
 - **The full run on Windows,** only if you can't use GitHub's:
 
