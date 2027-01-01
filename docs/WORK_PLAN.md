@@ -5,7 +5,7 @@
 > [README](../README.md#where-this-is-going). This file stays for the list of endpoints and for how the engine was planned.
 
 **Sections 1 and 2 are history:** how the first version was planned in December 2026. Who builds what, and who owns which
-folders, no longer goes by this file: see "Who works here" in the [README](../README.md#who-works-here). Section 3 is
+folders, no longer goes by this file: see "Who you work for" in [AGENTS.md](../AGENTS.md). Section 3 is
 still in use.
 
 The spec is Jesse's **CARDLOT Future Bookkeeping Flowchart v3** (pages B0 to B10). Page references below (B2 C,

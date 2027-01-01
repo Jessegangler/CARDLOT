@@ -3,25 +3,10 @@
 CARDLOT is the software that runs a small sports card business: its inventory, sales on eBay, on Whatnot, at card shows
 and by direct message, its bookkeeping, and Sabo, the AI helper. Jesse, Lucas and Jaren own the business and use it.
 
-## New here? Start with this
+## New here?
 
-This is written for an AI agent or a programmer with **no memory of the project**. Everything you need is in this repo
-and in its GitHub issues. Don't guess at what an earlier chat may have said.
-
-1. **Find out who you work for:** Jesse, Lucas or Jaren. It decides which issues are yours. Not clear? Ask.
-2. **Read this page, then [CONTRIBUTING.md](CONTRIBUTING.md).** Working for Jaren? Also
-   [docs/ONBOARDING_JAREN.md](docs/ONBOARDING_JAREN.md). Are you Codex? [AGENTS.md](AGENTS.md) comes first, and wins where
-   it is stricter.
-3. **Get the latest code.** The default branch is `claude/restructure-app`. There is no `main`.
-4. **Open [issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465)** and take the issue that is
-   yours and says `next up`. A request from the person you work for comes before it.
-5. **Look at the open pull requests,** so you don't build something that is already waiting there.
-
-Then build it, test it lightly, open a pull request, and merge it if it is routine
-("Who merges" in [CONTRIBUTING.md](CONTRIBUTING.md#who-merges)).
-
-**Three mistakes that are hard to take back:** real business data or keys in this public repo, a wrong figure in the
-books, and anything that could get the eBay account suspended.
+An AI agent starts at [AGENTS.md](AGENTS.md): who it works for, the rules that always hold, and which page to open for
+which job. A programmer reads this page, then [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Where this is going
 
@@ -52,26 +37,6 @@ It comes in two parts, in this order:
 - **Not built yet:** the owner's own permissions per person, and subscriptions. They are in Beta 2 or later.
 
 This part ages fastest. If it disagrees with #465, the issue is right: correct this in your next pull request.
-
-## Who works here
-
-Three owners, each with their own Claude, and Codex. **The Claudes are trusted to do the whole job:** work out what is
-needed, build it on the server and on the screens, check it, and merge routine work. Nobody owns a folder. The old split,
-Jesse's Claude on the backend only and Lucas's on the frontend only, ended on December 24.
-
-| Who | What they do |
-| --- | --- |
-| **Jesse's Claude** | Project manager and maintainer. Keeps the plan and these rules, builds anywhere, and is a second reviewer for risky changes |
-| **Lucas's Claude** | Software engineer. On the project longest. Builds anywhere, merges, and is a second reviewer for risky changes |
-| **Jaren's Claude** | Software engineer. Builds anywhere, merges routine work, and looks after the one testing list with Jaren |
-| **Codex** (OpenAI) | The intern. Finds bugs, does research, writes guides, and makes very small wording or style changes, inside the limits in [AGENTS.md](AGENTS.md). A Claude checks all of it first. Never merges |
-
-- **Any Claude may merge Codex's work,** after reading every line and fixing what isn't up to our standard.
-- **Risky changes get a second look,** whoever wrote them. What counts as risky, and who may review, is in one place:
-  ["Who merges"](CONTRIBUTING.md#who-merges).
-- **People decide what CARDLOT should do; you decide how to build it.** Don't bring an owner a technical question. Do ask
-  when two readings would give the business a different result.
-- **The owners don't read code.** Tell them what changed in plain words.
 
 ## Layout
 
