@@ -8,6 +8,7 @@
 
 import { currentAccount } from "./account";
 import { noteFailure } from "./lastFailure";
+import { isLookingAround, LOOKING_HEADER, stopLookingAround } from "./lookingAround";
 import { noteVersion } from "./version";
 
 const SERVER_RETRY_MS = 1000;
@@ -17,6 +18,8 @@ const NOT_FILLED_IN_RIGHT = 422;
 /** Someone else signed in from another tab, so the server did nothing. */
 const SOMEONE_ELSE_NOW = 412;
 const PASSWORD_NEEDED = 428;
+/** The made-up business is gone, or they are signed out of their own. */
+const LOOKING_IS_OVER = [401, 410];
 const ONLY_READS = "GET";
 const LOOK_FIRST = "It may not be saved: look whether it is there before you try again";
 
@@ -117,6 +120,9 @@ async function request(path: string, init: RequestInit, beforeAsking?: () => voi
   if (typeof init.body === "string") headers["Content-Type"] = "application/json";
   if (currentAccount()) headers["X-Cardlot-Account"] = currentAccount();
 
+  const isLooking = isLookingAround();
+  if (isLooking) headers[LOOKING_HEADER] = "yes";
+
   const method = init.method ?? ONLY_READS;
   const ask = () =>
     fetch(path, { ...init, headers }).catch(() => {
@@ -129,6 +135,7 @@ async function request(path: string, init: RequestInit, beforeAsking?: () => voi
     beforeAsking?.();
     if (await passwordTyped()) response = await ask();
   }
+  if (isLooking && LOOKING_IS_OVER.includes(response.status)) stopLookingAround();
   noteVersion(response);
   if ([REFUSED, SOMEONE_ELSE_NOW].includes(response.status)) refused?.();
   if (!response.ok) {

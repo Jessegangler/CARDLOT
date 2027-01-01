@@ -20,6 +20,7 @@ const ALLOWED: Record<string, string> = {
     "legs kept in this browser before the log was on the server (#76), read once to bring them over",
   "src/features/firstStart/firstStartApi.ts":
     "answers on the first pages that are still being typed, until Next saves them on the server (#441)",
+  "src/lib/lookingAround.ts": "whether this tab shows the made-up business (#441)",
   "src/lib/version.ts": "which version of CARDLOT this tab already opened itself again for (#445)",
 };
 

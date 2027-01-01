@@ -2,6 +2,7 @@
  * nothing to close, and the server doesn't know these. */
 
 import { getJson, onceServerIsUp } from "./apiClient";
+import { isLookingAround } from "./lookingAround";
 
 export const CLOSING = "/api/businesses/closing";
 
@@ -12,8 +13,9 @@ export interface AccountClosing {
   backups_gone_on: string | null;
 }
 
-/** Null on a PC. */
+/** Null on a PC, and in the made-up business (#441): only a real account can be closed. */
 export async function loadClosing(): Promise<AccountClosing | null> {
+  if (isLookingAround()) return null;
   const health = await onceServerIsUp(() => getJson<{ sign_in_by_email?: boolean }>("/api/health"));
   return health.sign_in_by_email ? getJson<AccountClosing>(CLOSING) : null;
 }

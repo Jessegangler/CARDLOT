@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { ShowCard, StreamShow } from "./whatnotApi";
-import { loadDraft, movedOrder, nextStep, oldMarks, resultsOf, streamOf, type Mark } from "./whatnotLogic";
+import { loadDraft, movedOrder, nextStep, oldMarks, resultsOf, storeDraft, streamOf, type Mark } from "./whatnotLogic";
 
 function row(id: number, mark: Mark | null = null, more: Partial<ShowCard> = {}): ShowCard {
   const card = { id, serial: `CL-00000${id}`, description: `TEST card ${id}`, cost_cents: 500, times_shown: 0 };
@@ -88,4 +88,16 @@ describe("what an older CARDLOT left in the browser", () => {
     expect(loadDraft()?.cards[0]).toMatchObject({ cardId: 1, listed: "12.50" });
     expect(loadDraft()?.giveawayCards).toBe(5);
   });
+});
+
+it("keeps the show they are planning apart from one in the made-up business (#441)", () => {
+  const plan = (name: string) => ({ name, date: "2026-10-01", giveawayCards: 0, cards: [] });
+  storeDraft(plan("TEST ours"));
+  sessionStorage.setItem("cardlot.looking-around", "yes");
+  expect(loadDraft()).toBeNull();
+  storeDraft(plan("TEST made up"));
+  storeDraft(null);
+  sessionStorage.clear();
+  expect(loadDraft()?.name).toBe("TEST ours");
+  storeDraft(null);
 });

@@ -618,6 +618,23 @@ def everywhere(desk, *words):
     return [word for word in words if any(word.encode() in path.read_bytes() for path in files)]
 
 
+def test_looking_around_never_touches_the_real_login_or_account(two):
+    sam = two.sign_in(SAM)
+    assert sam.post("/api/first-start/look-around").json() == {"ready": True}
+    sam.headers["x-cardlot-look-around"] = "yes"
+    assert sam.get("/api/business").json()["legal_name"] == "Corner Card Co."
+    password = {"current_password": PASSWORD}
+    for answer in (
+        sam.post(CLOSING, json=password),
+        sam.put("/api/auth/email", json=password | {"email": "other@example.com"}),
+        sam.post("/api/auth/change-password", json=password | {"new_password": "TEST another password"}),
+    ):
+        assert (answer.status_code, "made up" in answer.json()["detail"]) == (400, True)
+    del sam.headers["x-cardlot-look-around"]
+    assert sam.get(CLOSING).json()["delete_on"] is None
+    assert sam.get("/api/auth/email").json()["email"] == SAM
+
+
 def test_an_owner_closes_the_account_and_can_still_read_for_30_days(two):
     sent = []
     two.app.state.mailer = SimpleNamespace(send_or_log=lambda *mail: sent.append(mail))

@@ -48,6 +48,9 @@ const GUIDES: HelpGuide[] = [
     before: "You don't have to do it all today. Everything you enter is kept, on your other computer too.",
     steps: [
       {
+        text: "Want to see it first? Choose **Look around first** for a made-up business. Nothing you do there gets into your own. **Go to my own business**, at the top, leads back.",
+      },
+      {
         text: "Answer the four short pages: your business, who owns it, what you do, and how you keep track today. **Skip** the last two if you like.",
       },
       {

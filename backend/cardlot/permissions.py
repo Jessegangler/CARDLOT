@@ -669,6 +669,7 @@ _ROUTES: dict[Permission, str] = {
         U /first-start/came-from
         U /first-start/steps/{key}
         P /first-start/close
+        P /first-start/look-around
         U /business
         U /business/logo
         D /business/logo

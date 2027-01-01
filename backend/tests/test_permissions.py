@@ -86,6 +86,7 @@ APPROVER_ONLY = """
     PUT /first-start/came-from
     PUT /first-start/steps/{key}
     POST /first-start/close
+    POST /first-start/look-around
     PUT /business
     GET /home/roles
     PUT /home/roles/{role_key}

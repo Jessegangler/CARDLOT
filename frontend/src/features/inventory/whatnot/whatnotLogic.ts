@@ -5,6 +5,7 @@
  */
 
 import type { BundleBox } from "../../settings/businessApi";
+import { keptApart } from "../../../lib/lookingAround";
 import { can } from "../../../lib/whoIsIn";
 import { costOfCard } from "../cards/cardsApi";
 import type { ShowCard, StreamShow } from "./whatnotApi";
@@ -113,7 +114,7 @@ interface StoredShow extends Partial<ShowDraft> {
 
 function stored(): StoredShow | null {
   try {
-    const show = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as StoredShow | null;
+    const show = JSON.parse(localStorage.getItem(keptApart(STORAGE_KEY)) ?? "null") as StoredShow | null;
     return show && Array.isArray(show.cards) ? show : null;
   } catch {
     return null;
@@ -161,8 +162,8 @@ export function oldMarks(showId: number): OldMark[] {
 
 export function storeDraft(draft: ShowDraft | null): void {
   try {
-    if (draft === null) localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+    if (draft === null) localStorage.removeItem(keptApart(STORAGE_KEY));
+    else localStorage.setItem(keptApart(STORAGE_KEY), JSON.stringify(draft));
   } catch {
     // Storage blocked: the draft still works until the page is closed.
   }

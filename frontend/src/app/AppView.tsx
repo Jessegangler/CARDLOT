@@ -34,6 +34,8 @@ import { AgreeToPapers } from "../features/papers/AgreeToPapers";
 import { PaperLinks } from "../features/papers/PaperLinks";
 import { PasswordAgain } from "./PasswordAgain";
 import { ClosingBanner } from "./ClosingBanner";
+import { LookingAroundBanner } from "./LookingAroundBanner";
+import { isLookingAround } from "../lib/lookingAround";
 import { PracticeCopyBanner } from "./PracticeCopyBanner";
 import { DoubleSaleAlert } from "../features/sabo/DoubleSaleAlert";
 import { SaboView } from "../features/sabo/SaboView";
@@ -58,7 +60,7 @@ export function AppView({ v }: ViewProps) {
       >
         <PracticeCopyBanner />
         <FirstStart me={{ id: v.meId, name: v.meName }} logOut={v.signInOn ? v.goLogin : null} />
-        {can("account") ? <AgreeToPapers key={v.meId} logOut={v.goLogin} /> : null}
+        {can("account") ? <AgreeToPapers key={`papers-${v.meId}`} logOut={v.goLogin} /> : null}
         <PasswordAgain />
       </div>
     );
@@ -71,6 +73,7 @@ export function AppView({ v }: ViewProps) {
         style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
       >
         {v.isStarting ? null : <PracticeCopyBanner />}
+        {v.isStarting ? null : <LookingAroundBanner />}
         {v.showChrome && v.seenBy ? <SeeingAsBanner name={v.meName} role={v.meRole} /> : null}
         {v.showChrome ? <ClosingBanner /> : null}
         {v.showChrome ? <SupportBanner key={`support-${v.meId}`} /> : null}
@@ -129,7 +132,7 @@ export function AppView({ v }: ViewProps) {
         <CardWindow say={v.saySettings} />
         <CardPeek />
         {/* Again for each person who signs in. */}
-        {v.showChrome && can("account") && !v.seenBy ? (
+        {v.showChrome && can("account") && !v.seenBy && !isLookingAround() ? (
           <AgreeToPapers key={`papers-${v.meId}`} logOut={v.goLogin} />
         ) : null}
         <AskForYes />

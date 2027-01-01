@@ -1,4 +1,7 @@
 /* The first start of a new business, and its "Getting set up" list (#441). */
+.first-start > .look-around {
+  width: min(560px, calc(100vw - 28px));
+}
 .first-start {
   display: grid;
   flex: 1;
@@ -153,4 +156,21 @@
 }
 .first-owners .owner-row .in + .in {
   flex: 0 1 84px;
+}
+.look-around {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--card);
+  line-height: 1.45;
+}
+.look-around > span {
+  flex: 1 1 220px;
 }
