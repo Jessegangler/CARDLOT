@@ -168,7 +168,7 @@ function YourBusiness({ business, ...rest }: PageProps & { business: Business })
       legal_name: typed.name.trim(),
       display_name: now.display_name || typed.name.trim(),
       state: typed.state,
-      time_zone: typed.zone,
+      time_zone: typed.zone || zoneOf(typed.state),
       legal_structure: typed.structure,
     });
   };

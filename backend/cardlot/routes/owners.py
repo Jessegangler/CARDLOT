@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
-from ..services import business, owner_accounts, owners
+from ..services import business, first_start, owner_accounts, owners
 
 router = APIRouter(prefix="/api/business/owners", tags=["business"])
 
@@ -110,6 +110,7 @@ def list_shares(session: DbSession, _user: CurrentUser) -> SharesOut:
 def save_shares(body: ChangeIn, session: DbSession, user: CurrentUser) -> SharesOut:
     new = [owners.NewShare(each.share, each.owner_id, each.name) for each in body.shares]
     owners.save_change(session, user, _day_in(body.from_day), new)
+    first_start.forget_wrong_names(session)
     session.commit()
     return _shares(session)
 

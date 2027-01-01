@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from cardlot.db import init_db
 from cardlot.errors import BookkeepingError
-from cardlot.models import Account, BusinessProfile, Card, CardStatus, Role, User
+from cardlot.models import Account, BusinessProfile, Card, CardStatus, Owner, OwnerShare, Role, User
 from cardlot.services import first_start, owners
 
 FIRST = "/api/first-start"
@@ -38,6 +38,25 @@ def test_the_first_two_pages_have_to_be_answered_and_the_rest_can_be_skipped(cli
     assert client.get(FIRST, headers=owner).json()["page"] == 2  # where they come back to
 
     assert through_the_pages(client, owner, came_from="").json()["show"] == "list"
+
+
+def test_a_name_typed_wrong_on_the_second_page_leaves_no_owner_behind(client):
+    owner = sign_in(client, "test-approver")
+    shares = "/api/business/owners/shares"
+    whole = client.get(shares, headers=owner).json()["whole"]
+    with client.app.state.session_factory() as session:
+        session.query(Account).delete()  # as in a new business
+        session.query(OwnerShare).delete()
+        session.query(Owner).delete()
+        session.commit()
+    me = client.get("/api/auth/me", headers=owner).json()["id"]
+    for name in ("Patt", "Pat"):  # Next, Back, and Next again
+        body = {"from_day": None, "shares": [{"owner_id": None, "name": name, "share": whole}]}
+        assert client.put(shares, headers=owner, json=body).status_code == 200
+        (saved,) = client.get("/api/business/owners", headers=owner).json()
+        assert (saved["name"], saved["user_id"]) == (name, None)
+        linked = client.put(f"/api/business/owners/{saved['id']}", headers=owner, json={"name": name, "user_id": me})
+        assert linked.status_code == 200
 
 
 def test_what_isnt_ticked_is_hidden_and_what_wasnt_asked_stays(client):

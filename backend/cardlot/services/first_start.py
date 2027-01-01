@@ -15,7 +15,19 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError, NotFound
 from ..imports.card_title import SPORTS
-from ..models import Account, BankConnection, BusinessChoice, Card, EbayConnection, Invitation, Role, Sale, User
+from ..models import (
+    Account,
+    BankConnection,
+    BusinessChoice,
+    Card,
+    EbayConnection,
+    Invitation,
+    Owner,
+    OwnerShare,
+    Role,
+    Sale,
+    User,
+)
 from ..permissions import Permission, require
 from . import business, business_choices, chart_admin, connections, features, named_piles, owners, starting_balances
 
@@ -94,6 +106,16 @@ def go_to(session: Session, user: User | None, page: int) -> None:
     # The list of accounts comes along, so a first purchase or sale can be booked. Xero's own can be brought in instead.
     if saved["came_from"] != XERO and session.scalar(select(Account.id).limit(1)) is None:
         chart_admin.add_recommended(session, user, posting_rule_accounts_only=False)
+
+
+def forget_wrong_names(session: Session) -> None:
+    """While the pages are open, a name that was typed wrong and then right is no owner. Nobody has booked anything yet,
+    and it would keep the login of the right one and get accounts of its own."""
+    if shown(session) != Show.PAGES or session.scalar(select(Account.id).limit(1)) is not None:
+        return
+    for owner in session.scalars(select(Owner).where(Owner.id.not_in(select(OwnerShare.owner_id)))).all():
+        session.delete(owner)
+    session.flush()
 
 
 def save_uses(
