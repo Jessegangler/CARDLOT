@@ -11,7 +11,9 @@ export interface News {
 export const NEWS: News[] = [
   {
     day: "2027-01-01",
-    lines: ["Connect Whatnot under Settings, Connections: four short steps, and a box for the key. Nothing to restart."],
+    lines: [
+      "Connect Whatnot under Settings, Connections: four short steps, and a box for the key. Nothing to restart.",
+    ],
   },
   {
     day: "2026-12-31",
