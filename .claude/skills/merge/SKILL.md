@@ -24,7 +24,7 @@ description: How to merge a pull request in CARDLOT. Open it before you merge an
 | --- | --- |
 | A conflict, a red check, or anything odd | Haiku stops, and hands over what it found |
 | A simple conflict or a small problem | Sonnet |
-| What Sonnet can't do comfortably, or isn't sure about | Opus. |
+| What Sonnet can't do comfortably, or isn't sure about | Opus. No need to ask first |
 | Nobody can tell what the author meant | The Claude who wrote it, with the question on the pull request |
 
 - **Red check:** read the log of the one that failed, fix that, and run only that test. GitHub runs the rest after the push.
