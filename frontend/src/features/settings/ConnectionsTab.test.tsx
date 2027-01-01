@@ -12,6 +12,8 @@ const row = (key: ConnectionState["key"], state: ConnectionState["state"] = "not
   from_settings: false,
   account: "",
   unfinished: false,
+  has_keys: false,
+  takes_keys: true,
 });
 
 /** The server: `rows` is what it says now, `answers` what single calls answer, `place` the guide's saved step. */
@@ -109,4 +111,54 @@ it("tells someone who may not connect who can", async () => {
   render(<ConnectionsTab />);
   expect((await screen.findAllByText("Ask the owner to connect YouTube.")).length).toBeGreaterThan(0);
   expect(screen.queryByRole("button", { name: /^Connect/ })).toBeNull();
+});
+
+it("asks for CARDLOT's own keys before a bank, and says when Plaid still has to answer", async () => {
+  place = { bank_keys: 3 };
+  render(<ConnectionsTab />);
+  expect(await screen.findByText("Waiting for Plaid.")).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button", { name: "Connect your bank" })[0]);
+  expect(await screen.findByText("Step 3 of 5")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  answers["POST /api/connections/bank/client-id"] = () => json(row("bank"));
+  paste("client_id", "TEST-id");
+  expect(await screen.findByText(/That looks like a client_id/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  answers["POST /api/connections/bank/secret"] = () => json({ ...row("bank"), has_keys: true });
+  paste("Production secret", "TEST-secret");
+  expect(await screen.findByRole("heading", { name: "Plaid knows CARDLOT now" })).toBeInTheDocument();
+  expect(screen.queryByText(/You're connected/)).toBeNull(); // the keys alone connect nothing
+  answers["GET /api/bookkeeping/accounts"] = () => json([]);
+  answers["GET /api/bookkeeping/bank-connections"] = () => json({ environment: "production", connections: [] });
+  fireEvent.click(screen.getByRole("button", { name: "Go on: sign in to your bank" }));
+  expect(await screen.findByRole("heading", { name: "Connect your bank" })).toBeInTheDocument();
+});
+
+it("goes on with the policies for someone who only signed in to eBay, and back to where they came from", async () => {
+  rows[1] = { ...row("ebay", "connected"), has_keys: true, unfinished: true };
+  const choice = (id: string) => [{ id, name: `TEST ${id}` }];
+  answers["GET /api/sabo/ebay/listing-choices"] = () =>
+    json({ payment: choice("pay"), returns: choice("back"), shipping: choice("ship"), has_location: true });
+  answers["PUT /api/sabo/ebay/listing-settings"] = () => json({});
+  const goBack = vi.fn();
+  render(<ConnectionsTab asked="ebay" goBack={goBack} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Use these" }));
+  expect(await screen.findByRole("heading", { name: "You're connected to eBay" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(goBack).toHaveBeenCalled();
+});
+
+it("shows a business that uses someone else's CARDLOT nothing about its keys", async () => {
+  rows = rows.map((each) => ({ ...each, takes_keys: false, has_keys: true }));
+  render(<ConnectionsTab />);
+  expect((await screen.findAllByRole("button", { name: "Connect eBay" })).length).toBe(2);
+  expect(screen.queryByText(/own keys/)).toBeNull();
+});
+
+it("starts at the sign-in when the one at eBay ended, also for who once stopped at the policies", async () => {
+  rows[1] = { ...row("ebay", "broken"), has_keys: true, unfinished: true };
+  place = { ebay: 2 };
+  answers["GET /api/sabo/ebay"] = () => json({ environment: "production", connected: true, comes_back: false });
+  render(<ConnectionsTab asked="ebay" goBack={vi.fn()} />);
+  expect(await screen.findByRole("heading", { name: "Connect eBay" })).toBeInTheDocument();
 });

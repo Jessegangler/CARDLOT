@@ -3,50 +3,107 @@
 
 import { useEffect, useState } from "react";
 import { mayFollow } from "../../lib/access";
-import { CONNECT, CONNECTION_NAMES, type Connection } from "../../lib/connections";
+import { CONNECTION_NAMES, type Connection } from "../../lib/connections";
 import { usesChannel } from "../../lib/features";
-import { goTo } from "../../lib/goTo";
+import { BANK_ACCOUNTS, goTo } from "../../lib/goTo";
 import { serverTime } from "../../lib/serverTime";
 import { usePracticeCopy } from "../../lib/usePracticeCopy";
 import { can } from "../../lib/whoIsIn";
 import { ErrorNote } from "../bookkeeping/ui";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { BANK_GUIDE, BANK_KEYS_GUIDE } from "./bankGuide";
 import { ConnectionGuide, type Guide } from "./ConnectionGuide";
 import "./connections.css";
-import { canCheck, checkConnection, disconnect, loadConnections, type ConnectionState } from "./connectionsApi";
+import {
+  canCheck,
+  checkConnection,
+  disconnect,
+  loadConnections,
+  loadPlaces,
+  type ConnectionState,
+} from "./connectionsApi";
+import { EBAY_GUIDE, EBAY_KEYS_GUIDE, POLICIES_STEP } from "./ebayGuide";
+import { OwnKeysCard } from "./OwnKeysCard";
 import { WHATNOT_GUIDE } from "./whatnotGuide";
 import { YOUTUBE_GUIDE } from "./youtubeGuide";
 
-/** The services whose guide is here. The others are still connected on a page of their own (CONNECT). */
-const GUIDES: Partial<Record<Connection, Guide>> = { whatnot: WHATNOT_GUIDE, youtube: YOUTUBE_GUIDE };
+const GUIDES: Record<Connection, Guide> = {
+  bank: BANK_GUIDE,
+  ebay: EBAY_GUIDE,
+  whatnot: WHATNOT_GUIDE,
+  youtube: YOUTUBE_GUIDE,
+};
+/** CARDLOT's own keys, which come before a person can sign in. */
+const KEYS_GUIDES: Partial<Record<Connection, Guide>> = { bank: BANK_KEYS_GUIDE, ebay: EBAY_KEYS_GUIDE };
+
+export interface Opening {
+  guide: Guide;
+  /** At this step. Left out, where they left it. */
+  from?: number;
+}
+
+/** What a service's button opens. Null when only whoever runs this CARDLOT can do the next thing. */
+function openingFor(row: ConnectionState): Opening | null {
+  const keys = KEYS_GUIDES[row.key];
+  if (keys && !row.has_keys) return row.takes_keys ? { guide: keys } : null;
+  // CARDLOT knows how far eBay is. The step they left at may be from before the sign-in ended.
+  if (row.key === "ebay") return { guide: EBAY_GUIDE, from: needsPolicies(row) ? POLICIES_STEP : 0 };
+  return { guide: GUIDES[row.key] };
+}
+
+const needsPolicies = (row: ConnectionState) => row.key === "ebay" && row.state === "connected" && row.unfinished;
 const SIGNS = { connected: "✓", not_connected: "○", not_checked: "…", broken: "!" };
 
-export function ConnectionsTab() {
+interface Props {
+  /** The service whose guide a button elsewhere asked for. */
+  asked?: Connection | null;
+  /** To the page with that button. */
+  goBack?: () => void;
+}
+
+export function ConnectionsTab({ asked = null, goBack }: Props) {
   const loaded = useLoad(loadConnections);
-  const [open, setOpen] = useState<Guide | null>(null);
+  // Without the steps people left at, the page only doesn't say how far they are.
+  const places = useLoad(() => loadPlaces().catch(() => ({}) as Record<string, number>));
+  const [opened, setOpened] = useState<Opening | null>(null);
+  const isPracticeCopy = usePracticeCopy();
+  const askedRow = can("connect") && !isPracticeCopy ? loaded.data?.find((row) => row.key === asked) : undefined;
+  const askedFor = askedRow ? openingFor(askedRow) : null;
+  const open = opened ?? askedFor;
   if (open) {
     return (
       <ConnectionGuide
-        guide={open}
+        guide={open.guide}
+        from={open.from}
         close={() => {
-          setOpen(null);
+          if (!opened && goBack) return goBack();
+          setOpened(null);
           loaded.reload();
+          places.reload();
         }}
       />
     );
   }
   if (!loaded.data) return <section className="card">{loaded.error || "Loading…"}</section>;
   const rows = loaded.data.filter((row) => row.state !== "not_connected" || usesChannel(row.key));
-  return <Connections rows={rows} reload={loaded.reload} openGuide={setOpen} />;
+  return <Connections rows={rows} places={places.data ?? {}} reload={loaded.reload} openGuide={setOpened} />;
 }
 
 interface ConnectionsProps {
   rows: ConnectionState[];
+  /** The step each guide was left at, by its id. */
+  places: Record<string, number>;
   reload: () => void;
-  openGuide: (guide: Guide) => void;
+  openGuide: (opening: Opening) => void;
 }
 
-function Connections({ rows, reload, openGuide }: ConnectionsProps) {
+/** Who still has to approve the person, such as "Plaid", or "". */
+function approvalFrom(row: ConnectionState, places: Record<string, number>): string {
+  const guide = row.state === "not_connected" ? openingFor(row)?.guide : undefined;
+  return (guide && guide.steps[(places[guide.id] ?? 0) - 1]?.waitingFor) ?? "";
+}
+
+function Connections({ rows, places, reload, openGuide }: ConnectionsProps) {
   const isPracticeCopy = usePracticeCopy();
   const { busy, error, run } = useAction();
   const waiting = rows.filter((row) => row.state === "not_checked" && canCheck(row.key)).map((row) => row.key);
@@ -96,9 +153,9 @@ function Connections({ rows, reload, openGuide }: ConnectionsProps) {
                 {SIGNS[row.state]}
               </span>
               <span className="connection-words">
-                <b>{lineFor(row)}</b> {row.state === "broken" ? row.problem : lastChecked(row)}
+                <b>{lineFor(row, approvalFrom(row, places))}</b> {moreAbout(row, approvalFrom(row, places))}
               </span>
-              {row.state === "connected" ? null : buttonFor(row)}
+              {row.state === "connected" && !needsPolicies(row) ? null : buttonFor(row)}
             </li>
           ))}
         </ul>
@@ -109,16 +166,25 @@ function Connections({ rows, reload, openGuide }: ConnectionsProps) {
           <ConnectionCard key={row.key} row={row} reload={reload} openGuide={openGuide} button={buttonFor(row)} />
         ))}
       </div>
+      {isPracticeCopy ? null : <OwnKeysCard rows={rows} guides={KEYS_GUIDES} openGuide={openGuide} reload={reload} />}
     </>
   );
 }
 
-function lineFor({ key, state }: ConnectionState): string {
+function lineFor({ key, state }: ConnectionState, waiting: string): string {
   const { to } = CONNECTION_NAMES[key];
+  if (waiting) return `Waiting for ${waiting}.`;
   if (state === "connected") return `You're connected to ${to}.`;
   if (state === "not_checked") return `Checking the connection to ${to}…`;
   if (state === "broken") return `The connection to ${to} needs you.`;
   return `You're not connected to ${to} yet.`;
+}
+
+function moreAbout(row: ConnectionState, waiting: string): string {
+  if (row.state === "broken") return row.problem;
+  if (waiting) return "It sends you an email. Then go on here.";
+  if (needsPolicies(row)) return "Choose your policies to list a card.";
+  return lastChecked(row);
 }
 
 function lastChecked({ checked_at }: ConnectionState): string {
@@ -138,16 +204,15 @@ function ago(moment: Date): string {
 interface ButtonProps {
   row: ConnectionState;
   busy: boolean;
-  openGuide: (guide: Guide) => void;
+  openGuide: (opening: Opening) => void;
   tryAgain: () => void;
 }
 
 /** The one thing to do next for a service that isn't connected, or who can do it. */
 function ConnectButton({ row, busy, openGuide, tryAgain }: ButtonProps) {
   const { to } = CONNECTION_NAMES[row.key];
-  const guide = GUIDES[row.key];
-  const { link } = CONNECT[row.key];
-  if (row.state === "connected" || row.state === "not_checked") return null;
+  const opening = openingFor(row);
+  if (!needsPolicies(row) && (row.state === "connected" || row.state === "not_checked")) return null;
   if (row.state === "broken" && canCheck(row.key)) {
     return (
       <button className="btn" disabled={busy} onClick={tryAgain}>
@@ -156,11 +221,11 @@ function ConnectButton({ row, busy, openGuide, tryAgain }: ButtonProps) {
     );
   }
   if (!can("connect")) return <span className="set-about">Ask the owner to connect {to}.</span>;
-  const connect = guide ? () => openGuide(guide) : link && mayFollow(link) ? () => goTo(link) : null;
-  if (!connect) return null;
+  if (!opening) return null;
+  const label = needsPolicies(row) ? "Choose policies" : row.state === "broken" ? `Fix ${to}` : `Connect ${to}`;
   return (
-    <button className="btn" onClick={connect}>
-      {row.state === "broken" ? `Fix ${to}` : `Connect ${to}`}
+    <button className="btn" onClick={() => openGuide(opening)}>
+      {label}
     </button>
   );
 }
@@ -169,13 +234,13 @@ interface CardProps {
   row: ConnectionState;
   button: React.ReactNode;
   reload: () => void;
-  openGuide: (guide: Guide) => void;
+  openGuide: (opening: Opening) => void;
 }
 
 function ConnectionCard({ row, button, reload, openGuide }: CardProps) {
   const { name, what } = CONNECTION_NAMES[row.key];
   const guide = GUIDES[row.key];
-  const hasNoButton = row.state === "not_connected" && !guide && !CONNECT[row.key].link;
+  const hasNoButton = row.state === "not_connected" && !openingFor(row);
   return (
     <section className={`card connection-card connection-card-${row.state}`} aria-label={name}>
       <div className="connections-head">
@@ -187,14 +252,23 @@ function ConnectionCard({ row, button, reload, openGuide }: CardProps) {
       <p className="set-about">{what}</p>
       {row.account ? <p>{row.account}</p> : null}
       {hasNoButton ? (
-        <p className="set-about">Its steps aren&apos;t here yet. Until then, whoever runs this CARDLOT sets it up.</p>
+        <p className="set-about">
+          This can&apos;t be connected yet. Whoever runs this CARDLOT has to get it ready first.
+        </p>
       ) : null}
-      {row.from_settings ? (
+      {row.from_settings && row.key !== "ebay" && row.key !== "bank" ? (
         <p className="set-about">Its key is in the settings of the computer CARDLOT runs on, and keeps working.</p>
       ) : null}
       {button}
-      {row.unfinished && can("connect") ? <UnfinishedKey reload={reload} /> : null}
-      {guide && row.state !== "not_connected" && can("connect") ? (
+      {row.key === "youtube" && row.unfinished && can("connect") ? <UnfinishedKey reload={reload} /> : null}
+      {row.key === "bank" && row.state !== "not_connected" && mayFollow(BANK_ACCOUNTS) ? (
+        <div className="guide-buttons">
+          <button className="btn2" onClick={() => goTo(BANK_ACCOUNTS)}>
+            See or change your banks
+          </button>
+        </div>
+      ) : null}
+      {guide.ending && row.state !== "not_connected" && can("connect") ? (
         <ChangeConnection row={row} guide={guide} reload={reload} openGuide={openGuide} />
       ) : null}
     </section>
@@ -229,12 +303,12 @@ function ChangeConnection({ row, guide, reload, openGuide }: Omit<CardProps, "bu
   const [asking, setAsking] = useState(false);
   const { busy, error, run } = useAction();
   const { ending, name } = guide;
-  if (asking) {
+  if (asking && ending) {
     return (
       <div className="connection-ask" role="group" aria-label={`Disconnect ${name}?`}>
         <b>Disconnect {name}?</b>
         <p className="set-about">
-          {ending.stops}, and CARDLOT removes the saved key. To end the key at {ending.where} too, delete it under{" "}
+          {ending.stops}. {ending.there}{" "}
           <a href={ending.url} target="_blank" rel="noreferrer">
             {ending.page}
           </a>
@@ -254,10 +328,15 @@ function ChangeConnection({ row, guide, reload, openGuide }: Omit<CardProps, "bu
   }
   return (
     <div className="guide-buttons">
-      <button className="btn2" onClick={() => openGuide(guide)}>
+      <button className="btn2" onClick={() => openGuide({ guide, from: row.key === "ebay" ? 0 : undefined })}>
         {guide.change}
       </button>
-      {row.from_settings ? null : (
+      {row.key === "ebay" && !row.unfinished ? (
+        <button className="btn2" onClick={() => openGuide({ guide, from: POLICIES_STEP })}>
+          Change the policies
+        </button>
+      ) : null}
+      {row.from_settings && row.key !== "ebay" ? null : (
         <button className="btn2" onClick={() => setAsking(true)}>
           Disconnect
         </button>

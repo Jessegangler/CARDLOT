@@ -242,7 +242,7 @@ describe("Sabo's eBay seller assistant", () => {
   it("still opens without eBay, and says what is missing", async () => {
     status = { environment: "", connected: false, ready_to_list: false };
     await checkCards();
-    expect(screen.getByText(/its keys aren't on the server/)).toBeInTheDocument();
+    expect(screen.getByText(/I can list cards once eBay is connected/)).toBeInTheDocument();
     expect(screen.getAllByText("Connect eBay first.")).toHaveLength(2);
   });
 });

@@ -74,6 +74,7 @@ export const homeMethods = {
     const s = this.state;
     const o = { screen: link.screen, menu: false, bell: false, cardSerial: link.card || "" };
     if (link.tab) o.tab = link.tab;
+    if (link.settings) Object.assign(o, { settingsTab: link.settings, connect: link.connect ?? null });
     if (link.screen === "inventory") o.cardsSearch = cardsFor(link);
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, s.ops, { tab: link.ops });

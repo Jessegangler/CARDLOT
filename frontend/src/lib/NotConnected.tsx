@@ -1,14 +1,15 @@
 // What a screen shows in place of data it doesn't have yet. Two kinds, so nobody hunts for a switch that isn't there
 // (issue 199):
-// - "connect": the code is done and a person has to connect something. Says who does it and where, with a button.
+// - "connect": the code is done and a person has to connect something. One button for each, which opens its own guide
+//   and comes back here (#440).
 // - "build": nobody can connect it yet. Says so.
 // Use it anywhere something isn't hooked up, so every such note looks the same. Never fill the gap with made-up data.
 
 import { mayFollow } from "./access";
-import { CONNECT, CONNECTIONS_TAB, type Connection } from "./connections";
+import { CONNECTION_NAMES, CONNECTIONS_TAB, guideOf, type Connection } from "./connections";
 import { usesChannel } from "./features";
 import { goTo } from "./goTo";
-import type { KeyboardEvent } from "react";
+import { can } from "./whoIsIn";
 import "./notConnected.css";
 
 type NotConnectedProps =
@@ -16,7 +17,7 @@ type NotConnectedProps =
       kind: "connect";
       /** A full sentence: "News from eBay will show here." */
       what: string;
-      /** The connections still missing; each says who connects it and where. */
+      /** The connections still missing. */
       needs: Connection[];
     }
   | {
@@ -38,32 +39,27 @@ export function NotConnected(props: NotConnectedProps) {
   // Nothing to connect for what the business doesn't use (#492).
   const needs = props.needs.filter(usesChannel);
   if (needs.length === 0) return null;
-  const go = () => goTo(CONNECTIONS_TAB);
-  // The whole note is the link, with the keyboard too (#211).
-  const clickable = {
-    role: "link",
-    tabIndex: 0,
-    className: "not-connected-go",
-    onClick: go,
-    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        go();
-      }
-    },
-  };
+  const names = needs.map((need) => CONNECTION_NAMES[need].to);
+  const mayConnect = can("connect") && mayFollow(CONNECTIONS_TAB);
   return (
-    <div className="not-connected" role="note">
-      <div {...(mayFollow(CONNECTIONS_TAB) ? clickable : {})}>
-        <b>Not connected yet.</b> {props.what}
-        {needs.map((need) => (
-          <span key={need} className="not-connected-how">
-            {" "}
-            <b>To connect it:</b> {CONNECT[need].how}.
-          </span>
-        ))}{" "}
-        {mayFollow(CONNECTIONS_TAB) ? <span className="not-connected-cta">Open Connections ›</span> : null}
+    <div className="not-connected not-connected-service" role="note">
+      <div>
+        <b>You&apos;re not connected to {listed(names)} yet.</b>
+        <div>{props.what}</div>
       </div>
+      {mayConnect ? (
+        <div className="not-connected-buttons">
+          {needs.map((need) => (
+            <button key={need} className="btn" onClick={() => goTo(guideOf(need))}>
+              Connect {CONNECTION_NAMES[need].to}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <span>Ask the owner to connect {listed(names)}.</span>
+      )}
     </div>
   );
 }
+
+const listed = (names: string[]) => new Intl.ListFormat("en-US").format(names);
