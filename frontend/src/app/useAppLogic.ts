@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import { AppLogic } from "./appLogic.js";
+import { USES_CHANGED } from "../lib/featureSwitch";
 import { GO_EVENT, type AppLink } from "../lib/goTo";
 import type { ViewModel } from "./types";
 
@@ -19,6 +20,11 @@ export function useAppLogic(): ViewModel {
     const follow = (event: Event) => app.goToLink((event as CustomEvent<AppLink>).detail);
     window.addEventListener(GO_EVENT, follow);
     return () => window.removeEventListener(GO_EVENT, follow);
+  }, [logic]);
+  useEffect(() => {
+    const drawAgain = () => logic.setState({});
+    window.addEventListener(USES_CHANGED, drawAgain);
+    return () => window.removeEventListener(USES_CHANGED, drawAgain);
   }, [logic]);
   useEffect(() => {
     // Back in this tab: someone else may have signed in from another one meanwhile (#438).

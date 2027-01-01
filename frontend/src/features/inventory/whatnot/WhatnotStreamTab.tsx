@@ -2,6 +2,7 @@
 // Each mark is saved on the server as it is made, and the page looks for others' marks every few seconds, so a refresh
 // or a second person's screen shows the same place. Marks are only notes: "Save results" is what changes the cards.
 
+import { ConnectionNote } from "../../../lib/ConnectionNote";
 import { uses } from "../../../lib/features";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { cardLink } from "../cards/cardLink";
@@ -99,6 +100,10 @@ export function WhatnotStreamTab({ v }: ViewProps) {
           </button>
         </div>
       </div>
+      <ConnectionNote
+        to="whatnot"
+        what="Once you are, the viewers and impressions of your shows are on Home and Performance."
+      />
       {loadError ? (
         <div role="alert" className="purchase-error">
           {loadError}

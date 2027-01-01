@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 /** Without a page of their own: only buttons and boxes. */
-const NO_PAGE = ["youtube", "direct", "trades", "todos"];
+const NO_PAGE = ["youtube", "direct", "trades", "todos", "bank", "paypal", "venmo"];
 
 it("takes pages away for every switch, and gives the same ones back", () => {
   const all = everyPage();

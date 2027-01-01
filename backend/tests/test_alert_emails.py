@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 
 from cardlot import alert_mailing
 from cardlot.errors import BookkeepingError
-from cardlot.models import AlertAddress, Notification, NotificationRead, Role
+from cardlot.models import AlertAddress, Notification, NotificationRead, NotificationSetting, Role
 from cardlot.services import alert_emails, notifications
 
 START = datetime(2027, 1, 5, 12, tzinfo=UTC)
@@ -91,6 +91,14 @@ def test_each_kind_can_be_switched_off_and_on(session, owner, mailer):
     assert look(session, mailer, 50) == 2
     with pytest.raises(BookkeepingError, match="no email for this kind"):
         alert_emails.choose(session, owner, {notifications.EBAY_SOLD: True}, START)
+
+
+def test_an_owner_gets_no_email_about_what_they_switched_off_under_the_bell(session, owner, mailer):
+    session.add(NotificationSetting(user_id=owner.id, kind=notifications.EBAY_NOT_RECEIVED, shown=False))
+    notice(session, notifications.EBAY_NOT_RECEIVED)
+    assert look(session, mailer, 10) == 0
+    alert_emails.choose(session, owner, {notifications.EBAY_NOT_RECEIVED: True}, START)  # only the email
+    assert look(session, mailer, 11) == 1
 
 
 def test_who_may_not_see_it_or_cannot_sign_in_gets_nothing(session, mailer):

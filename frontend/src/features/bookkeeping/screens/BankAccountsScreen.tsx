@@ -4,6 +4,8 @@
  */
 
 import { useState } from "react";
+import { FileNote } from "../../../lib/ConnectionNote";
+import { FILE_NAMES } from "../../../lib/connections";
 import { refreshPaymentAccounts } from "../../settings/businessApi";
 import { booksApi } from "../api";
 import type { ScreenProps } from "../navigation";
@@ -15,6 +17,8 @@ import { AccountFormModal } from "./chart/AccountFormModal";
 import { useMoneyAccounts } from "./moneyAccounts";
 import { StatementAccountField } from "./StatementAccountField";
 import { STATEMENT_FILES, useStatementImport } from "./statement/useStatementImport";
+
+const FROM_FILES = ["paypal", "venmo"] as const;
 
 export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
   const banks = useMoneyAccounts();
@@ -83,6 +87,12 @@ export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
           ))}
         </div>
       </LoadState>
+      {/* Only for an account the books have, so nobody hears about a service they don't use. */}
+      {FROM_FILES.filter((service) => banks.data?.some((bank) => bank.account.name === FILE_NAMES[service].name)).map(
+        (service) => (
+          <FileNote key={service} from={service} />
+        ),
+      )}
       <BankFeedCard isApprover={isApprover} onNewLines={banks.reload} />
       {adding && options.data ? (
         <AccountFormModal

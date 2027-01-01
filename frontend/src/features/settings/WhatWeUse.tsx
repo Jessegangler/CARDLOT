@@ -2,8 +2,8 @@
 // nothing else. Only someone who may change the business settings sees it.
 
 import { useState } from "react";
+import { loadFeatures, switchFeature, type FeatureSwitch } from "../../lib/featureSwitch";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
-import { loadFeatures, switchFeature, type FeatureSwitch } from "./businessApi";
 import { Toggle } from "./Toggle";
 
 /** What each one takes along, so nobody has to try it to find out. */
@@ -17,6 +17,9 @@ const HIDES: Record<string, string> = {
   consignment: "Inventory › Consignment, and cards with a seller",
   low_value: "Inventory › Low-value cards, and selling from the pile",
   youtube: "YouTube's figures and its connection",
+  bank: "The notes that no bank is connected, and its line under Connections. Statement files always work",
+  paypal: "The notes that no PayPal file came in yet, and its card under Connections",
+  venmo: "The notes that no Venmo file came in yet, and its card under Connections",
   mileage: "Operations › Mileage log, and the drive to each card show",
   workers: "Operations › Workers: who works for you, and what contractors were paid",
   todos: "Every board on Home, and the to-dos Sabo suggests",

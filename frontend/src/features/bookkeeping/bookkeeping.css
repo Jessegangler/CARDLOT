@@ -296,6 +296,14 @@
 .bkGrid.bkPayouts {
   grid-template-columns: minmax(300px, 1fr) minmax(520px, 2fr);
 }
+.bkNotes {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+.bkNotes:empty {
+  display: none;
+}
 @media (max-width: 900px) {
   .bkGrid.bkPayouts {
     grid-template-columns: minmax(0, 1fr);

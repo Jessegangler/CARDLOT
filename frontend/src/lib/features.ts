@@ -8,6 +8,9 @@ export type Feature =
   | "whatnot"
   | "in_person"
   | "youtube"
+  | "bank"
+  | "paypal"
+  | "venmo"
   | "direct"
   | "trades"
   | "todos"
@@ -27,7 +30,7 @@ export function setFeaturesOff(features: readonly string[] | undefined): void {
 export const uses = (feature: Feature): boolean => !off.has(feature);
 
 /** Channels and outside services that have a switch of their own. The others are always used. */
-const SWITCHED = ["ebay", "whatnot", "in_person", "youtube", "direct"] satisfies Feature[];
+const SWITCHED = ["ebay", "whatnot", "in_person", "youtube", "direct", "bank", "paypal", "venmo"] satisfies Feature[];
 
 /** Whether a channel or an outside service, by its key on the server, is one the business uses. */
 export const usesChannel = (key: string): boolean => !(SWITCHED as string[]).includes(key) || !off.has(key);

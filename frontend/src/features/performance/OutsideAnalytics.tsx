@@ -4,6 +4,7 @@
 // eBay does next to another service (#275). No total, order or chart mixes them.
 
 import { usesChannel } from "../../lib/features";
+import { BrokenNote } from "../../lib/ConnectionNote";
 import { NotConnected } from "../../lib/NotConnected";
 import { MissingNote, type OpenBooks } from "./MissingNote";
 import type { Missing } from "./missingData";
@@ -46,8 +47,15 @@ export function OutsideAnalytics({ openBooks }: { openBooks: OpenBooks }) {
 /** One service's boxes. Each service loads by itself, so a slow one does not hold up the others. */
 function SourceBoxes({ source, openBooks }: { source: OutsideSource; openBooks: OpenBooks }) {
   const { data, error } = useOutsideFigures(source.key);
-  const problem = error || data?.error;
-  const missing: Missing | null = problem ? { short: `Could not load from ${source.name}`, how: problem } : null;
+  if (data?.error) {
+    return (
+      <div className="perf-outside-wide">
+        <div className="lbl">{source.name}</div>
+        <BrokenNote to={source.key} problem={data.error} />
+      </div>
+    );
+  }
+  const missing: Missing | null = error ? { short: `Could not load from ${source.name}`, how: error } : null;
   if (!missing && data?.state === "not_connected") {
     return (
       <div className="perf-outside-wide">

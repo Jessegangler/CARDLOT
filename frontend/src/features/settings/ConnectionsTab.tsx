@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { mayFollow } from "../../lib/access";
-import { CONNECTION_NAMES, type Connection } from "../../lib/connections";
+import { CONNECTION_NAMES, type Connection, type FileService } from "../../lib/connections";
 import { usesChannel } from "../../lib/features";
 import { BANK_ACCOUNTS, goTo } from "../../lib/goTo";
 import { serverTime } from "../../lib/serverTime";
@@ -23,6 +23,8 @@ import {
   type ConnectionState,
 } from "./connectionsApi";
 import { EBAY_GUIDE, EBAY_KEYS_GUIDE, POLICIES_STEP } from "./ebayGuide";
+import { FileCards } from "./FileCards";
+import { NotUsedCard } from "./NotUsedCard";
 import { OwnKeysCard } from "./OwnKeysCard";
 import { WHATNOT_GUIDE } from "./whatnotGuide";
 import { YOUTUBE_GUIDE } from "./youtubeGuide";
@@ -55,8 +57,8 @@ const needsPolicies = (row: ConnectionState) => row.key === "ebay" && row.state 
 const SIGNS = { connected: "✓", not_connected: "○", not_checked: "…", broken: "!" };
 
 interface Props {
-  /** The service whose guide a button elsewhere asked for. */
-  asked?: Connection | null;
+  /** The service whose guide, or whose card for files, a button elsewhere asked for. */
+  asked?: Connection | `${FileService}_file` | null;
   /** To the page with that button. */
   goBack?: () => void;
 }
@@ -86,7 +88,16 @@ export function ConnectionsTab({ asked = null, goBack }: Props) {
   }
   if (!loaded.data) return <section className="card">{loaded.error || "Loading…"}</section>;
   const rows = loaded.data.filter((row) => row.state !== "not_connected" || usesChannel(row.key));
-  return <Connections rows={rows} places={places.data ?? {}} reload={loaded.reload} openGuide={setOpened} />;
+  return (
+    <>
+      <Connections rows={rows} places={places.data ?? {}} reload={loaded.reload} openGuide={setOpened} />
+      <FileCards
+        asked={asked?.endsWith("_file") ? (asked.replace("_file", "") as FileService) : null}
+        goBack={goBack}
+      />
+      <NotUsedCard changed={loaded.reload} />
+    </>
+  );
 }
 
 interface ConnectionsProps {
@@ -222,6 +233,9 @@ function ConnectButton({ row, busy, openGuide, tryAgain }: ButtonProps) {
   }
   if (!can("connect")) return <span className="set-about">Ask the owner to connect {to}.</span>;
   if (!opening) return null;
+  if (needsPolicies(row) && !can("business")) {
+    return <span className="set-about">Ask the owner to choose the policies.</span>;
+  }
   const label = needsPolicies(row) ? "Choose policies" : row.state === "broken" ? `Fix ${to}` : `Connect ${to}`;
   return (
     <button className="btn" onClick={() => openGuide(opening)}>
@@ -331,7 +345,7 @@ function ChangeConnection({ row, guide, reload, openGuide }: Omit<CardProps, "bu
       <button className="btn2" onClick={() => openGuide({ guide, from: row.key === "ebay" ? 0 : undefined })}>
         {guide.change}
       </button>
-      {row.key === "ebay" && !row.unfinished ? (
+      {row.key === "ebay" && !row.unfinished && can("business") ? (
         <button className="btn2" onClick={() => openGuide({ guide, from: POLICIES_STEP })}>
           Change the policies
         </button>

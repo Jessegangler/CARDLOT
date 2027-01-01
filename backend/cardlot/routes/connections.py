@@ -3,7 +3,7 @@ A key goes in, and never comes out again: no answer here holds one, not even par
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Request
@@ -91,6 +91,32 @@ def list_connections(request: Request, session: DbSession, _user: CurrentUser) -
         _whatnot(request),
         _youtube(request),
     ]
+
+
+class StateOut(BaseModel):
+    """What a note elsewhere needs to know, for anyone signed in: never the problem, which can name the bank."""
+
+    key: str
+    state: connections.State
+    unfinished: bool
+
+
+@router.get("/states")
+def connection_states(request: Request, session: DbSession, user: CurrentUser) -> list[StateOut]:
+    rows = list_connections(request, session, user)
+    return [StateOut(key=row.key, state=row.state, unfinished=row.unfinished) for row in rows]
+
+
+class FilesOut(BaseModel):
+    """The newest day a file brought in. None: no file yet."""
+
+    key: Literal["paypal", "venmo", "whatnot"]
+    newest: date | None
+
+
+@router.get("/files")
+def newest_files(session: DbSession, _user: CurrentUser) -> list[FilesOut]:
+    return [FilesOut(key=key, newest=newest) for key, newest in connections.newest_in_files(session).items()]
 
 
 @router.post("/{service}/check")

@@ -2,13 +2,14 @@
 // don't apply: each line says which ones it covers.
 
 import { usesChannel } from "../../lib/features";
+import { BrokenNote } from "../../lib/ConnectionNote";
 import { NotConnected } from "../../lib/NotConnected";
 import { IMPRESSION_LINES, impressionText, notConnected, type OutsideNow } from "./outsideNews";
 
 export function OutsideImpressions({ now }: { now: OutsideNow }) {
   const missing = notConnected(now);
   const lines = IMPRESSION_LINES.filter(
-    (line) => usesChannel(line.source) && now[line.source]?.state !== "not_connected",
+    (line) => usesChannel(line.source) && !["not_connected", "error"].includes(now[line.source]?.state ?? ""),
   );
   // eBay's line stands apart, marked "From eBay": eBay's agreement forbids setting it next to other services (#275).
   const ebay = lines.filter((line) => line.source === "ebay");
@@ -26,6 +27,11 @@ export function OutsideImpressions({ now }: { now: OutsideNow }) {
           {line.name} {impressionText(line, now[line.source])}
         </div>
       ))}
+      {(Object.keys(now) as (keyof OutsideNow)[])
+        .filter((source) => usesChannel(source) && now[source]?.state === "error")
+        .map((source) => (
+          <BrokenNote key={source} to={source} problem={now[source]?.error} />
+        ))}
       {missing ? (
         <NotConnected
           kind="connect"

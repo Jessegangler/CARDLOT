@@ -41,7 +41,7 @@ URGENT = {
     notifications.EBAY_NOT_RECEIVED: ("An eBay order never arrived", "Look at what the buyer asks for, and by when."),
     notifications.EBAY_ACCOUNT_CLOSED: ("The eBay account was closed", "Your cards are not for sale there any more."),
     notifications.BANK_FEED_STOPPED: ("The bank feed stopped", "New bank transactions are not coming in."),
-    notifications.BACKUP_FAILED: ("A backup failed", "Your books could be lost if something happens now."),
+    notifications.BACKUP_FAILED: ("A backup failed", "Look under Settings, Backups whether a newer one worked."),
 }
 # These last until someone acts, and can be said again meanwhile. One email a day is enough.
 LASTING = (notifications.EBAY_LISTING_NOT_ENDED, notifications.BANK_FEED_STOPPED, notifications.BACKUP_FAILED)
@@ -132,10 +132,13 @@ def _hash(code: str) -> str:
 
 
 def choices(session: Session, user: User) -> dict[str, bool]:
-    """Each urgent kind this person may see, and whether they want an email. Owners do until they say no."""
+    """Each urgent kind this person may see, and whether they want an email. Owners do until they say no, here or
+    under the bell."""
     saved = {row.kind: row.wanted for row in _saved(session, user)}
-    usual = _is_owner(session, user)
-    return {kind: saved.get(kind, usual) for kind in URGENT if notifications.may_see(user, kind)}
+    is_owner, hidden = _is_owner(session, user), notifications.hidden_kinds(session, user)
+    return {
+        kind: saved.get(kind, is_owner and kind not in hidden) for kind in URGENT if notifications.may_see(user, kind)
+    }
 
 
 def choose(session: Session, user: User, wanted_by_kind: dict[str, bool], now: datetime) -> None:

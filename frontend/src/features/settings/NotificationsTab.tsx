@@ -1,6 +1,7 @@
 // Settings › Notification settings: which notices under the bell each person sees. Saved per person on the server;
 // warnings nobody may switch off are locked. The most urgent ones also come by email, to who wants that (#364).
 
+import { ConnectionNote } from "../../lib/ConnectionNote";
 import { usesFor } from "../../lib/features";
 import { NotConnected } from "../../lib/NotConnected";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
@@ -37,6 +38,7 @@ export function NotificationsTab({ say }: { say: (text: string) => void }) {
 
   return (
     <section className="card set-card">
+      <ConnectionNote to="ebay" what="Once you are, the bell rings for eBay too, such as when a card sells." />
       <AlertAddress
         emails={byEmail}
         sendCode={sendAlertCode}
