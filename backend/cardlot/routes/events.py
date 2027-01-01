@@ -533,8 +533,8 @@ def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentU
 def return_received(
     sale_item_id: int, body: ReturnReceivedIn, session: DbSession, user: CurrentUser
 ) -> EventOut | None:
-    """Returns null when nothing is booked: our card came back damaged (its cost stays in 5000), or someone else's
-    card came back."""
+    """Returns null when nothing is booked: our card came back damaged (its cost stays in 5000), someone
+    else's card came back, or one that cost nothing."""
     entry = problems.return_received(
         session,
         user,

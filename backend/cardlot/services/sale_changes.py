@@ -131,12 +131,15 @@ def _undone_sales(session: Session) -> dict[int, JournalEntry]:
 
 
 def _closed_without_entry(session: Session) -> dict[tuple[int, int], date]:
-    """(sale, card) of the returns that were marked as never come back, with the day it was marked."""
+    """(sale, card) of the returns that booked nothing: never came back, with the day it was marked, or came back and
+    cost nothing, with the day someone typed."""
     days = {}
     clock = business.clock(session)
-    for logged in session.scalars(select(AuditLog).where(AuditLog.action == "card.lost")):
+    for logged in session.scalars(select(AuditLog).where(AuditLog.action.in_(("card.lost", "card.returned")))):
         named = NAMES_A_SALE.match(logged.detail)
-        if named:
+        if named and logged.action == "card.returned":
+            days[int(named[1]), int(logged.object_id)] = date.fromisoformat(logged.detail.split(",")[0])
+        elif named:
             marked = us_time.local(clock, as_utc(logged.at))  # the day on the business's own clock
             days[int(named[1]), int(logged.object_id)] = marked.date()
     return days
@@ -190,9 +193,11 @@ def _changes_of(
             yield change
     for item in sale.items:
         day = closed.get((sale.id, item.card_id))
-        if day is not None and item.outcome == SaleItemOutcome.LOST_OR_REFUNDED:
+        is_back = item.outcome == SaleItemOutcome.RETURNED and item not in explained
+        if day is not None and (is_back or item.outcome == SaleItemOutcome.LOST_OR_REFUNDED):
             explained.add(item)
-            yield SaleChange(day, CLOSED_WITHOUT_ENTRY, sale, item, price_left[item])
+            what = BACK_WITHOUT_ENTRY if is_back else CLOSED_WITHOUT_ENTRY
+            yield SaleChange(day, what, sale, item, price_left[item], cards_back=int(is_back))
             price_left[item] = 0
     day, what = (reversal.entry_date, reversal.reference) if reversal else (sale.sale_date, NOT_EXPLAINED)
     for item in sale.items:
