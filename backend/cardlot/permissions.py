@@ -257,6 +257,10 @@ _ROUTES: dict[Permission, str] = {
         G /users/{user_id}/picture
         G /users/me/notification-settings
         U /users/me/notification-settings
+        G /users/me/alert-emails
+        U /users/me/alert-emails
+        P /users/me/alert-emails/code
+        P /users/me/alert-emails/confirm
         G /business
         G /business/logo
         G /business/bundle-box

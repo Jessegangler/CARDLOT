@@ -20,6 +20,7 @@ from fastapi import Depends, FastAPI
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import __version__
+from .alert_mailing import keep_mailing
 from .backup_schedule import keep_backed_up
 from .card_reader import CardReader, load_card_reader
 from .config import OWN_ADDRESS, load_settings
@@ -40,6 +41,7 @@ from .practice_copy import open_practice_folder
 from .routes import (
     accounts,
     achievements,
+    alert_emails,
     auth,
     backups,
     bank_connections,
@@ -225,6 +227,8 @@ def create_app(
         work.open()
         threading.Thread(target=keep_watching, args=(session_factory, stop), daemon=True).start()
         threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()
+        if mailer is not None and not practice_copy:  # a copy would tell everybody the same news again
+            threading.Thread(target=keep_mailing, args=(session_factory, mailer, address, stop), daemon=True).start()
         if backup_plan is not None:
             threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
         if download_maker is not None:
@@ -268,6 +272,7 @@ def create_app(
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
     app.include_router(users.router)
+    app.include_router(alert_emails.router)
     app.include_router(people.router)
     app.include_router(papers.router)
     app.include_router(roles.router)

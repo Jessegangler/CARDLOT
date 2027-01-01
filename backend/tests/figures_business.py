@@ -455,7 +455,7 @@ def _reading(shop: Business) -> list[Call]:
     }
     plain = """
         /auth/email /auth/sessions /auth/me /auth/second-step /users /users/me/views/{view} /update
-        /users/me/notification-settings /business /business/home-links /notifications /achievements /achievements/steps
+        /users/me/notification-settings /users/me/alert-emails /business /business/home-links /notifications /achievements /achievements/steps
         /achievements/progress /what-we-track/week-reel /calendar/events /calendar/shows /tasks /notes /note-subjects
         /show-jobs /sales/below-lowest /sales/waiting /sales/waiting/cards /sales/waiting/without-fee /consignments /whatnot/shows
         /whatnot/plan /card-shows/open /card-shows/to-wrap-up /card-shows/{show_id} /events /inventory/summary
@@ -834,6 +834,9 @@ def _own(shop: Business) -> list[Call]:
         Call("DELETE /purchase-draft/{client_id}", {"client_id": "TEST-nothing"}),
         Call("POST /notifications/read", body={"notification_ids": [1, 2, 3], "read": True}),
         Call("PUT /users/me/notification-settings", body={"kinds": [{"kind": "ebay_sold", "shown": False}]}),
+        Call("PUT /users/me/alert-emails", body={"kinds": {"ebay_sold_twice": False}}),
+        Call("POST /users/me/alert-emails/code", fails=(400,)),
+        Call("POST /users/me/alert-emails/confirm", body={"code": "000000"}, fails=(400,)),
         Call("PUT /users/me/views/{view}", {"view": "inventory"}, body={"columns": ["serial"]}),
         Call("POST /help/ask", body={"kind": "idea", "text": "TEST", "page": "home"}, fails=(400,)),
         Call("PATCH /users/me", body={"display_name": "TEST me"}),

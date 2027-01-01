@@ -65,6 +65,7 @@ LEFT_OUT_TABLES = {
     *("users", "auth_tokens", "password_links", "second_steps", "recovery_codes", "sign_in_tries"),
     *("business_roles", "paper_agreements", "board_people"),
     *("accounts", "business_profile", "business_choices", "view_settings", "notification_settings"),
+    *("alert_addresses", "alert_choices", "alert_emails"),
     *("bank_connections", "ebay_connections", "ebay_sign_ins", "ebay_required_details", "restore_notes"),
     *("sabo_watch_settings", "sabo_findings", "sabo_checks", "sat_too_long_rung"),
     *("lot_changes", "low_value_lot_shares", "low_value_piles", "purchase_forms"),

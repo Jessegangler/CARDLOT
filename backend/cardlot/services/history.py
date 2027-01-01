@@ -244,6 +244,8 @@ WORDINGS = {
     "sabo.not_now": Wording(SYSTEM, "Put off one of Sabo's suggestions:"),
     "sabo.watch": Wording(SYSTEM, "Changed what Sabo watches:"),
     "user.notification_settings": Wording(SYSTEM, "Changed their notification settings:"),
+    "user.alert_emails": Wording(SYSTEM, "Changed which emails they get:"),
+    "user.alert_address": Wording(SYSTEM, "Confirmed their email address for alerts"),
     "user.email": Wording(SYSTEM, "Changed their email address"),
     "user.password_link": Wording(SYSTEM, "A link for a new password was made for"),
     "user.password_new": Wording(SYSTEM, "Picked a new password with a link:"),

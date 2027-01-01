@@ -227,6 +227,9 @@ FOR_ALL_THREE = """
     PUT /users/me/picture
     DELETE /users/me/picture
     PUT /users/me/notification-settings
+    PUT /users/me/alert-emails
+    POST /users/me/alert-emails/code
+    POST /users/me/alert-emails/confirm
     POST /notifications/read
     DELETE /purchase-draft/{client_id}
     POST /sabo/price-checks
