@@ -6,6 +6,7 @@
  */
 
 import { useState } from "react";
+import { ConnectionNote } from "../../../lib/ConnectionNote";
 import { uses } from "../../../lib/features";
 import { booksApi, type Account } from "../api";
 import { bankAccountLabel, money, shortDate } from "../format";
@@ -43,6 +44,10 @@ export function ReconcileScreen({ isApprover, focus, go }: ScreenProps) {
 
   return (
     <div className="recScreen">
+      <ConnectionNote
+        to="bank"
+        what="Once you are, new transactions come in by themselves. Until then, bring in a statement file."
+      />
       <div className="recHeader">
         <label className="recAccountPicker">
           <span className="bkMuted">Bank account</span>

@@ -50,6 +50,7 @@ describe("Settings that save (#146)", () => {
         if (path === "/api/users") return reply(users);
         if (path === "/api/people") return reply({ people: users.map((u) => ({ ...u, ...ACTIVE })), invitations: [] });
         if (path === "/api/roles") return reply(roles);
+        if (path === "/api/connections/states") return reply([]);
         if (path === "/api/users/2/permissions" && init.method === "PUT") {
           users = users.map((u) => (u.id === 2 ? { ...u, role: body.role } : u));
           return reply(users[1]);

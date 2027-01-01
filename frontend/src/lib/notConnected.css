@@ -38,3 +38,15 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.not-connected-broken {
+  border-color: var(--warning);
+}
+.not-connected-unused {
+  flex-basis: 100%;
+  text-align: left;
+}
+.not-connected-ask {
+  display: grid;
+  flex-basis: 100%;
+  gap: 8px;
+}

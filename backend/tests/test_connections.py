@@ -3,7 +3,7 @@
 import logging
 import stat
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from conftest import TEST_PASSWORD, THIS_PC, THIS_PC_ADDRESS, sign_in
@@ -17,8 +17,9 @@ from cardlot.ebay import EbayClient
 from cardlot.ebay_notices import NoticeReceiver
 from cardlot.errors import BookkeepingError
 from cardlot.marketing_sources import WhatnotClient, YouTubeClient
-from cardlot.models import EbayConnection, EbayHealth, Role
+from cardlot.models import EbayConnection, EbayHealth, FeedLine, Role
 from cardlot.own_keys import OwnKeys
+from cardlot.services import accounts as acct
 from cardlot.services.auth import create_user
 
 SERVICES = ("bank", "ebay", "whatnot", "youtube")
@@ -37,6 +38,30 @@ def test_nothing_connected_without_keys(client):
     answer = client.get("/api/connections", headers=sign_in(client, "test-accountant")).json()
     assert [(row["key"], row["state"]) for row in answer] == [(key, "not_connected") for key in SERVICES]
     assert client.get("/api/connections").status_code == 401
+
+
+def test_a_note_on_any_page_knows_what_is_connected(client):
+    """Also for someone who may not open the books, who learns no more than that."""
+    with session_scope(client.app.state.session_factory) as session:
+        create_user(session, "test-helper", TEST_PASSWORD, Role.HELPER)
+    helper = sign_in(client, "test-helper")
+    answer = client.get("/api/connections/states", headers=helper).json()
+    assert answer == [{"key": key, "state": "not_connected", "unfinished": False} for key in SERVICES]
+    assert client.get("/api/connections/files", headers=helper).status_code == 403
+    assert client.get("/api/connections/states").status_code == 401
+
+
+def test_the_newest_day_a_file_brought_in(client):
+    owner = sign_in(client, "test-approver")
+    nothing = [{"key": key, "newest": None} for key in ("paypal", "venmo", "whatnot")]
+    assert client.get("/api/connections/files", headers=owner).json() == nothing
+    with session_scope(client.app.state.session_factory) as session:
+        paypal = acct.account_id(session, acct.PAYPAL)
+        for day in (date(2026, 7, 3), date(2026, 7, 9)):
+            line = {"description": "Made-up payment", "amount_cents": 100, "dedup_key": f"TEST-{day}"}
+            session.add(FeedLine(account_id=paypal, line_date=day, **line))
+    answer = client.get("/api/connections/files", headers=owner).json()
+    assert answer == [{"key": "paypal", "newest": "2026-07-09"}, *nothing[1:]]
 
 
 def test_ebay_keys_on_the_pc_but_not_signed_in(client):

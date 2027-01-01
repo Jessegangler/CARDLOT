@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getJson } from "../../../lib/apiClient";
+import { ConnectionNote, FileNote } from "../../../lib/ConnectionNote";
 import { uses } from "../../../lib/features";
 import { serverTime } from "../../../lib/serverTime";
 import { loadLowValueCards } from "../../inventory/lowValue/lowValueApi";
@@ -32,14 +33,26 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
 
   return (
     <div className="bkGrid bkPayouts">
+      <div className="bkNotes">
+        <ConnectionNote
+          to="ebay"
+          what="Once you are, payouts come in by themselves. Until then, drop eBay's payout file."
+        />
+        <FileNote from="whatnot" />
+      </div>
       <Card title="All payouts">
         {usesEbay ? (
           <>
             <div className="bkRow" style={{ margin: "6px 0" }}>
-              <button className="btn2" disabled={fetching.busy} onClick={fromEbay}>
-                {fetching.busy ? "Asking eBay…" : "Get payouts from eBay"}
-              </button>
-              <span>Or bring in the payout file: on eBay, Seller Hub › Payments › Reports.</span>
+              {health.data?.connected ? (
+                <button className="btn2" disabled={fetching.busy} onClick={fromEbay}>
+                  {fetching.busy ? "Asking eBay…" : "Get payouts from eBay"}
+                </button>
+              ) : null}
+              <span>
+                {health.data?.connected ? "Or bring in" : "Bring in"} the payout file: on eBay, Seller Hub › Payments ›
+                Reports.
+              </span>
             </div>
             {health.data?.payouts_checked_at ? (
               <div className="bkMuted">

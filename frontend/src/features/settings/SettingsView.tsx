@@ -1,8 +1,8 @@
 // Settings (the gear in the top bar): the tab strip, and one file per page (NotificationsTab, AccountTab, UsersTab,
 // BackupsTab). Every page saves to the server; what still needs a connection says so.
 
+import type { ComponentProps } from "react";
 import type { ViewProps } from "../../app/types";
-import type { Connection } from "../../lib/connections";
 import { BetaTestingTab, BetaTestingTabButton } from "../development/BetaTestingTab"; // DEVELOPMENT TOOLS: delete with the other marked lines
 import { mayOpen } from "../../lib/access";
 import { SlidingRow } from "../../lib/SlidingRow";
@@ -74,7 +74,10 @@ export function SettingsView({ v }: ViewProps) {
       {tab === "backups" ? <CardlotVersion canUpdate={can("update")} /> : null}
       {tab === "backups" && can("account") ? <BackupsTab say={say} /> : null}
       {tab === "connections" ? (
-        <ConnectionsTab asked={v.connect as Connection | null} goBack={v.leaveGuide as () => void} />
+        <ConnectionsTab
+          asked={v.connect as ComponentProps<typeof ConnectionsTab>["asked"]}
+          goBack={v.leaveGuide as () => void}
+        />
       ) : null}
       {/* DEVELOPMENT TOOLS */}
       {betaTesting ? <BetaTestingTab v={v} /> : null}

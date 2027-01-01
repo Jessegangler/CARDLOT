@@ -5,14 +5,15 @@ from __future__ import annotations
 import enum
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..ebay import EbayClient
-from ..models import BankConnection, as_utc
+from ..models import Account, BankConnection, Channel, FeedLine, Payout, as_utc
 from ..plaid import PlaidClient
+from . import accounts as acct
 from . import ebay_account, ebay_health, notifications
 from .outside_analytics import OutsideAnalytics, Source, SourceFigures
 from .outside_analytics import State as FiguresState
@@ -73,6 +74,17 @@ def ebay(session: Session, client: EbayClient | None) -> Connection:
     if client is None or ebay_account.connection(session, client) is None:
         return NOT_CONNECTED
     return Connection(State.CONNECTED, checked_at=last_looked)
+
+
+def newest_in_files(session: Session) -> dict[str, date | None]:
+    """PayPal, Venmo and Whatnot's payouts come in as files: the newest day each one has reached, or None (#440)."""
+
+    def newest_line(account: str) -> date | None:
+        lines = select(func.max(FeedLine.line_date)).join(Account, Account.id == FeedLine.account_id)
+        return session.scalar(lines.where(Account.name == account))
+
+    payouts = select(func.max(Payout.deposit_date)).where(Payout.channel == Channel.WHATNOT)
+    return {"paypal": newest_line(acct.PAYPAL), "venmo": newest_line(acct.VENMO), "whatnot": session.scalar(payouts)}
 
 
 def figures(analytics: OutsideAnalytics, source: Source) -> Connection:

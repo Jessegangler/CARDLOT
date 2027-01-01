@@ -137,25 +137,6 @@ export const loadHomeLinks = () => getJson<HomeLink[]>(HOME_LINKS);
 
 export const saveHomeLinks = (links: HomeLink[]) => putJson<HomeLink[]>(HOME_LINKS, links);
 
-/** Something the business can say it doesn't use. */
-export interface FeatureSwitch {
-  key: string;
-  name: string;
-  on: boolean;
-  /** What isn't finished there, such as "12 cards are listed". */
-  still_open: string[];
-}
-
-const FEATURES = "/api/business/features";
-
-export const loadFeatures = () => getJson<FeatureSwitch[]>(FEATURES);
-
-export async function switchFeature(key: string, on: boolean): Promise<FeatureSwitch[]> {
-  const features = await putJson<FeatureSwitch[]>(`${FEATURES}/${key}`, { on });
-  setFeaturesOff(features.filter((feature) => !feature.on).map((feature) => feature.key));
-  return features;
-}
-
 /** Where a card goes after showings on Whatnot with no bids. */
 export interface BundleBox {
   name: string;

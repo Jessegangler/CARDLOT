@@ -5,6 +5,7 @@ import { uses } from "../../lib/features";
 import "./sabo.css";
 import type { ViewProps } from "../../app/types";
 import { inMenu } from "../../lib/access";
+import { ConnectionNote } from "../../lib/ConnectionNote";
 import { SlidingRow } from "../../lib/SlidingRow";
 import { can } from "../../lib/whoIsIn";
 import { SaboSeller } from "../inventory/saboSeller/SaboSeller";
@@ -28,6 +29,18 @@ const TABS = {
   watches: "What Sabo watches",
 };
 export type SaboTab = keyof typeof TABS;
+
+/** What comes once eBay is connected, at the top of each tab (#440). Null: the tab works without it, or its own part
+ * says so (Sabo's seller assistant). */
+const NEEDS_EBAY: Record<SaboTab, string | null> = {
+  home: "Once you are, Sabo lists the cards you approve, and watches your orders and payouts.",
+  sell: null,
+  deals: null,
+  buy: null,
+  ops: "Once you are, Sabo ends a listing when its card sells somewhere else. Until then, end listings by hand.",
+  wn: null,
+  watches: "Once you are, Sabo watches your listings, orders and payouts there too.",
+};
 
 export function SaboView({ v }: ViewProps) {
   const tab: SaboTab = v.saboTab;
@@ -58,6 +71,7 @@ export function SaboView({ v }: ViewProps) {
             </button>
           ))}
       </SlidingRow>
+      {NEEDS_EBAY[tab] ? <ConnectionNote key={tab} to="ebay" what={NEEDS_EBAY[tab]} /> : null}
       {tab === "home" ? <SaboOverviewTab openTab={v.openSaboTab} openBooks={v.openBooks} goTo={v.goTo} /> : null}
       {tab === "sell" ? (
         <>
