@@ -130,11 +130,11 @@ def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str)
     return connected
 
 
-def forget_sign_in(session: Session) -> None:
-    """The business leaves CARDLOT."""
+def forget_sign_in(session: Session, user: User | None = None) -> None:
+    """A person disconnects eBay, or the business leaves CARDLOT (no ``user``)."""
     for connected in session.scalars(select(EbayConnection)):
         session.delete(connected)
-        audit.log(session, None, "ebay.disconnect", "ebay", connected.id)
+        audit.log(session, user, "ebay.disconnect", "ebay", connected.id)
 
 
 def refresh_token(session: Session, ebay: EbayClient) -> str:

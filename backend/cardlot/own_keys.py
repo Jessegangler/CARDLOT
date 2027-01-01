@@ -44,6 +44,11 @@ class OwnKeys:
             saved[service] = {**saved.get(service, {}), **values}
             self._write(saved)
 
+    def replace(self, service: str, values: dict[str, str]) -> None:
+        """What was saved for the service before is gone."""
+        with self._lock:
+            self._write({**self._read(), service: values})
+
     def forget(self, service: str) -> None:
         with self._lock:
             saved = self._read()

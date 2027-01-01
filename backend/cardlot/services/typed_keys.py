@@ -31,6 +31,9 @@ class TypedKeys:
     def saved(self) -> dict[str, str]:
         return self._saved
 
+    def takes_keys(self) -> bool:
+        return self._own_keys is not None
+
     def disconnect(self, session: Session, user: User) -> None:
         own_keys = self._ready_to_save()
         with self._lock:

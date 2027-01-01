@@ -63,6 +63,15 @@ MAY = {
 # was for all three. A new route that only the approver may use is added to this list. Asking for a yes is in it too: the
 # partner never needs one.
 APPROVER_ONLY = """
+    POST /connections/ebay-notices
+    POST /connections/ebay/app-id
+    POST /connections/ebay/cert-id
+    POST /connections/ebay/redirect-name
+    DELETE /connections/ebay/keys
+    DELETE /connections/ebay
+    POST /connections/bank/client-id
+    POST /connections/bank/secret
+    DELETE /connections/bank/keys
     POST /connections/whatnot/key
     DELETE /connections/whatnot
     POST /connections/youtube/key

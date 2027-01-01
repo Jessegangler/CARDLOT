@@ -137,6 +137,7 @@ CONNECTION_FAILED = "CONNECTION_FAILED"
 HTTP_TOO_MANY_REQUESTS = 429
 NOT_APPROVED = "invalid_scope"
 SIGN_IN_AGAIN = "invalid_grant"
+WRONG_KEYS = ("invalid_client", "unauthorized_client")
 EBAY_OFF = "EBAY_OFF"  # whoever runs the server cut this business off (#444)
 NO_CANCELLING_HERE = "NO_CANCELLING_HERE"
 CANCEL_NOT_UNDERSTOOD = "CANCEL_NOT_UNDERSTOOD"
@@ -229,7 +230,7 @@ class EbayClient:
             raise ValueError(f"EBAY_ENV must be one of {', '.join(ADDRESSES_BY_ENVIRONMENT)}, not {environment!r}.")
         self.environment = environment
         self.client_secret = client_secret
-        self._client_id = client_id
+        self.client_id = client_id
         self._redirect_name = redirect_name
         self._addresses = addresses or ADDRESSES_BY_ENVIRONMENT[environment]
         self._app_tokens: dict[str, tuple[str, float]] = {}
@@ -237,12 +238,26 @@ class EbayClient:
         self._notice_keys: dict[str, tuple[NoticeKey, float]] = {}
         self.limits = CallLimits()  # eBay's daily call limits and "slow down" answers (#275)
 
+    def check_keys(self) -> None:
+        """Raises EbayError unless eBay knows the App ID and the Cert ID together."""
+        try:
+            self._app_token(SCOPE_PUBLIC)
+        except EbayError as error:
+            if error.code not in WRONG_KEYS:
+                raise
+            raise EbayError(
+                error.code,
+                "eBay doesn't know this Cert ID with your App ID. Copy both again from “Production”. Did you just do "
+                "the step about notices? eBay turns the keys on after that, so wait a few minutes and try again.",
+                error.status,
+            ) from error
+
     # Signing in
 
     def sign_in_url(self, state: str, scopes: Sequence[str] = SIGN_IN_SCOPES) -> str:
         """eBay's page where the seller allows CARDLOT to list for them. eBay hands ``state`` back unchanged."""
         query = {
-            "client_id": self._client_id,
+            "client_id": self.client_id,
             "redirect_uri": self._redirect_name,
             "response_type": "code",
             "scope": " ".join(scopes),
@@ -554,7 +569,7 @@ class EbayClient:
             return token
 
     def _token(self, form: dict[str, str]) -> dict[str, Any]:
-        keys = base64.b64encode(f"{self._client_id}:{self.client_secret}".encode()).decode()
+        keys = base64.b64encode(f"{self.client_id}:{self.client_secret}".encode()).decode()
         headers = {"Authorization": f"Basic {keys}", "Content-Type": "application/x-www-form-urlencoded"}
         url = f"{self._addresses.api}/identity/v1/oauth2/token"
         return self._send("POST", url, headers, urllib.parse.urlencode(form).encode())
