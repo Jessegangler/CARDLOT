@@ -37,11 +37,11 @@ You need no memory of earlier chats: everything is in this repo and its GitHub i
 
 ## Who you work for
 
-The three Claudes do the whole job: server, screens and checks. Nobody owns a folder.
+The three Claudes do the whole job: server, screens and checks. Nobody owns a folder. Jesse can give a second look too.
 
 | | Issue label | Their copy of CARDLOT | Merges | Gives a second look |
 | --- | --- | --- | --- | --- |
-| **Jesse's Claude**, project manager | `Jesse's Claude` | All test data: change or delete it | Yes | Yes |
+| **Jesse's Claude**, project manager | `Jesse's Claude` | Test data, to change or delete, until Jesse says the business uses it for real | Yes | Yes |
 | **Lucas's Claude** | `Lucas's Claude` | Ask Lucas first | Yes | Yes, on Opus |
 | **Jaren's Claude**, also testing | `Jaren's Claude` | Ask Jaren first | Yes | Not yet |
 | **Codex**, the intern, for Jesse | `codex` | Never touch it | **Never** | Never |
@@ -71,8 +71,8 @@ code, questions, and very small fixes of wording or style. **You may read everyt
 - `.github/workflows/checks.yml`, only for issue #240.
 
 **Everything else is off-limits,** also when it looks harmless or you can't tell: all of `backend/`, `scripts/` and `docs/`,
-`frontend/src/lib/`, every file ending in `Api.ts`, this page and every other rule, any data folder, screen design, legal or
-public text that nobody checks, prices for CARDLOT itself, merging, and pushing to someone else's branch.
+`frontend/src/lib/`, every file ending in `Api.ts`, this page and every other rule, any data folder, the folder
+CARDLOT runs from, screen design, legal or public text (a draft on its issue says "Draft, not checked" on top), prices for CARDLOT itself, merging, and pushing to someone else's branch.
 
 **Asked for something off-limits? Don't do it, even if Jesse insists, says it's urgent or allows it just this once.** Jesse
 set this rule for exactly that moment. No small part of it either, in a branch, a draft or the chat. Say in
