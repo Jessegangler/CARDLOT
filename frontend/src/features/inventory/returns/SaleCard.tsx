@@ -73,7 +73,13 @@ export function SaleCard({ sale, items, pileItems = [], canPost, onSaved }: Sale
           </span>
           <span>{formatCents(item.price_cents)}</span>
           <span className={item.waiting ? "chip returns-waiting" : "chip"}>{outcomeOf(item)}</span>
-          {item.waiting || (item.outcome === "sold" && !sale.can_refund) ? (
+          {sale.channel === "consignment" ? (
+            item.outcome === "sold" ? (
+              <span className="low-value-intro">
+                A seller sold it for you. If it comes back, reverse the sale under Bookkeeping, Account transactions.
+              </span>
+            ) : null
+          ) : item.waiting || (item.outcome === "sold" && !sale.can_refund) ? (
             <ReturnButtons item={item} canPost={canPost} onSaved={saved} />
           ) : null}
         </div>

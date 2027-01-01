@@ -24,6 +24,8 @@ export const PILE_REFUND_CASES: { value: RefundCase; label: string }[] = [
 ];
 
 const ACCOUNT_SALES = "4000 Sale of Goods";
+const ACCOUNT_CONSIGNMENT_FEES = "4010 Consignment Fees Earned";
+const ACCOUNT_OWED_TO_OWNERS = "2240 Owed to Consignors";
 const ACCOUNT_SHIPPING_INCOME = "4110 eBay Shipping Income";
 const ACCOUNT_SALES_TAX = "2230 Sales Tax";
 const ACCOUNT_ADVERTISING = "6000 Advertising";
@@ -92,14 +94,29 @@ function taxedCents(sale: SaleRecord, field: "price_cents" | "refunded_cents"): 
   return items + (sale.shipping_taxed ? shipping : 0);
 }
 
-/** The part of the sale's tax that belongs to what is refunded of the taxed amount. A leftover cent goes to the bigger part. */
+/** The share of `cents` for `part` out of `whole`. A leftover cent goes to the bigger part, as the server does. */
+function shareOf(cents: number, part: number, whole: number): number {
+  if (cents === 0 || whole === 0) return 0;
+  const rest = whole - part;
+  return part >= rest ? cents - Math.floor((cents * rest) / whole) : Math.floor((cents * part) / whole);
+}
+
+/** What the owner gives back of this refund, for someone else's card. Our fee gives back the rest. */
+function fromOwner(item: SaleRecordItem | SaleRecordPileItem, refundCents: number): number {
+  const upTo = (refunded: number) => shareOf(item.owner_share_cents, refunded, item.price_cents);
+  return upTo(item.refunded_cents + refundCents) - upTo(item.refunded_cents);
+}
+
+/** What changes in what we still owe the owner for cards that aren't back, once the buyer has all their money back. */
+function stillOwedForPile(item: SaleRecordPileItem, cardsBack: number): number {
+  const owedFor = (cards: number) => Math.floor((item.owner_share_cents * cards) / item.count);
+  const left = item.count - item.returned;
+  return owedFor(left - cardsBack) - (leftToRefund(item) === 0 ? owedFor(left) : 0);
+}
+
+/** The part of the sale's tax that belongs to what is refunded of the taxed amount. */
 export function taxShareCents(sale: SaleRecord, refundedCents: number): number {
-  const total = taxedCents(sale, "price_cents");
-  if (sale.tax_cents === 0 || total === 0) return 0;
-  const kept = total - refundedCents;
-  const refundedShare = Math.floor((sale.tax_cents * refundedCents) / total);
-  const keptShare = Math.floor((sale.tax_cents * kept) / total);
-  return refundedCents >= kept ? sale.tax_cents - keptShare : refundedShare;
+  return shareOf(sale.tax_cents, refundedCents, taxedCents(sale, "price_cents"));
 }
 
 export function buildRefundPreview(sale: SaleRecord, input: RefundInput): RefundPreview {
@@ -162,8 +179,26 @@ export function buildRefundPreview(sale: SaleRecord, input: RefundInput): Refund
 
   const paidInto = sale.payment_method === "ebay" ? "eBay" : paymentName(sale.payment_method, PAYMENT_ACCOUNTS);
   const feeAccount = FEE_ACCOUNTS[sale.payment_method] ?? "";
+  const consigned = [
+    ...refunds.map((refund) => ({ item: items.find((each) => each.id === refund.sale_item_id)!, refund })),
+    ...pileRefunds.map((refund) => ({ item: pileItems.find((each) => each.id === refund.pile_item_id)!, refund })),
+  ].filter(({ item }) => item.owner_share_cents > 0);
+  const consignedCents = consigned.reduce((sum, { refund }) => sum + refund.amount_cents, 0);
+  const ownerCents = consigned.reduce((sum, { item, refund }) => sum + fromOwner(item, refund.amount_cents), 0);
+  // The card is gone and its owner still gets their whole part: our loss.
+  const stillOwedCents = consigned.reduce((sum, { item, refund }) => {
+    if (refund.amount_cents < leftToRefund(item)) return sum;
+    if ("cards_back" in refund) return sum + stillOwedForPile(item as SaleRecordPileItem, refund.cards_back);
+    return sum + (input.refundCase === "not_coming_back" ? item.owner_share_cents : 0);
+  }, 0);
   const lines = [
-    debit(ACCOUNT_SALES, priceCents),
+    debit(ACCOUNT_SALES, priceCents - consignedCents),
+    debit(ACCOUNT_OWED_TO_OWNERS, ownerCents),
+    debit(ACCOUNT_CONSIGNMENT_FEES, consignedCents - ownerCents),
+    debit(ACCOUNT_COST_OF_GOODS, Math.max(stillOwedCents, 0)),
+    credit(ACCOUNT_OWED_TO_OWNERS, Math.max(stillOwedCents, 0)),
+    debit(ACCOUNT_OWED_TO_OWNERS, Math.max(-stillOwedCents, 0)),
+    credit(ACCOUNT_COST_OF_GOODS, Math.max(-stillOwedCents, 0)),
     debit(ACCOUNT_SHIPPING_INCOME, shippingCents),
     debit(ACCOUNT_SALES_TAX, taxCents),
     credit(paidInto, buyerGetsCents),
@@ -183,7 +218,9 @@ export function buildRefundPreview(sale: SaleRecord, input: RefundInput): Refund
     return [
       input.refundCase === "coming_back"
         ? `${item.serial} waits here until you mark it as back.`
-        : `${item.serial} becomes Lost / gone, and its cost stays in ${ACCOUNT_COST_OF_GOODS}.`,
+        : item.owner_share_cents > 0
+          ? `${item.serial} becomes Lost / gone, and you still owe its owner their part.`
+          : `${item.serial} becomes Lost / gone, and its cost stays in ${ACCOUNT_COST_OF_GOODS}.`,
     ];
   });
   if (cardsBack > 0)
