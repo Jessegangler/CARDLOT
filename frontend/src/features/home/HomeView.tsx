@@ -48,8 +48,7 @@ import { WeekReel } from "./WeekReel";
 
 export function HomeView({ v }: ViewProps) {
   const today = todayLocal();
-  // The dates change Total sales and the picked figures that name them. Listings are always now, and each impressions
-  // line names its own dates.
+  // The dates change the two boxes at the top and the picked figures that name them. Each impressions line names its own.
   const [range, setRange] = useState(() => firstRange(today));
   const outside = useOutsideNow();
   const own = useOwnFigures(today);
@@ -63,12 +62,12 @@ export function HomeView({ v }: ViewProps) {
   const myFigures = pickedFigures(layout.figures, can);
   const greeting = <Greeting v={v} />;
   const dates = !can("see_cost") ? null : <DateRangePicker range={range} today={today} change={setRange} />;
-  // Before changing what these two boxes show, settle issue #268 first: see HomeStats.tsx.
   const figures = (
     <>
       <HomeStatsRow
         range={range}
         today={today}
+        shows={{ listings: shows("listings"), sales: shows("total_sales") }}
         impressions={can("see_cost") ? <OutsideImpressions now={outside} /> : null}
         openPerformance={() => v.goTo({ screen: "performance" })}
         openBooks={(tab: string) => v.goTo({ screen: "bookkeeping", books: { tab } })}

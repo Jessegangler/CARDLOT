@@ -3,13 +3,13 @@
 // Either box opens (#137): it grows across the row and the other becomes a strip. HomeStatsRow.tsx decides which;
 // HomeStatsOpen.tsx is what an open box shows.
 //
-// STOP: Jesse hasn't decided yet what the chosen dates do in these boxes. Before changing what Current listings or
-// Total sales show, settle issue #268 with the person asking, or with Jesse. Issue #267 may go ahead.
+// The chosen dates change both boxes, and whatever is added to them (#268). The big number of Current listings stays
+// what is listed now, and says so.
 
 import type { MouseEvent, ReactNode } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
 import { useCardSaved } from "../inventory/cards/cardLink";
-import { loadInventorySummary } from "../inventory/dashboard/summaryApi";
+import { loadInventorySummary, loadListedBetween } from "../inventory/dashboard/summaryApi";
 import { dayLabel, type DateRange } from "../performance/dateRange";
 import { missingSales, type Missing } from "../performance/missingData";
 import { MissingNote, type OpenBooks } from "../performance/MissingNote";
@@ -141,12 +141,13 @@ function Strip({ title, number, box }: { title: string; number: string; box: Exp
  *
  * One total, not split by channel: a listed card doesn't say which channel it is listed on. */
 interface ListingsBoxProps {
+  range: DateRange;
   impressions: ReactNode;
   box: Expandable;
   today: string;
 }
 
-export function ListingsBox({ impressions, box, today }: ListingsBoxProps) {
+export function ListingsBox({ range, impressions, box, today }: ListingsBoxProps) {
   const inventory = useLoad(loadInventorySummary);
   const listed = inventory.data?.cards_listed ?? 0;
   if (box.mode === "strip") {
@@ -161,7 +162,7 @@ export function ListingsBox({ impressions, box, today }: ListingsBoxProps) {
         onDoubleClick={onBoxDoubleClick(box)}
       >
         <BoxHead title="Current listings" tag="Right now" box={box} />
-        <ListingsOpen today={today} />
+        <ListingsOpen today={today} inDates={<ListedInDates range={range} />} />
       </section>
     );
   }
@@ -182,11 +183,41 @@ export function ListingsBox({ impressions, box, today }: ListingsBoxProps) {
       ) : (
         <p className="home-stat-note">{inventory.error || "Loading…"}</p>
       )}
+      <ListedInDates range={range} />
       <div className="lbl home-stat-sub" hidden={!impressions}>
         Impressions
       </div>
       {impressions}
     </section>
+  );
+}
+
+/** What the chosen dates say about listings. A card whose listing ended has no listed date any more, so it is in
+ * neither number. */
+function ListedInDates({ range }: { range: DateRange }) {
+  const loaded = useLoad(
+    async () => ({ ...(await loadListedBetween(range.from, range.to)), label: range.label }),
+    JSON.stringify(range),
+  );
+  useCardSaved(loaded.reload);
+  const { data, error } = loaded;
+  return (
+    <>
+      <div className="lbl home-stat-sub">{data?.label ?? range.label}</div>
+      <p
+        className="home-stat-note home-listed-in"
+        title="Cards you took down again don't count, and neither do cards without a listed date."
+      >
+        {data ? (
+          <>
+            <b>{data.listed.toLocaleString("en-US")}</b> put up for sale, <b>{data.sold.toLocaleString("en-US")}</b> of
+            them sold
+          </>
+        ) : (
+          error || "Loading…"
+        )}
+      </p>
+    </>
   );
 }
 

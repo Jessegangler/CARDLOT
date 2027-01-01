@@ -12,6 +12,7 @@ export const NEWS: News[] = [
   {
     day: "2027-01-01",
     lines: [
+      "Current listings on Home follows the dates you pick: how many cards you put up for sale in them, and how many of those sold. Open it to see how often eBay's buyers looked at each card. Both boxes at the top can be hidden under Change my Home.",
       "When a refund leaves someone whose cards you sell owing you money, record what they pay back under Inventory, Consignment.",
       "Sell a card on eBay in an auction, or at a fixed price with offers. Start it now or at a time you pick. Your cards say when their auction ends.",
       "List several of the same card in one eBay listing. When one sells somewhere else, CARDLOT lowers the number on eBay.",

@@ -33,8 +33,6 @@ No memory of earlier chats? Everything is in this repo and its GitHub issues.
 - **Test lightly:** GitHub does the full run.
 - **The owners don't read code.** Use plain words. They decide what CARDLOT does, and you decide how to build it. Do ask when
   two readings would give the business a different result.
-- Asked to change Current listings or Total sales on Home? Settle issue #268 with the person asking, or with Jesse, first.
-  Remove this line when #268 is closed.
 
 ## Who you work for
 

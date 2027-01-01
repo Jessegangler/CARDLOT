@@ -108,6 +108,30 @@ class InventorySummary:
     next_show: NextShow | None
 
 
+@dataclass(frozen=True)
+class ListedBetween:
+    """Our own cards put up for sale in some dates: still up or sold, and how many of those sold. A card has one listed
+    date, which goes when its listing ends, so a card taken down since is in neither."""
+
+    listed: int
+    sold: int
+
+
+def listed_between(session: Session, date_from: date, date_to: date) -> ListedBetween:
+    cards = func.coalesce(func.sum(Card.group_count), 0)
+    counts = (
+        select(Card.status, cards)
+        .where(
+            Card.status.in_((CardStatus.LISTED, CardStatus.SOLD)),
+            ~Card.is_someone_elses,
+            Card.listed_date.between(date_from, date_to),
+        )
+        .group_by(Card.status)
+    )
+    by_status = {status: count for status, count in session.execute(counts)}
+    return ListedBetween(listed=sum(by_status.values()), sold=by_status.get(CardStatus.SOLD, 0))
+
+
 def inventory_summary(session: Session, today: date) -> InventorySummary:
     in_stock, cost_cents = _stock(session, func.sum(Card.group_count), func.sum(Card.cost_cents))
     listed = Card.status == CardStatus.LISTED

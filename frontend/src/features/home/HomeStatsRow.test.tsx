@@ -44,7 +44,20 @@ function listed(id: number, listed_date: string | null, listed_price_cents: numb
     times_shown: 0,
   };
 }
-const LISTED = [listed(10, "2026-12-01", 2500), listed(11, "2026-10-01", 900), listed(12, null, null)];
+const LISTED = [
+  { ...listed(10, "2026-12-01", 2500), ebay_item_id: "TEST-10" },
+  listed(11, "2026-10-01", 900),
+  listed(12, null, null),
+];
+
+const VIEWS = {
+  state: "ready",
+  error: "",
+  views: { "TEST-10": 1234 },
+  since: "2026-11-07",
+  until: "2026-12-06",
+  left_out: 0,
+};
 
 const reply = (body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json", ...headers } });
@@ -57,11 +70,15 @@ function fakeServer(input: RequestInfo | URL): Promise<Response> {
   if (path.startsWith("/api/inventory/cards?")) {
     return Promise.resolve(reply(LISTED, { "X-Total-Count": String(LISTED.length) }));
   }
+  if (path === "/api/inventory/listed-between?date_from=2026-12-01&date_to=2026-12-07") {
+    return Promise.resolve(reply({ listed: 14, sold: 5 }));
+  }
+  if (path === "/api/performance/listing-views") return Promise.resolve(reply(VIEWS));
   return Promise.resolve(new Response("{}", { status: 404 }));
 }
 
-function show() {
-  render(<HomeStatsRow range={RANGE} today={TODAY} impressions={null} openPerformance={vi.fn()} />);
+function show(shows = { listings: true, sales: true }) {
+  render(<HomeStatsRow range={RANGE} today={TODAY} shows={shows} impressions={null} openPerformance={vi.fn()} />);
 }
 
 describe("Home's boxes open (#137)", () => {
@@ -111,6 +128,36 @@ describe("Home's boxes open (#137)", () => {
     const box = screen.getByRole("region", { name: "Total sales" });
     fireEvent.doubleClick(within(box).getByText("Total sales"));
     expect(screen.getByRole("button", { name: "Open Total sales" })).toBeInTheDocument();
+  });
+});
+
+describe("Current listings follows the dates (#268)", () => {
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn(fakeServer)));
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("says what was put up and sold in them, beside what is listed now", async () => {
+    show();
+    const box = screen.getByRole("region", { name: "Current listings" });
+    expect(await within(box).findByText("14")).toBeInTheDocument();
+    expect(box).toHaveTextContent("TEST week14 put up for sale, 5 of them sold");
+    expect(await within(box).findByRole("img", { name: "3 listed" })).toBeInTheDocument();
+  });
+
+  it("shows eBay's views per card when opened, and a dash for a card without any (#395)", async () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Open Current listings" }));
+    expect(await screen.findByText(/Views are eBay's own count, Nov 7 to Dec 6/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /TEST listing 10/ })).toHaveTextContent("1,234eBay views");
+    expect(screen.getByRole("button", { name: /TEST listing 11/ })).toHaveTextContent("—eBay views");
+  });
+
+  it("leaves out a box that is switched off", () => {
+    show({ listings: false, sales: true });
+    expect(screen.queryByRole("region", { name: "Current listings" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Total sales" })).toBeInTheDocument();
   });
 });
 

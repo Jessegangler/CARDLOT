@@ -4,16 +4,28 @@ from datetime import date, timedelta
 
 from conftest import get_user, sign_in
 
-from cardlot.models import Card, CardStatus, Channel, Sale, SaleItem, SaleItemOutcome
+from cardlot.models import (
+    Card,
+    CardStatus,
+    Channel,
+    Consignment,
+    ConsignmentDirection,
+    Contact,
+    Sale,
+    SaleItem,
+    SaleItemOutcome,
+)
 from cardlot.services import problems, sales
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.inventory_summary import (
     AgeGroup,
     Attention,
+    ListedBetween,
     LotReturn,
     SoldFigures,
     SportStock,
     inventory_summary,
+    listed_between,
 )
 
 TODAY = date(2026, 12, 21)
@@ -152,3 +164,18 @@ def test_the_endpoint_needs_a_sign_in_and_follows_a_purchase(client):
     summary = client.get("/api/inventory/summary", headers=headers).json()
     assert (summary["cards_in_stock"], summary["cost_in_stock_cents"]) == (50, 2000)
     assert summary["stock_by_age"][0] == {"label": "0-30 d", "cards": 50}
+
+
+def test_cards_put_up_in_some_dates_and_how_many_of_them_sold(session):
+    listed = {"status": CardStatus.LISTED}
+    add_card(session, 1, 100, listed_date=days_ago(7), group_count=3, **listed)
+    add_card(session, 2, 100, listed_date=days_ago(8), **listed)  # the day before
+    add_card(session, 3, 100, **listed)  # no date
+    owner = Contact(name="TEST owner")
+    deal = Consignment(direction=ConsignmentDirection.IN, contact=owner, start_date=TODAY, fee_basis_points=2000)
+    session.add(deal)
+    add_card(session, 4, 0, listed_date=days_ago(2), consignment=deal, **listed)  # someone else's
+    sold = add_card(session, 5, 100, listed_date=days_ago(3), listed_price_cents=900, **listed)
+    sell(session, sold, 900)
+    assert listed_between(session, days_ago(7), TODAY) == ListedBetween(listed=4, sold=1)
+    assert listed_between(session, TODAY, TODAY) == ListedBetween(listed=0, sold=0)

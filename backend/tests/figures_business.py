@@ -464,7 +464,8 @@ def _reading(shop: Business) -> list[Call]:
         /sabo/seasons /sabo/sat-too-long /sabo/still-live /sabo/double-sales /sabo/ebay-health /sabo/list-again
         /sabo/ebay-auto-end /sabo/shipping /sabo/watches /sabo/suggestions /purchase-draft /card-shows/{show_id}/results
         /performance/avoidable-costs /performance/data-check /performance/lots /performance/goals
-        /performance/goals/history /performance/goals/audiences /performance/outside-analytics/{source} /sabo/listed-prices /mileage/legs
+        /performance/goals/history /performance/goals/audiences /performance/outside-analytics/{source}
+        /performance/listing-views /sabo/listed-prices /mileage/legs
         /mileage/shows-without-drive /mileage/shows/{show_id}/legs /home /papers/to-agree /support /help /business/bundle-box
         /bookkeeping/expense-kinds /business/sales-tax /business/owners /workers/names /inventory/lost-cards/not-received
         /team /roles /home/roles /users/{user_id}/permissions /people /business/features /business/owners/shares
@@ -482,6 +483,7 @@ def _reading(shop: Business) -> list[Call]:
         Call("GET /whatnot/shows/{show_id}", {"show_id": shop.ids["stream"]}),
         Call("GET /card-shows/{show_id}", {"show_id": shop.ids["old_show"]}),
         Call("GET /card-shows/{show_id}/results", {"show_id": shop.ids["old_show"]}),
+        Call("GET /inventory/listed-between", query=months),
         Call("GET /inventory/cards", query="?limit=500"),
         Call("GET /inventory/cards", query="?search=player2&status=hold&sort=description&descending=true"),
         Call("GET /inventory/cards", query="?watch=hold_unassigned"),

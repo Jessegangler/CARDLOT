@@ -297,7 +297,7 @@ it("runs a show without the buys, what should be in the box, or a button for cos
 });
 
 it("shows the listings on Home without what they cost", async () => {
-  render(<ListingsOpen today="2026-12-26" />);
+  render(<ListingsOpen today="2026-12-26" inDates={null} />);
   expect(await screen.findByText("TEST card")).toBeInTheDocument();
   expect(shown()).toContain("$40.00");
   expect(shown()).not.toMatch(/cost|difference/i);

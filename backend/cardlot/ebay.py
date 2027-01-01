@@ -137,6 +137,9 @@ NOTICE_KEY_KEPT_SECONDS = 60 * 60  # eBay asks apps to keep it about an hour
 CONNECTION_FAILED = "CONNECTION_FAILED"
 HTTP_TOO_MANY_REQUESTS = 429
 NOT_APPROVED = "invalid_scope"
+MOST_LISTINGS_PER_REPORT = 200
+LISTING_VIEWS = "LISTING_VIEWS_TOTAL"
+NO_TRAFFIC = "50030"  # the traffic report has nothing about these listings
 SIGN_IN_AGAIN = "invalid_grant"
 WRONG_KEYS = ("invalid_client", "unauthorized_client")
 EBAY_OFF = "EBAY_OFF"  # whoever runs the server cut this business off (#444)
@@ -590,6 +593,29 @@ class EbayClient:
                 if figure.get("applicable") and key in totals:
                     totals[key] += int(figure["value"])
         return totals
+
+    def listing_views(self, token: str, item_ids: Sequence[str], start: date, end: date) -> dict[str, int]:
+        """How often each listing was looked at, by item number (at most MOST_LISTINGS_PER_REPORT, and 90 days). One
+        that eBay has no figure for is left out, such as a listing of today. ``token`` needs SCOPE_ANALYTICS."""
+        dates = f"date_range:[{start:%Y%m%d}..{end:%Y%m%d}]"
+        query = {
+            "dimension": "LISTING",
+            "metric": LISTING_VIEWS,
+            "filter": f"marketplace_ids:{{{MARKETPLACE}}},listing_ids:{{{'|'.join(item_ids)}}},{dates}",
+        }
+        try:
+            path = f"/sell/analytics/v1/traffic_report?{urllib.parse.urlencode(query)}"
+            report = self._seller_call("GET", path, token)
+        except EbayError as error:
+            if error.code == NO_TRAFFIC:
+                return {}
+            raise
+        views = {}
+        for listing in report.get("records", []):
+            [item_id], [figure] = listing["dimensionValues"], listing["metricValues"]
+            if figure.get("applicable"):
+                views[item_id["value"]] = int(figure["value"])
+        return views
 
     # Requests
 

@@ -217,6 +217,7 @@ WHOLE = {
     ("PUT", "/api/whatnot/plan"),
     ("DELETE", "/api/whatnot/plan"),
     ("GET", "/api/inventory/contents"),  # two counts of cards
+    ("GET", "/api/inventory/listed-between"),  # the same
     ("GET", "/api/inventory/lost-cards"),  # claims and their days
     ("POST", "/api/inventory/lost-cards"),
     ("POST", "/api/inventory/lost-cards/not-received/{inquiry_id}/done"),
@@ -242,6 +243,7 @@ WHOLE = {
     ("PUT", "/api/performance/goals"),
     ("GET", "/api/performance/goals/history"),
     ("GET", "/api/performance/outside-analytics/{source}"),
+    ("GET", "/api/performance/listing-views"),
     ("PUT", "/api/performance/sheet-channel"),
     ("POST", "/api/sabo/price-checks"),
 }
