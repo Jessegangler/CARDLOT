@@ -245,7 +245,9 @@ def title_suggestions(session: Session, line: PayoutLine) -> list[Card]:
     """B2 A, third way: cards for sale whose description shares the most words with the eBay title. Before them the
     cards that the listing itself points to, when those are several."""
     if line.payout.channel == Channel.WHATNOT:
-        return whatnot_matching.suggestions(session, line, MAX_TITLE_SUGGESTIONS)
+        waiting = whatnot_matching.suggestions(session, line, MAX_TITLE_SUGGESTIONS)
+        if waiting:
+            return waiting
     listed = [
         card
         for card in ebay_matching.find(session, line.custom_label, line.item_id).maybe

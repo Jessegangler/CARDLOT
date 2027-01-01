@@ -39,7 +39,7 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
               <button className="btn2" disabled={fetching.busy} onClick={fromEbay}>
                 {fetching.busy ? "Asking eBay…" : "Get payouts from eBay"}
               </button>
-              <span>Or drop the payout file: on eBay, Seller Hub › Payments › Reports.</span>
+              <span>Or bring in the payout file: on eBay, Seller Hub › Payments › Reports.</span>
             </div>
             {health.data?.payouts_checked_at ? (
               <div className="bkMuted">
@@ -53,6 +53,9 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
             ) : null}
           </>
         ) : null}
+        <button className="acctLink" onClick={() => go("reconcile")}>
+          Drop payout files in Reconcile
+        </button>
         <ErrorNote text={fetching.error} />
         {fetched ? (
           <div role="status">
@@ -70,7 +73,7 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
           loading={payouts.loading}
           error={payouts.error}
           empty={payouts.data?.length === 0}
-          emptyText={usesEbay ? "No payouts yet. Drop an eBay payout CSV on the dashboard." : "No payouts yet."}
+          emptyText="No payouts yet."
         >
           <div className="wide-table">
             <table className="bkTable bkStack">

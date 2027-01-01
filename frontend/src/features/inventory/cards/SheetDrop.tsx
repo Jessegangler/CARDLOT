@@ -1,5 +1,6 @@
 // The empty inventory: drop the inventory spreadsheet here, or choose the file. It is the same import as "Inventory
-// sheet" in Bookkeeping › Imports and exports, so any other kind of file is refused.
+// sheet" in Bookkeeping › Imports and exports. Any other spreadsheet goes on to "Bring in a spreadsheet", which asks
+// what its columns are.
 
 import { useRef, useState, type DragEvent } from "react";
 import { booksApi } from "../../bookkeeping/api";
@@ -7,7 +8,13 @@ import { describeUpload } from "../../bookkeeping/screens/describeUpload";
 import { useAction } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 
-export function SheetDrop({ onImported }: { onImported: (message: string) => void }) {
+interface SheetDropProps {
+  onImported: (message: string) => void;
+  /** Not the inventory sheet: the window that reads any spreadsheet takes it from here. */
+  onOther: (file: File) => void;
+}
+
+export function SheetDrop({ onImported, onOther }: SheetDropProps) {
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const upload = useAction();
@@ -15,7 +22,10 @@ export function SheetDrop({ onImported }: { onImported: (message: string) => voi
   const send = (file: File | undefined) => {
     if (!file || upload.busy) return;
     void upload.run(async () => {
-      const [result] = await booksApi.upload([file], { kind: "inventory_sheet" });
+      const [result] = await booksApi.upload([file], { kind: "inventory_sheet" }).catch((reason) => {
+        onOther(file);
+        throw reason; // still said here, for when the window is closed again
+      });
       onImported(`Inventory imported: ${describeUpload(result)}`);
     });
   };

@@ -27,6 +27,7 @@ import { showsPile } from "../lowValue/lowValueLogic";
 import { WriteOffCardsForm, type LeavingCard } from "../returns/WriteOffCardsForm";
 import { SaboSeller } from "../saboSeller/SaboSeller";
 import { SheetDrop } from "./SheetDrop";
+import { SpreadsheetModal } from "../spreadsheet/SpreadsheetModal";
 import {
   bulkUndo,
   loadCards,
@@ -90,6 +91,8 @@ function LoadedCardTable({
 }: LoadedCardTableProps) {
   // A search from the search bar, or a line of Sabo's, covers every card, sold ones too, so it starts on All without the saved filters.
   // They stay saved until this person changes a filter here.
+  /** A spreadsheet that was dropped on the empty inventory and is not the inventory sheet. */
+  const [spreadsheet, setSpreadsheet] = useState<File | null>(null);
   const [viewKey, setViewKey] = useState(initialSearch || initialOnly ? "all" : settings.view);
   const [typed, setTyped] = useState(initialSearch);
   const [search, setSearch] = useState(initialSearch);
@@ -458,7 +461,13 @@ function LoadedCardTable({
         {openLowValue && !only && showsPile(viewKey, search, filters) ? (
           <LowValueRow lot={filters.lot[0] ?? ""} changes={cardsAdded} open={openLowValue} />
         ) : null}
-        {isEmpty ? <SheetDrop onImported={onImported} /> : null}
+        {isEmpty ? <SheetDrop onImported={onImported} onOther={setSpreadsheet} /> : null}
+        {spreadsheet ? (
+          <SpreadsheetModal
+            v={{ closeSpreadsheet: () => setSpreadsheet(null), inventoryChanged: onImported }}
+            firstFile={spreadsheet}
+          />
+        ) : null}
         <div className="card-table-scroll">
           <table hidden={isEmpty && rows.length === 0}>
             <thead>

@@ -19,12 +19,14 @@ export function EntryCard({
 }) {
   const entry = useLoad(() => booksApi.entry(entryId), String(entryId));
   const action = useAction();
-  const [reversalDate, setReversalDate] = useState(todayIso());
+  const [pickedDate, setReversalDate] = useState("");
   const done = () => {
     entry.reload();
     onChanged();
   };
   const e = entry.data;
+  // Never before the entry itself: the server refuses that.
+  const reversalDate = pickedDate || (e && e.entry_date > todayIso() ? e.entry_date : todayIso());
   const canReverse =
     e && isApprover && !HISTORY_SOURCES.includes(e.source) && !e.reversed_by_entry_id && !e.reverses_entry_id;
 

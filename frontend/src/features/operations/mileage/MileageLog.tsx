@@ -131,15 +131,19 @@ export function MileageLog({ v }: ViewProps) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const year = todayLocal().slice(0, 4);
+  const thisYear = todayLocal().slice(0, 4);
+  const lastYear = String(Number(thisYear) - 1);
+  /** The year whose totals, months and file are shown. */
+  const [year, setYear] = useState(thisYear);
   const reload = useCallback(async () => {
     try {
-      setLegs(await loadLegs(year));
+      // Last year's too: December is often posted in January, and its log goes to the accountant.
+      setLegs((await Promise.all([loadLegs(lastYear), loadLegs(thisYear)])).flat());
       setLoaded(true);
     } catch (problem) {
       setError(problem instanceof ApiError ? problem.message : "The mileage log could not be loaded.");
     }
-  }, [year]);
+  }, [lastYear, thisYear]);
   useEffect(() => {
     void bringOver().finally(() => void reload());
   }, [reload]);
@@ -148,9 +152,10 @@ export function MileageLog({ v }: ViewProps) {
     missing.reload();
     void reload();
   };
-  const thisYear = legs.filter((leg) => leg.date.startsWith(year));
+  const inYear = legs.filter((leg) => leg.date.startsWith(year));
   const problems = legProblems(draft);
-  const groups = groupByMonth(legs);
+  // A month that isn't posted is always listed, whichever year is shown, so it is never forgotten.
+  const groups = groupByMonth(legs).filter((group) => !group.posted || group.month.startsWith(year));
   const unpostedCents = legs.filter((leg) => leg.postedEntryId === null).reduce((sum, leg) => sum + legCents(leg), 0);
   const routes = [...new Map(legs.map((leg) => [`${leg.from}→${leg.to}`, leg])).values()].slice(-6).reverse();
   const places = [...new Set(legs.flatMap((leg) => [leg.from, leg.to]))].sort();
@@ -241,20 +246,27 @@ export function MileageLog({ v }: ViewProps) {
   return (
     <div className="mileage">
       <ShowsWithoutDrive version={String(legs.length)} changed={driveChanged} />
+      <label>
+        <span className="lbl">Year</span>{" "}
+        <select className="in" style={{ width: "auto" }} value={year} onChange={(e) => setYear(e.target.value)}>
+          <option>{thisYear}</option>
+          <option>{lastYear}</option>
+        </select>
+      </label>
       <div className="mileage-totals">
         <div className="card mileage-total">
           <span className="lbl">Business miles, {year}</span>
-          <b>{milesLabel(thisYear.reduce((sum, leg) => sum + leg.tenths, 0))}</b>
-          <small>{thisYear.length} legs</small>
+          <b>{milesLabel(inYear.reduce((sum, leg) => sum + leg.tenths, 0))}</b>
+          <small>{inYear.length} legs</small>
         </div>
         <div className="card mileage-total">
           <span className="lbl">Mileage amount</span>
-          <b>{formatCents(thisYear.reduce((sum, leg) => sum + mileageCents(leg), 0))}</b>
+          <b>{formatCents(inYear.reduce((sum, leg) => sum + mileageCents(leg), 0))}</b>
           <small>{ratesText(year)}</small>
         </div>
         <div className="card mileage-total">
           <span className="lbl">Parking + tolls</span>
-          <b>{formatCents(thisYear.reduce((sum, leg) => sum + leg.parkingCents + leg.tollsCents, 0))}</b>
+          <b>{formatCents(inYear.reduce((sum, leg) => sum + leg.parkingCents + leg.tollsCents, 0))}</b>
           <small>kept separate</small>
         </div>
         <div className="card mileage-total">
@@ -264,7 +276,7 @@ export function MileageLog({ v }: ViewProps) {
             className="btn2"
             hidden={!can("export")}
             onClick={() => void download()}
-            disabled={thisYear.length === 0}
+            disabled={inYear.length === 0}
           >
             Download {year} mileage log
           </button>
