@@ -77,7 +77,10 @@ def test_one_line_per_watch_with_a_count_and_the_number_changes_what_is_found(cl
     # The answers of the server below go by the real day, so this whole test does.
     since = (date.today() - TODAY).days
     cards = [("CL-000001", 45), ("CL-000002", 31), ("CL-000003", 2)]
-    add(client, *(listed(serial, days_ago - since) for serial, days_ago in cards))
+    found = [listed(serial, days_ago - since) for serial, days_ago in cards]
+    for card in found:
+        card.purchase_date = card.listed_date  # a fixed day would make them old stock too, a year later
+    add(client, *found)
     new, lines = check(client, date.today())
     assert new == ["listed_too_long"]
     assert lines == {"listed_too_long": "2 listings have sat 30 days or more"}

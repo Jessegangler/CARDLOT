@@ -1,6 +1,6 @@
 """A row such as "Dollar box, 400 cards" comes in as a pile kept by count (#481). Every file here is made up."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from conftest import get_user, sign_in
@@ -10,7 +10,7 @@ from test_made_up_businesses import inventory_path
 
 from cardlot.db import session_scope
 from cardlot.models import LowValuePile
-from cardlot.services import consignments, low_value_cards, pile_sales
+from cardlot.services import consignments, low_value_cards, pile_sales, stock_on_date
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.consignments import IN, NewPile, Terms
 from cardlot.services.pile_sales import PileCards
@@ -58,6 +58,21 @@ def test_a_row_becomes_a_pile_with_its_count_cost_and_price(client, headers):
     assert client.get(PILE, headers=headers).json()["books"]["inventory_account_cents"] == 0
     again = client.get(IMPORTS, headers=headers).json()[0]
     assert (again["can_undo"], again["pile_cards"]) == (True, 700)
+
+
+def test_piles_brought_in_after_a_month_ended_were_in_stock_then(client, headers):
+    """The starting balances have them, so the month-end check and the accountant's list must too."""
+    bring_in(client, headers, SHEET, boxes=BOTH)
+    last_month = date.today().replace(day=1) - timedelta(days=1)
+    with session_scope(client.app.state.session_factory) as session:
+        assert stock_on_date.stock_on(session, last_month).pile == low_value_cards.Pool(700, 15000)
+    pile = next(each for each in client.get(PILE, headers=headers).json()["piles"] if each["cards"] == 400)
+    [move] = client.get(PILE, params={"pile_id": pile["id"]}, headers=headers).json()["moves"]
+    first_day = str(last_month + timedelta(days=1))
+    body = {"move_date": first_day, "note": "TEST bought then", "lot": "", "cards": 400, "cost_cents": 12000}
+    assert client.put(f"{PILE}/moves/{move['id']}", json=body, headers=headers).status_code == 200
+    with session_scope(client.app.state.session_factory) as session:  # a day that a person typed counts
+        assert stock_on_date.stock_on(session, last_month).pile == low_value_cards.Pool(300, 3000)
 
 
 def test_a_file_with_only_a_pile_is_known_again(client, headers):
