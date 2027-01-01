@@ -454,7 +454,7 @@ def _reading(shop: Business) -> list[Call]:
         "source": "whatnot",
     }
     plain = """
-        /auth/email /auth/sessions /auth/me /auth/second-step /users /users/me/views/{view} /update
+        /auth/email /auth/sessions /auth/me /auth/second-step /users /users/me/views/{view} /update /connections/states
         /users/me/notification-settings /business /business/home-links /notifications /achievements /achievements/steps
         /achievements/progress /what-we-track/week-reel /calendar/events /calendar/shows /tasks /notes /note-subjects
         /show-jobs /sales/below-lowest /sales/waiting /sales/waiting/cards /sales/waiting/without-fee /consignments /whatnot/shows
