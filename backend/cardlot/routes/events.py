@@ -112,6 +112,8 @@ class CardOut(CardFacts):
     # The eBay listing, kept for good once a card is listed (#228): its item number and the page to see it on.
     ebay_item_id: str = ""
     ebay_url: str = ""
+    # "Auction, ends Sunday 8:00 PM", or "" when it's simply at a fixed price (#477). Only on the inventory's lists.
+    ebay_how: str = ""
     consignment: CardConsignmentOut | None = None
     lowest_price_cents: int | None = None
     # The card show it came in or went out at, while that show waits to be wrapped up. Only on the inventory's lists.

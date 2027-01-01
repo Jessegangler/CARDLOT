@@ -80,6 +80,29 @@ export interface NewListing {
   url: string;
   price_cents: number;
   is_test: boolean;
+  /** "Auction, ends Sunday 8:00 PM", or "" for sale at a fixed price. */
+  how?: string;
+}
+
+/** How the business usually sells: what the listing form starts with. */
+export interface UsualWay {
+  sell_as: "fixed_price" | "auction";
+  takes_offers: boolean;
+  days: number;
+}
+
+/** How a listing sells, besides its price (backend services/ebay_terms.py). Nothing here is a plain fixed price. */
+export interface ListingTerms {
+  sell_as?: "fixed_price" | "auction";
+  takes_offers?: boolean;
+  lowest_offer_cents?: number;
+  days?: number;
+  reserve_cents?: number;
+  buy_now_cents?: number;
+  /** In UTC. Left out, it starts now. */
+  starts_at?: string;
+  /** The form starts this way from now on. */
+  is_usual?: boolean;
 }
 
 /** What would go to eBay for one card, as a buyer reads it (backend services/ebay_listing.py `Preview`). The price
@@ -106,6 +129,7 @@ export interface ListingPreview {
   missing: string[];
   /** The ones of these that can be typed right here: `field` is the card's own name for it, `says` its line above. */
   to_fill?: { field: string; label: string; says: string }[];
+  usual_way?: UsualWay;
 }
 
 export const loadEbayStatus = () => getJson<EbayStatus>("/api/sabo/ebay");
@@ -130,13 +154,21 @@ export const saveSeenSold = (cardId: number, priceCents: number | null) =>
 export const loadListingPreview = (cardId: number) =>
   getJson<ListingPreview>(`/api/sabo/cards/${cardId}/listing-preview`);
 
-/** `shippingId`: another of our shipping policies for this listing only; "" is the usual one. */
-export const listOnEbay = (cardId: number, priceCents: number, condition: Condition, shippingId = "") =>
+/** `priceCents`: what an auction starts at, or the fixed price. `shippingId`: another of our shipping policies for this
+ * listing only; "" is the usual one. */
+export const listOnEbay = (
+  cardId: number,
+  priceCents: number,
+  condition: Condition,
+  shippingId = "",
+  terms: ListingTerms = {},
+) =>
   postJson<NewListing>("/api/sabo/listings", {
     card_id: cardId,
     price_cents: priceCents,
     condition,
     ...(shippingId ? { shipping_policy_id: shippingId } : {}),
+    ...terms,
   });
 
 const photoPath = (cardId: number, side: PhotoSide) => `/api/sabo/cards/${cardId}/photos/${side}`;

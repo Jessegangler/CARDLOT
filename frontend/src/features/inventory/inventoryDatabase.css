@@ -469,6 +469,14 @@
   border-radius: 5px;
   transform: skewX(-10deg);
 }
+/* How it sells on eBay, under the status: "Auction, ends Sunday 8:00 PM". */
+.inv-db .card-table-how {
+  display: block;
+  max-width: 130px;
+  margin-top: 3px;
+  color: var(--muted);
+  white-space: normal;
+}
 .inv-db .card-status-hold {
   color: #5c3a00;
   background: #ffd08a;

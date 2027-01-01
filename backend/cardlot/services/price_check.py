@@ -24,11 +24,10 @@ from .card_details import price_facts
 from .card_match import CardFacts, read_title, same_card, search_words
 from .cards import cost_per_card_cents
 from .completed_sales import CompletedSale, completed_sales
+from .ebay_terms import LOWEST_PRICE_CENTS
 
 # Jesse's rule: sell when we paid at least this much less than what the card goes for.
 SELL_WHEN_PAID_PERCENT_LESS = 35
-# eBay's lowest fixed price.
-LOWEST_PRICE_CENTS = 99
 MAX_CARDS_PER_CHECK = 50
 # The only sales a price may come from: ours, away from eBay. Add one only if eBay agrees in writing (#265).
 ALLOWED_CHANNELS = (Channel.WHATNOT, Channel.DIRECT, Channel.IN_PERSON)

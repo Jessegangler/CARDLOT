@@ -50,6 +50,7 @@ const ABOUT: Record<string, Feature | "drive"> = {
   show_money: "in_person",
   show_drive: "drive",
   ebay_listing_not_ended: "ebay",
+  ebay_auction_unsold: "ebay",
   ebay_sold: "ebay",
   ebay_sold_twice: "ebay",
   ebay_payout: "ebay",

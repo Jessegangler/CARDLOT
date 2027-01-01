@@ -41,7 +41,7 @@ from ..models import (
     utcnow,
 )
 from ..permissions import Permission, may, require
-from . import consignments, ebay_health, features, grading
+from . import consignments, ebay_health, ebay_terms, features, grading
 from .inventory_summary import IN_STOCK_STATUSES, attention
 from .lots import lot_figures
 from .price_check import check_prices
@@ -180,7 +180,12 @@ def is_too_high(price_cents: int | None, worth_cents: int | None, percent: int |
 
 def _listed_and_worth(session: Session, today: date) -> list[tuple[Card, int | None]]:
     """Each listed card of ours with what it's worth: our newest own sale of the same card away from eBay (#265)."""
-    listed = [card for card in _in_status(session, CardStatus.LISTED) if not card.is_someone_elses]
+    in_auction = ebay_terms.auction_cards(session)  # bidders set that price
+    listed = [
+        card
+        for card in _in_status(session, CardStatus.LISTED)
+        if not card.is_someone_elses and card.id not in in_auction
+    ]
     worth = {check.card_id: check.market_cents for check in check_prices(session, None, listed, today).checks}
     return [(card, worth.get(card.id)) for card in listed] if listed else []
 

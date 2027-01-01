@@ -11,6 +11,7 @@ import { SeeOnEbay } from "../cards/SeeOnEbay";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { CardPhotoSlot } from "./CardPhotoSlot";
 import { FillDetails } from "./FillDetails";
+import { HowToSell } from "./HowToSell";
 import { ListByHand } from "./ListByHand";
 import { ListingPreview } from "./ListingPreview";
 import {
@@ -25,6 +26,7 @@ import {
   type PriceCheck,
 } from "./saboSellerApi";
 import { CONDITIONS, advice, isGraded, listingBlock, textToCopy } from "./saboSellerLogic";
+import { isAuction, listingTerms, startingWay, wayBlock, wayInWords, type SellingWay } from "./sellingWay";
 
 interface SellerCardProps {
   card: CardRow;
@@ -149,6 +151,8 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
   // null until a person picks one: until then the card's saved condition is used.
   const [pickedCondition, setPickedCondition] = useState<Condition | null>(null);
   const [shippingId, setShippingId] = useState(""); // "" is the usual policy
+  // null until a person changes something: until then the business's usual way is used.
+  const [changedWay, setChangedWay] = useState<SellingWay | null>(null);
   const [wantsByHand, setByHand] = useState(false);
   const [listing, setListing] = useState<NewListing | null>(null);
   const { busy, error, run } = useAction();
@@ -157,7 +161,11 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
   const condition = pickedCondition ?? savedCondition(preview.data?.condition);
   const graded = preview.data ? preview.data.graded : isGraded(card.description);
   const priceCents = parseDollarsToCents(price);
-  const block = listingBlock(card, check, status, price);
+  const usual = preview.data?.usual_way;
+  const way = changedWay ?? startingWay(usual);
+  const auction = isAuction(way);
+  const priceLabel = auction ? "Starting price" : "Price";
+  const block = listingBlock(card, check, status, price) || wayBlock(way, priceCents);
   const policies = choices?.shipping ?? [];
   const shipping = policies.find((policy) => policy.id === (shippingId || choices?.usual_shipping_id))?.name;
   const conditionLabel = CONDITIONS.find((each) => each.value === condition)?.label ?? "";
@@ -169,14 +177,15 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
     return (
       <p className="saboSeller-done">
         ✓ {listing.is_test ? "Test listing made on eBay's pretend site" : "Listed on eBay"} for{" "}
-        {formatCents(listing.price_cents)}.{" "}
+        {formatCents(listing.price_cents)}.{listing.how ? ` ${listing.how}.` : ""}{" "}
         <a href={listing.url} target="_blank" rel="noreferrer">
           See it ↗
         </a>
       </p>
     );
   }
-  const list = () => run(async () => setListing(await listOnEbay(card.id, priceCents ?? 0, condition, shippingId)));
+  const list = () =>
+    run(async () => setListing(await listOnEbay(card.id, priceCents ?? 0, condition, shippingId, listingTerms(way))));
   const photoSlots = (["front", "back"] as const).map((side) => (
     <CardPhotoSlot
       key={side}
@@ -195,6 +204,7 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
         preview={preview.data}
         error={preview.error}
         priceCents={priceCents}
+        priceLabel={priceLabel}
         conditionLabel={conditionLabel}
         shipping={shipping ?? "Our usual eBay shipping policy, from eBay set-up."}
         toFill={
@@ -232,19 +242,25 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
           </select>
         </label>
       ) : null}
+      <HowToSell
+        serial={card.serial}
+        way={way}
+        usual={usual}
+        change={(changes) => setChangedWay({ ...way, ...changes })}
+      />
       <label>
-        <span className="lbl">Price</span>
+        <span className="lbl">{priceLabel}</span>
         <input
           className="in"
           inputMode="decimal"
-          aria-label={`Price for ${card.serial}`}
+          aria-label={`${priceLabel} for ${card.serial}`}
           value={price}
           onChange={(e) => setPrice(e.target.value)}
         />
       </label>
       <div hidden={!canList}>
         <button className={check.sell ? "btn" : "btn2"} disabled={busy || block !== ""} onClick={list}>
-          {busy ? "Listing…" : priceCents === null ? "List it" : `List it for ${formatCents(priceCents)}`}
+          {busy ? "Listing…" : listLabel(priceCents, auction, way.startsAt !== "")}
         </button>
         {block ? <div className="saboSeller-block">{block}</div> : null}
       </div>
@@ -253,7 +269,7 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
         <ListByHand
           cardId={card.id}
           serial={card.serial}
-          text={textToCopy(card.serial, preview.data, conditionLabel, priceCents)}
+          text={textToCopy(card.serial, preview.data, conditionLabel, priceCents, wayInWords(way))}
           priceCents={priceCents}
           justFailed={Boolean(error)}
           onListed={(url) => setListing({ listing_id: "", url, price_cents: priceCents ?? 0, is_test: false })}
@@ -265,6 +281,11 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
       ) : null}
     </div>
   );
+}
+
+function listLabel(priceCents: number | null, auction: boolean, isLater: boolean): string {
+  const what = auction ? (isLater ? "Plan the auction" : "Start the auction") : isLater ? "Plan it" : "List it";
+  return priceCents === null ? what : `${what} ${auction ? "at" : "for"} ${formatCents(priceCents)}`;
 }
 
 function Problem({ text }: { text: string }) {

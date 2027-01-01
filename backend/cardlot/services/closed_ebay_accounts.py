@@ -32,7 +32,7 @@ from ..db import session_scope
 from ..ebay import SCOPE_IDENTITY, EbayClient, EbayError, NoticeKey
 from ..ebay_notices import Notice, NoticeReceiver
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, EbayConnection, EbaySkippedListing, StillLiveOnEbay, utcnow
+from ..models import Card, CardStatus, EbayConnection, EbayListing, EbaySkippedListing, StillLiveOnEbay, utcnow
 from . import ebay_account, ebay_health, notifications, sabo_watches
 
 PICK_UP_EVERY_SECONDS = 60 * 60
@@ -256,6 +256,7 @@ def _delete(session: Session, connections: list[EbayConnection]) -> None:
         row.ebay_item_id = row.ebay_offer_id = row.end_problem = row.end_code = ""
         row.end_failing_since, row.ended_at = None, row.ended_at or utcnow()
     session.execute(delete(EbaySkippedListing))
+    session.execute(delete(EbayListing))
     ebay_health.forget(session)
     audit.log(session, None, "ebay.account_closed", "ebay")
     session.flush()

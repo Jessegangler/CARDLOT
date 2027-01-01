@@ -530,6 +530,7 @@ function LoadedCardTable({
                     column.key === "status" ? (
                       <td key={column.key}>
                         <span className={`chip card-status card-status-${card.status}`}>{column.cell(card)}</span>
+                        {card.ebay_how ? <small className="card-table-how">{card.ebay_how}</small> : null}
                       </td>
                     ) : column.key === "sport" && card.sport ? (
                       <td key={column.key}>

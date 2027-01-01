@@ -376,6 +376,15 @@ class EbayClient:
         """End the listing of a published offer (withdrawOffer). The offer stays, so the card can be listed again."""
         self._seller_call("POST", f"/sell/inventory/v1/offer/{urllib.parse.quote(offer_id)}/withdraw", token)
 
+    def has_bids(self, item_id: str) -> bool | None:
+        """Whether someone has bid on one of our own auctions (Browse API, getItemByLegacyId: an offer doesn't say).
+        None when eBay doesn't tell. What was bid is never looked at."""
+        query = urllib.parse.urlencode({"legacy_item_id": item_id})
+        url = f"{self._addresses.api}/buy/browse/v1/item/get_item_by_legacy_id?{query}"
+        headers = {"Authorization": f"Bearer {self._app_token(SCOPE_PUBLIC)}", "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE}
+        bids = self._send("GET", url, headers).get("bidCount")
+        return None if bids is None else bids > 0
+
     def listing_url(self, listing_id: str) -> str:
         return self._addresses.listing + listing_id
 

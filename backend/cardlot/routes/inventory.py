@@ -27,6 +27,7 @@ from ..services import (
     business,
     ebay_ending,
     ebay_listing,
+    ebay_terms,
     not_received,
     price_check,
     sabo_watches,
@@ -188,6 +189,7 @@ def _with_shows(session: Session, cards: list[CardOut]) -> list[CardOut]:
     names, buyers = show_posting.names_by_card(session, ids), waiting_for(session)
     fronts = select(CardPhoto.card_id).where(CardPhoto.card_id.in_(ids), CardPhoto.side == PhotoSide.FRONT)
     pictured = set(session.scalars(fronts))
+    on_ebay = ebay_terms.words_by_card(session, ids)
     return [
         card.model_copy(
             update={
@@ -195,6 +197,7 @@ def _with_shows(session: Session, cards: list[CardOut]) -> list[CardOut]:
                 "waiting_for": buyers.get(card.id, ""),
                 "has_front_photo": card.id in pictured,
                 "came_in_with": sheets.get(card.id, ""),
+                "ebay_how": on_ebay.get(card.id, ""),
             }
         )
         for card in cards

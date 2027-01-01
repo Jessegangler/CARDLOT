@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Card, CardStatus
+from . import ebay_terms
 from .card_details import price_facts
 from .price_check import OwnSale, ebay_pages, recent_own_sales
 from .sabo_watches import is_too_high, is_too_low, number_of
@@ -45,6 +46,8 @@ def listed_prices(session: Session, today: date) -> ListedPrices:
     listed = session.scalars(
         select(Card).where(Card.status == CardStatus.LISTED, ~Card.is_someone_elses).order_by(Card.serial)
     ).all()
+    in_auction = ebay_terms.auction_cards(session)  # bidders set that price
+    listed = [card for card in listed if card.id not in in_auction]
     if not listed:
         return ListedPrices([], [], [], 0)
     own_sales = recent_own_sales(session, today)

@@ -89,12 +89,14 @@ export function textToCopy(
   preview: ListingPreview,
   conditionLabel: string,
   priceCents: number | null,
+  format: string,
 ): string {
   const grade = [`${preview.grader} ${preview.grade}`.trim(), preview.cert_number && `cert ${preview.cert_number}`];
   return [
     `Title: ${preview.title}`,
     `Custom label (SKU): ${serial}`,
     priceCents === null ? "" : `Price: ${formatCents(priceCents)}`,
+    format,
     preview.graded ? `Grade: ${grade.filter(Boolean).join(", ")}` : `Condition: ${conditionLabel}`,
     ...Object.entries(preview.details).map(([name, value]) => `${name}: ${value}`),
   ]

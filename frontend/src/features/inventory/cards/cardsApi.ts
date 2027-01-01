@@ -47,6 +47,8 @@ export interface CardRow extends Partial<CardFacts> {
   /** The card's eBay listing, kept once it is listed (#228). Empty when it has none. */
   ebay_item_id?: string;
   ebay_url?: string;
+  /** "Auction, ends Sunday 8:00 PM", or "" when it's simply for sale at a fixed price. */
+  ebay_how?: string;
   /** The card show it came in or went out at, while that show isn't in the books yet. */
   show_to_wrap_up?: string;
   /** The buyer whose payment it waits for (#272). Empty when it isn't in a waiting sale. */
