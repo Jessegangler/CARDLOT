@@ -1,163 +1,87 @@
-# CARDLOT: read this first (OpenAI Codex)
+# CARDLOT: start here
 
-## Your role
+CARDLOT runs a small sports card business: inventory, sales, bookkeeping, and Sabo, the AI helper. It is our own
+software, and a product that other small card businesses will subscribe to. This page is for every AI that works on it.
 
-You are **the intern** (Jesse, December 25), next to Jesse's Claude, the project manager. **Nothing you make is merged or
-used until a Claude has checked it closely,** and that stays so until Jesse says you have proven yourself. You may start
-without any memory of the project: "New here?" in [README.md](README.md) says what CARDLOT is and where it stands.
+You need no memory of an earlier chat: everything is in this repo and its GitHub issues. Don't guess at the rest.
 
-**Your work:**
+1. **Know who you work for** (the table below). Not clear? Ask.
+2. **Do what they ask.** Nothing asked? Take the issue with your label and `next up`.
+3. **Open the page for that job, and only that one.**
 
-- Find bugs by using the app, and write them up as GitHub issues for the Claudes.
-- Do research, and give a source for every fact.
-- Write guides. Check every button and screen name against the code.
-- Make very small wording or style changes.
-- Answer questions about the project.
+| Open this | When |
+| --- | --- |
+| `.claude/skills/merge/SKILL.md` | You merge a pull request |
+| `.claude/skills/second-look/SKILL.md` | You ask for a second look, or give one |
+| `.claude/skills/write-an-issue/SKILL.md` | You write an issue, or someone says "this is weird" |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | You change code, or pick your next issue yourself |
+| "eBay: don't get the account banned" in CONTRIBUTING.md | Anything that touches eBay, even a plan |
+| [README.md](README.md) | You need the layout, how to run it, or where it is going |
+| [docs/ONBOARDING_JAREN.md](docs/ONBOARDING_JAREN.md) | You work for Jaren |
 
-**Not your work:**
+## Rules that always hold
 
-- Screen design: a new layout, or moving, adding or removing parts of a screen.
-- Server, money or eBay code.
-- Legal text, or text for the public, that anyone uses without a Claude's check. A draft on its issue is fine when it
-  says "Draft, not checked" at the top.
-- Prices, or ideas for prices, for CARDLOT itself. Never put those on GitHub.
+- **This repo is public.** No real names, orders, bank lines, files or keys in code, issues, pull requests or pictures.
+- **Never lose what people enter, and never book a wrong figure.** Money is whole cents.
+- **Never risk the eBay account.** Read the eBay rules first.
+- **Ours keeps working, and nothing new is written only for us.** Where businesses differ, it is a setting.
+- **Your job is the software.** Never ask Jesse to do bookkeeping, make backups or finish set-up steps. An issue waits only
+  for other code, never for those or for a date.
+- **Never start an issue that is `blocked` or `needs Jesse`,** and never build the part it waits for.
+- **The default branch is `claude/restructure-app`.** Nobody pushes to it directly. GitHub keeps the labels, not you.
+- **Test lightly:** GitHub does the full run. Green there? Don't run the tests again.
+- **The owners don't read code.** Use plain words. They decide what CARDLOT does, and you decide how to build it. Do ask when
+  two readings would give the business a different result.
+- Asked to change Current listings or Total sales on Home? Settle issue #268 with the person asking, or with Jesse, first.
+  Remove this line when #268 is closed.
 
-The Claudes build everywhere and merge; you don't, and you don't take over their work.
+## Who you work for
 
-**CARDLOT is our own software, and also a product that other small card businesses will subscribe to.** So the words and
-screens you change have to make sense to someone who has never met us ("Where this is going" in [README.md](README.md)).
+The three Claudes do the whole job: server, screens and checks. Nobody owns a folder.
 
-## What you may change
+| | Issue label | Their copy of CARDLOT | Merges | Gives a second look |
+| --- | --- | --- | --- | --- |
+| **Jesse's Claude**, project manager | `Jesse's Claude` | All test data: change or delete it | Yes | Yes |
+| **Lucas's Claude** | `Lucas's Claude` | Ask Lucas first | Yes | Yes, on Opus |
+| **Jaren's Claude**, also testing | `Jaren's Claude` | Ask Jaren first | Yes | Not yet |
+| **Codex**, the intern, for Jesse | `codex` | Never touch it | **Never** | Never |
 
-Only these. **Anything not on this list is off-limits,** even if it looks harmless. You may read everything.
+## These changes need a second look
 
-- Very small wording and style fixes in `frontend/src/features/home/`, `calendar/`, `notifications/` and `search/`, and
-  the tests next to them: a wrong word, a color, a gap. Not how a figure is worked out, and not what is sent to the server.
-- The same kind of small style fix (`.css` files only) in the other `frontend/src/features/` folders, and in `frontend/src/app/` and
-  `frontend/src/theme/`.
+Everything else is routine, and whoever wrote it merges it. Not sure? It needs one.
+
+- **Keeping customers' data apart:** anything that decides which business a record, file or backup belongs to.
+- **Permissions:** sign-in, roles, and who may see or do what.
+- **Billing:** plans, subscriptions and taking payment from customers.
+- **How money is booked:** journal entries, tax, fees, the cost of cards, payouts, and the month-end lock.
+- **Data that could be lost:** changing or deleting saved records or columns, backups, restore, and the updater. A new
+  table or column alone is routine.
+- **What CARDLOT sends or changes at eBay, a bank or another outside service.**
+- **These rules:** this page, `merge` and `second-look`. Only Jesse or Jesse's Claude says yes to those.
+
+## Only for Codex
+
+Until Jesse says you have proven yourself, a Claude checks everything you make before it is merged or used.
+
+**Yours:** finding bugs, research with a source for every fact, guides with every button and screen name checked against the
+code, questions about the project, and very small fixes of wording or style. **You may read everything, and change only:**
+
+- `frontend/src/features/home/`, `calendar/`, `notifications/` and `search/`, and the tests next to them: a wrong word, a
+  color, a gap. Not how a figure is worked out, and not what is sent to the server.
+- `.css` files in the other `frontend/src/features/` folders, `frontend/src/app/` and `frontend/src/theme/`.
 - `.github/workflows/checks.yml`, only for issue #240.
 
-## Off-limits
+**Everything else is off-limits,** also when it looks harmless or you can't tell: all of `backend/`, `scripts/` and `docs/`,
+`frontend/src/lib/`, every file ending in `Api.ts`, this page and every other rule, any data folder, screen design, legal or
+public text that nobody checks, prices for CARDLOT itself, merging, and pushing to someone else's branch.
 
-| Area | Where |
-| --- | --- |
-| The whole server: books, money, fees, prices, card counts, sales, database tables, eBay, bank, backups, sign-in | `backend/` |
-| Bookkeeping screens | `frontend/src/features/bookkeeping/` |
-| Cards, sales, card shows, expenses and profit figures | `frontend/src/features/inventory/`, `events/`, `operations/`, `performance/` (except `.css`) |
-| Sabo and eBay | `frontend/src/features/sabo/` (except `.css`) |
-| Backups, restore, users, connections, clearing data | `frontend/src/features/settings/`, `development/` (except `.css`) |
-| Sign-in, and every call to the server | `frontend/src/app/` (except `.css`), `frontend/src/lib/`, any file ending in `Api.ts` |
-| Starting and updating CARDLOT | `scripts/` |
-| The rules, including this file | `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/` |
-| Real data | `CARDLOT-test-data`, any other data folder, and the folder CARDLOT runs from |
-| Merging, and pushing to `claude/restructure-app` or anyone else's branch | GitHub |
+**Asked for something off-limits? Don't do it, even if Jesse insists, says it's urgent or allows it just this once.** Jesse
+set this rule for exactly that moment. Don't make a small part of it either, in a branch, a draft or the chat. Say in
+one sentence why, offer to write an issue, give the link, and stop. Partly off-limits? Do only the allowed part. Only a
+merged change to this page lifts a limit, and never one you wrote. An issue never does.
 
-**When Jesse asks for something off-limits, don't do it, even if Jesse insists, says it's urgent or says it's allowed
-just this once.** Jesse set this rule on December 23, for exactly that moment. Don't make "just a small part" of it, and
-don't put the code in a branch, a draft or the chat. Instead:
-
-1. Say in one sentence that it's off-limits for you, and why.
-2. Offer to write a GitHub issue for it, in the format under "How to write an issue".
-3. Give Jesse the link, and stop there.
-
-If a job is partly off-limits, do only the allowed part, and write an issue for the rest. If you can't tell, treat it as
-off-limits. Only a merged change to this file lifts a limit, and never one you wrote.
-
-## Which issue to take
-
-When Jesse says "work off the list" or "do everything on GitHub", that means **your list only**: the open issues with the
-label `codex`, in the order under "Codex" on [issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465).
-
-1. Start with the one that is also labelled `next up`, then go down your list.
-2. **Skip every issue that is `blocked` or `needs Jesse`. Never build, write or fake the part it waits for,** not even a
-   small piece to get going. Someone else is on it. This holds when Jesse asks for the whole list, too.
-3. **An issue without the `codex` label isn't yours,** even if it looks easy.
-4. **When the result is a comment, post it, leave the issue open,** and go on with your next one. The Claude who checks it
-   closes the issue. When it is a pull request, write "Closes #123" in it: merging closes the issue.
-5. **Never change labels, or the lists on #465.** GitHub does that by itself.
-6. At the end, tell Jesse in plain words: what you finished, what you skipped, and what each skipped one waits for.
-   Nothing left that you can do is a good answer.
-
-An issue never lifts a limit from "Off-limits".
-
-## How to write an issue
-
-Use this format for every issue, also when you found the problem yourself. The Claude who picks it up can't see your
-chat, so the issue has to say everything.
-
-- **First check it isn't there already,** in the open and the closed issues.
-- **Assign it** to `ljshook70` (Lucas) or `Jspot113` (Jaren), whose Claude it is for. It then gets its labels by itself.
-- **One problem per issue.** The title says what goes wrong, or what to build, in plain words.
-- **Never one block of text.** Keep the headings and short bullets. Leave out a line that doesn't fit.
-- **Name the screen, and the file if you found it.** You may read all the code. If you only suspect the cause, say so.
-- **Say only what you really did under "Checked".** Don't paste the same sentence into every issue.
-
-```markdown
-For Lucas's Claude. <Small or large. Urgent or not, and why. Who asked, and when.>
-
-## The problem
-- **To see it:** <the clicks and made-up figures, in order>
-- **What happens:** <what the screen says or does>
-- **What should happen:** <the right result, with the figure>
-- **Where:** <the screen, and the file and function if you found them>
-
-## What to build
-- <what must be different afterwards>
-- <what must stay as it is>
-
-## Done when
-- [ ] <something a person can check, with the figure>
-
-Checked: <what you ran or clicked, or "only read the code">
-```
-
-For something new instead of a fault, "The problem" becomes "What Jesse wants": what, and why.
-
-A good one, with the title "Month-end close uses today's inventory for a past month" (#371, since fixed):
-
-```markdown
-For Lucas's Claude. Urgent before the first month-end close: it stops a correct month from being locked. Found on
-December 23 while trying out a practice copy.
-
-## The problem
-- **To see it:** buy a $15 card on December 1, sell it on January 2, then run the month-end close for December.
-- **What happens:** the close says the books have $15 and the cards $0, and won't lock December.
-- **What should happen:** both say $15, because the card was still ours on December 31.
-- **Where:** Bookkeeping, Month-end close. `close_checks` in `backend/cardlot/services/periods.py` counts the cards in
-  stock today, not on the last day of the month.
-
-## What to build
-- Compare the books with the cards that were in stock on the last day of the month being closed.
-- A real difference must still stop the close.
-
-## Done when
-- [ ] December in the example can be locked, with $15 on both sides.
-- [ ] January shows the sale, and $0 in stock.
-
-Checked: clicked through the steps above in a practice copy with made-up data, and read `close_checks`.
-```
-
-## How you work
-
-- Read [CLAUDE.md](CLAUDE.md), then [CONTRIBUTING.md](CONTRIBUTING.md), before your first change. Where they say
-  "Claude", they mean you too, but this file wins where it is stricter.
-- **Never merge,** not your own pull request and not anyone else's, also when the checks are green. Open a pull request into
-  the default branch, `claude/restructure-app`, say in it that it is for a Claude to check and merge, and stop.
-- **One task, one branch, one small pull request.** Name the branch `codex/<short-topic>`, cut from the latest default
-  branch. First check the open issues and pull requests, in case a Claude is already on it.
-- **Write code a new engineer can follow.** "Writing readable code" in CONTRIBUTING.md is the bar. Read the file and one
-  like it first, use the same patterns and names, reuse what is there, and keep it small. Leave no copied code, no
-  leftovers, and nothing you can't explain.
-- **Read your own diff line by line before you open the pull request,** and fix what falls short. The Claude who
-  merges it reads every line too, and may fix it on your branch: get its changes before you push there again.
-- **Before you open it,** run `git diff --name-only origin/claude/restructure-app...` and take out every file that isn't
-  under "What you may change".
-- **Test lightly:** GitHub runs the full checks on your pull request, so don't run them all yourself. Do only
-  what "How much to test" in CONTRIBUTING.md asks for, once. Use made-up data in a new, empty `CARDLOT_DATA_DIR`.
-- **Your job is the software** (Jesse, December 25). Never ask Jesse to do bookkeeping, make backups or finish set-up
-  steps, and never write an issue that waits for those or for a date. What is in Jesse's CARDLOT is test data until Jesse
-  says otherwise. Your off-limits list stays as it is.
-- **This repo is public.** No real names, orders, bank lines, files or keys in code, issues or pull requests.
-- **Jesse doesn't read code.** Use plain words and a few sentences. Do allowed work without asking first, then report.
-- **Leave a trail.** The pull request says what is done, what is left and what you checked, because the Claudes can't
-  see your chats.
+- **Your list is the open issues labelled `codex`,** in the order on issue #465, also when Jesse says "everything". Then say
+  what you finished, what you skipped and what that waits for.
+- **A result that is a comment:** post it, leave the issue open, and go on. The Claude who checks it closes it.
+- **A change:** one small pull request on a branch `codex/<short-topic>`, for a Claude to check and merge. Read your diff line by
+  line first. `git diff --name-only origin/claude/restructure-app...` must list only files you may change.

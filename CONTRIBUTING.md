@@ -4,9 +4,7 @@ These rules are for everyone who writes code here: every Claude, Codex, and the 
 finish the code later. Write every change so that a person who has never seen this repo can read it, understand why it
 exists, and change it safely.
 
-Read [README.md](README.md) first: what CARDLOT is, who works here, the layout and how to run things. The repo-wide rules
-there (no real data in git, money in integer cents, roles enforced on the server, cite the flowchart page) apply on top of
-this file.
+The start page, [AGENTS.md](AGENTS.md), and "Rules for this repo" in [README.md](README.md) apply on top of this file.
 
 ## Working side by side
 
@@ -57,76 +55,11 @@ If it waits for another issue, set "Blocked by" on it in GitHub.
 - The PR description says: what changed, why (link the flowchart page or issue), one or two lines on what you
   checked, whether it is routine or needs a second look, and what is left to do.
 
-### Who merges
+### Merging
 
-Jesse, December 24. This replaces the earlier rules, including Lucas as the only merge manager.
-
-|                | Routine                                                                                                | Needs a second look                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| **What**       | Everything that isn't in the other column: screens, wording, fixes, new features, reports, tests, docs | The list below                                                          |
-| **Who merges** | The Claude who wrote it, for Jesse, Lucas or Jaren, once GitHub's checks are green                     | A second reviewer reads it first. After their yes, either of you merges |
-
-**These need a second look:**
-
-- **Keeping customers' data apart:** anything that decides which business a record, file or backup belongs to.
-- **Permissions:** sign-in, roles, and who may see or do what.
-- **Billing:** plans, subscriptions and taking payment from customers.
-- **How money is booked:** journal entries, tax, fees, the cost of cards, payouts, and the month-end lock.
-- **Data that could be lost:** changing or deleting saved records or columns, backups, restore, and the updater. A new
-  table or column alone is routine.
-- **What CARDLOT sends or changes at eBay, a bank or another outside service.**
-- **These rules:** this section and `AGENTS.md`.
-
-**Who may give it:** Jesse, Jesse's Claude, or Lucas's Claude on Opus. Each one's yes is enough. Lucas's Claude has been on
-the project longest, so it doesn't wait for Jesse's Claude, also not for a risky change.
-
-**The session that wrote a change never gives its second look.** When Lucas's Claude wrote it, a fresh Opus session on
-Lucas's side does (Jesse, December 24). This is meant, not a way around the rule:
-
-- It is a new session that didn't write any of the change and didn't see the chat it was written in. It gets the pull
-  request and the issue, and makes up its own mind.
-- It writes on the pull request that it is the independent second look, what it read, and its yes or what must change.
-- After its yes, and with GitHub's checks green, Lucas's Claude merges. Nobody waits for Jesse's Claude.
-- Only a change to these rules still goes to Jesse or Jesse's Claude.
-
-Any other Claude that starts fresh merges routine work from its first day, and becomes a second reviewer when Jesse adds
-it here.
-
-- **To ask for one,** write "Needs a second look:" and why at the top of the PR, and request a review from `ljshook70`.
-  Then go on with other work. When Lucas's Claude wrote it, start the fresh Opus session instead.
-- **The reviewer** writes the yes, or what must change, on the PR.
-- **Not sure which it is?** Ask for the second look. It is a small delay, not a mark against the work.
-- **Codex never merges,** its own or anyone else's. Any Claude may merge Codex's PRs, for Jesse, Lucas or Jaren.
-- **Green checks are not enough for a Codex PR.** On Sonnet or higher, read every changed line: does it stay inside
-  `AGENTS.md`, and does it meet "Writing readable code"? **Fix what falls short yourself,** on
-  Codex's branch, say on the PR what you changed, and merge once the checks are green again (Jesse, December 24).
-  Outside its allowed list, or nearly a rewrite? Don't patch it: close it, say why, and put the job in an issue for the
-  Claude whose area it is. A fix to something risky still needs a second look.
-
-### Merge without wasting time or tokens
-
-This holds for every agent that merges, on any change.
-
-- **GitHub's checks are the full test run.** They start by themselves on every pull request. **Green? Don't run
-  the tests again,** not on your computer and not "to be sure".
-- **GitHub picks the checks from the files that changed** (`.github/workflows/checks.yml`): none for notes only (`.md`),
-  the frontend's for screens, the backend's for the server, both for anything else. Don't work it out yourself.
-  **"Skipped" counts as green** when the short check named `changes` is green, so don't wait for it.
-- **Routine:** see that the checks are green, glance over the list of changed files for something from the second-look list
-  or real data, and merge. No review report. (A Codex PR is read in full, see above.)
-- **Second look:** read the risky part of the change, not every line around it. Run one test yourself only when you have a
-  particular doubt that the checks don't answer.
-- **Red?** Read the log of the check that failed, fix that, and run only that test. GitHub runs the rest again after the push.
-- **Checks still running?** Do something else, and don't keep looking.
-- **Start on the cheapest model that can do it, and move up when it gets hard** (Jesse, December 24):
-  1. **Haiku** merges what goes through cleanly, and runs checks. **It never changes a file.** A conflict, a red check or
-     anything odd? It stops and hands the work to the next model.
-  2. **Sonnet** fixes a simple conflict or a small problem. Not sure what both sides meant? It hands over too.
-  3. **Opus** takes what Sonnet can't do comfortably, and the second look at a risky change. No need to ask first.
-  4. **Opus can't tell what the author meant?** Then it goes to the Claude who wrote it, with the question on the PR.
-
-  Hand over what you found, so the next model doesn't start again. A fixed conflict needs green checks before the merge, and
-  a new second look only when the fix changed a risky part by more than keeping both sides.
+What needs a second look is on the start page, [AGENTS.md](AGENTS.md). How to merge is in
+[merge](.claude/skills/merge/SKILL.md), and how to ask for a second look or give one in
+[second-look](.claude/skills/second-look/SKILL.md).
 
 ## Testing notes
 
@@ -252,7 +185,7 @@ Running checks is a job for Haiku or Sonnet: ask the person you work for before 
 | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | **How it looks or reads:** layout, wording, styling                                                        | Prettier on your files and the build, then one look at the screen you changed. No tests                                      |
 | **Another small change**                                                                                   | The same, plus only the tests for the part you touched. In `backend/`, Ruff and those tests                                  |
-| **Core or large:** everything under "Who merges" that needs a second look, and changes across many screens | The tests for the part you touched, and the big scenario if it touches money, card counts or sales. GitHub does the full run |
+| **Core or large:** everything that needs a second look, and changes across many screens | The tests for the part you touched, and the big scenario if it touches money, card counts or sales. GitHub does the full run |
 
 - **While you work,** run only the test you need. After a failure, re-run what failed, not everything.
 - **Write a new test only where a mistake would cost money, lose data or break an eBay rule.** Never delete or weaken a
@@ -280,7 +213,7 @@ hand. If it passes, we trust the change.
 - **Only for core or large changes.** GitHub's run includes it. On its own: `pytest -q tests/test_big_scenario.py`.
   Skip it for anything small.
 - **Something doesn't add up?** If the right answer is clear, fix the app yourself. If it isn't, ask the person you work
-  for. "Who merges" still counts: a fix to how money is booked needs a second look.
+  for. A fix to how money is booked needs a second look.
 - **Never change an expected figure to make it pass,** unless the owners changed how something works.
 - A new way to buy, sell or hold cards adds a step to this story, not a second scenario.
 
