@@ -235,7 +235,7 @@ function PayOutNow({ cash }: { cash: CashNow }) {
       <table className="kept-table">
         <tbody>
           {rows
-            .filter((row, index) => index === 0 || row.cents)
+            .filter((row, index) => index === 0 || row.cents < 0) // a bill paid too much isn't waiting
             .map((row) => (
               <tr key={row.label}>
                 <th scope="row">{row.label}</th>

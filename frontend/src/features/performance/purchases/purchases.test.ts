@@ -45,7 +45,7 @@ describe("purchases summary", () => {
     expect(totals.totalCents).toBe(15200);
     expect(totals.cards).toBe(8);
     expect(groups[0]).toEqual({
-      key: "4",
+      key: "great lakes cards",
       label: "Great Lakes Cards",
       purchases: 2,
       cards: 4,

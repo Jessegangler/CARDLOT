@@ -101,9 +101,8 @@ const SELLING_FEE_ACCOUNTS = new Set(["6040", "6041", "6042"]);
 /** Real accounts have ids above zero, so a channel's place in this list, below zero, can't be mixed up with one. */
 const channelIds = () => ["unknown", ...Object.keys(CHANNEL_LABELS), ...allPlaces().map((place) => place.channel)];
 
-/** The fees and shipping on the sales, as expense rows by month and channel, for the months whose selling fees are not
- * booked. They come from the inventory sheet: a platform sale made in the app has fees only once its payout is in, and
- * that books them. Leaving out a month with booked selling fees keeps them from being counted twice. */
+/** The fees and shipping on the sales from the inventory sheet, as expense rows by month and channel, for the months
+ * whose selling fees are not booked. The fees of a sale made in the app are always in the books. Leaving out a month with booked selling fees keeps them from being counted twice. */
 export function unbookedFees(sales: Sale[], booked: ExpenseRow[]): ExpenseRow[] {
   const bookedMonths = new Set(
     booked.filter((expense) => SELLING_FEE_ACCOUNTS.has(expense.code)).map((expense) => expense.month),
@@ -112,7 +111,7 @@ export function unbookedFees(sales: Sale[], booked: ExpenseRow[]): ExpenseRow[] 
   for (const sale of sales) {
     const month = sale.sold_date.slice(0, 7);
     const cents = sale.price_cents - sale.net_cents;
-    if (!cents || bookedMonths.has(month)) continue;
+    if (!cents || !sale.from_sheet || bookedMonths.has(month)) continue;
     const key = `${month} ${sale.channel}`;
     const row = rows.get(key) ?? {
       month,

@@ -20,6 +20,8 @@ export interface Sale {
   profit_cents: number;
   /** False for a card of ours with no cost filled in. Older servers leave it out. */
   cost_known?: boolean;
+  /** Came in with the inventory sheet, so its fees may not be in the books. The app books its own sales' fees. */
+  from_sheet?: boolean;
   days_to_sell: number | null;
   /** Where the card is kept now, to find it when packing the order. */
   location?: string;

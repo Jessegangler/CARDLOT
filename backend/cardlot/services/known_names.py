@@ -23,9 +23,10 @@ class NameKind(enum.StrEnum):
     BUYER = "buyer"
 
 
+PURCHASE_FROM = "Purchase from "
 # What the frontend's forms put before the name (NewPurchaseModal, TradeModal, expenseApi.ts, saleApi.ts).
 REFERENCE_PREFIXES = {
-    NameKind.VENDOR: ("Purchase from ", "Trade at ", "Expense: "),
+    NameKind.VENDOR: (PURCHASE_FROM, "Trade at ", "Expense: "),
     NameKind.BUYER: ("Direct sale to ", "Cash sale to "),
 }
 # Reconcile adds a contact without asking what kind it is, so "other" can be either.

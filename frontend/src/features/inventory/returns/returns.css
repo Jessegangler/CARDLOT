@@ -42,3 +42,8 @@
   align-items: center;
   gap: 8px;
 }
+
+/* A long claim line wraps on a phone. */
+.returns-item .chip {
+  white-space: normal;
+}

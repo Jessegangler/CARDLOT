@@ -169,24 +169,10 @@ export const NO_SPORTS: Missing = {
     "it in. Set it on Card details in the inventory database.",
 };
 
-/** For a business that uses eBay. */
+/** For a business that uses eBay (#265). */
 export const NO_MARKET_VALUE: Missing = {
-  short: "Market value requires the eBay hookup",
+  short: "What the cards would sell for today isn't here",
   how:
-    "What a card is worth today comes from recent eBay sales. Until eBay is connected, this page compares your cost " +
-    "with your own asking prices.",
+    "eBay's rules don't let CARDLOT work with eBay's prices. This page compares your cost with your own asking prices. " +
+    "To look a card up yourself, open it in the inventory database and choose “Sold ones”.",
 };
-
-/** What the inventory sheet has no column for, and where it has to come from. */
-export const NOT_IN_THE_SHEET: Missing[] = [
-  {
-    short: "Top players and sets require a player and set for each card",
-    how:
-      "The sheet has them only inside the card title. They need their own columns in the sheet, or have to be read out " +
-      "of the titles. For now, search for a name in the inventory database.",
-  },
-  {
-    short: "Graded against raw requires grades",
-    how: "The sheet has no grade column. Cards sent in with “Grading” in the inventory database show as At grader.",
-  },
-];

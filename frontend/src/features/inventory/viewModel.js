@@ -95,7 +95,9 @@ export const inventoryMethods = {
             const cards = `${cardCount} card${cardCount === 1 ? "" : "s"}`;
             const note = warnings.length ? " " + warnings.join(" ") : "";
             this.say(
-              `Purchase saved as a draft: ${cards}, ${total}${lot ? `, in the lot ${lot}` : ""}. The approver posts it.${note}`,
+              can("post")
+                ? `Purchase posted: ${cards}, ${total}${lot ? `, in the lot ${lot}` : ""}.${note}`
+                : `Purchase saved as a draft: ${cards}, ${total}${lot ? `, in the lot ${lot}` : ""}. The approver posts it.${note}`,
             );
           },
           showShowCash: s.showCashOpen,

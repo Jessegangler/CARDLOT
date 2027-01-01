@@ -25,6 +25,7 @@ from ..models import (
 )
 from . import accounts as acct
 from .completed_sales import completed_sales
+from .known_names import PURCHASE_FROM
 from .ledger_reports import lines_by_entry
 from .reports import BOOKED_STATUSES
 
@@ -88,12 +89,15 @@ def purchases_summary(session: Session, date_from: date, date_to: date, length: 
     rows: dict[tuple, PurchaseRow] = {}
     for entry in entries:
         period = period_label(entry.entry_date, length)
-        key = (period, entry.contact_id, entry.channel)
+        # The purchase screens send the vendor inside the reference, as known_names reads it too.
+        typed = entry.reference.removeprefix(PURCHASE_FROM) if entry.reference.startswith(PURCHASE_FROM) else ""
+        vendor = vendor_names.get(entry.contact_id, typed)
+        key = (period, vendor.casefold(), entry.channel)
         if key not in rows:
             rows[key] = PurchaseRow(
                 period=period,
                 vendor_id=entry.contact_id,
-                vendor=vendor_names.get(entry.contact_id, ""),
+                vendor=vendor,
                 channel=entry.channel.value,
                 purchases=0,
                 cards=0,

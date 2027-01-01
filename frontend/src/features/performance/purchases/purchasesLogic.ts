@@ -81,9 +81,7 @@ function add(into: Totals, row: PurchaseRow) {
 
 function groupKey(row: PurchaseRow, by: GroupBy): { key: string; label: string } {
   if (by === "channel") return { key: row.channel, label: channelName(row.channel) };
-  return row.vendor_id === null
-    ? { key: "none", label: "No vendor" }
-    : { key: String(row.vendor_id), label: row.vendor };
+  return { key: row.vendor.toLowerCase() || "none", label: row.vendor || "No vendor" };
 }
 
 /** Rows grouped into periods (newest first), each split by vendor or channel (biggest spend first). */
