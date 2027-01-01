@@ -35,7 +35,8 @@ CARDLOT_PRACTICE_COPY
                     cannot reach the real books, the bank or a shop. "off" is the default.
 PLAID_CLIENT_ID, PLAID_SECRET
                     keys for the live bank feed, from dashboard.plaid.com. Unset (the default) turns it off. Never
-                    commit them.
+                    commit them. These, eBay's keys and EBAY_NOTICES_* can also be typed on the Connections page, which
+                    wins, except for one of several businesses on a server.
 PLAID_ENV           "sandbox" (the default: Plaid's pretend banks) or "production" (the real bank)
 EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, EBAY_REDIRECT_NAME
                     keys for Sabo's selling assistant, from developer.ebay.com (the App ID, Cert ID and RuName).

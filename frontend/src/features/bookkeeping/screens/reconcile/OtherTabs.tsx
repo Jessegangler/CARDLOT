@@ -17,7 +17,7 @@ export function BankStatementsTab({ accountId }: { accountId: number }) {
       loading={lines.loading}
       error={lines.error}
       empty={lines.data?.length === 0}
-      emptyText="No statement lines yet. Import a bank statement CSV to start."
+      emptyText="No statement lines yet. Bring in a statement under Accounting › Bank accounts."
     >
       <table className="bkTable bkStack">
         <thead>

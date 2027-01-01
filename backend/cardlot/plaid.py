@@ -53,7 +53,7 @@ class PlaidClient:
             raise ValueError(f"PLAID_ENV must be one of {', '.join(BASE_URL_BY_ENVIRONMENT)}, not {environment!r}.")
         self.environment = environment
         self.secret = secret
-        self._client_id = client_id
+        self.client_id = client_id
         self._base_url = base_url or BASE_URL_BY_ENVIRONMENT[environment]
 
     def create_link_page(self, user_id: int, access_token: str | None, since: date) -> LinkPage:
@@ -112,7 +112,7 @@ class PlaidClient:
             data=json.dumps(body).encode(),
             headers={
                 "Content-Type": "application/json",
-                "PLAID-CLIENT-ID": self._client_id,
+                "PLAID-CLIENT-ID": self.client_id,
                 "PLAID-SECRET": self.secret,
             },
         )

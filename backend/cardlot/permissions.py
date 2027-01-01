@@ -607,6 +607,15 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.CONNECT: """
         G /connections/ebay-notices
+        P /connections/ebay-notices
+        P /connections/ebay/app-id
+        P /connections/ebay/cert-id
+        P /connections/ebay/redirect-name
+        D /connections/ebay/keys
+        D /connections/ebay
+        P /connections/bank/client-id
+        P /connections/bank/secret
+        D /connections/bank/keys
         P /connections/whatnot/key
         D /connections/whatnot
         P /connections/youtube/key

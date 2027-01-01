@@ -60,6 +60,12 @@ SAVES_IN_ITS_OWN_TIME = (
 ASKS_PASSWORD_AGAIN = {
     ("POST", "/api/bookkeeping/bank-connections/link"),
     ("POST", "/api/sabo/ebay/sign-in"),
+    ("POST", "/api/connections/ebay-notices"),
+    ("POST", "/api/connections/ebay/app-id"),
+    ("POST", "/api/connections/ebay/cert-id"),
+    ("POST", "/api/connections/ebay/redirect-name"),
+    ("POST", "/api/connections/bank/client-id"),
+    ("POST", "/api/connections/bank/secret"),
     ("POST", "/api/connections/whatnot/key"),
     ("POST", "/api/connections/youtube/key"),
     ("POST", "/api/roles"),

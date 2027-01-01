@@ -11,7 +11,7 @@ const saginaw = {
   driver: "jaren",
   category: "Card shop",
   event: "Saginaw card show",
-  from_place: "Meeting place (Lucas's)",
+  from_place: "Meeting place",
   to_place: "Saginaw Civic Center",
   miles: "32.4",
   miles_source: "Odometer",
@@ -40,7 +40,10 @@ beforeEach(() => {
       return new Response(JSON.stringify(leg), { status: 201 });
     }
     if (path.startsWith("/api/mileage/legs") && method === "DELETE") return new Response('{"deleted":true}');
-    if (path.startsWith("/api/mileage/legs")) return new Response(JSON.stringify(onServer));
+    if (path.startsWith("/api/mileage/legs")) {
+      const year = path.split("year=")[1];
+      return new Response(JSON.stringify(onServer.filter((leg) => leg.trip_date.startsWith(year))));
+    }
     if (path.endsWith("/events/mileage")) {
       onServer = onServer.map((leg) => ({ ...leg, entry_id: 77 }));
       return new Response(JSON.stringify({ entry: { id: 77 } }));
@@ -63,6 +66,19 @@ const open = async () => {
   render(<MileageLog v={{ me: "Jaren" }} />);
   await screen.findByRole("button", { name: /Saginaw Civic Center · 32.4 mi/ });
 };
+
+describe("MileageLog in January", () => {
+  it("still lists last December until it is posted, and shows last year when asked", async () => {
+    const last = String(Number(YEAR) - 1);
+    onServer = [{ ...saginaw, trip_date: `${last}-12-30` }];
+    await open();
+    expect(screen.getByText(new RegExp(`December ${last}`))).toBeTruthy();
+    expect(screen.getByText(`Business miles, ${YEAR}`).parentElement).toHaveTextContent("0 legs");
+    fireEvent.change(field("Year"), { target: { value: last } });
+    expect(screen.getByText(`Business miles, ${last}`).parentElement).toHaveTextContent("1 legs");
+    expect(screen.getByRole("button", { name: `Download ${last} mileage log` })).toBeEnabled();
+  });
+});
 
 describe("MileageLog repeat trips", () => {
   it("fills in the rest when from and to match an earlier trip", async () => {

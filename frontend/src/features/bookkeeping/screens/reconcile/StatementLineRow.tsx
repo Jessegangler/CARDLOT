@@ -50,6 +50,12 @@ interface CreateDraft {
   paysForPaper: boolean;
 }
 
+/** Where a draft for the same amount gets posted. */
+const DRAFT_SCREENS: Record<string, { path: string; name: string } | undefined> = {
+  draft: { path: "journals", name: "Manual journals" },
+  payout_draft: { path: "payouts", name: "Payouts" },
+};
+
 export function StatementLineRow({
   line,
   accounts,
@@ -61,6 +67,7 @@ export function StatementLineRow({
 }: StatementLineRowProps) {
   const isTransfer = line.suggestion?.kind === "transfer";
   const paper = line.suggestion?.document_id ?? null;
+  const draftScreen = DRAFT_SCREENS[line.suggestion?.kind ?? ""];
   const [tab, setTab] = useState<LineTab>(openingTab(line));
   const [picked, setPicked] = useState<number[]>(line.suggestion?.entry_ids ?? []);
   const [create, setCreate] = useState<CreateDraft>({
@@ -187,6 +194,13 @@ export function StatementLineRow({
               shortfall={shortfall}
               onPick={setPicked}
             />
+          ) : null}
+          {draftScreen && tab !== "discuss" ? (
+            <p className="acctWarn">
+              &ldquo;{line.suggestion?.label}&rdquo; is waiting as a draft for the same amount.{" "}
+              <a href={`#/bookkeeping/${draftScreen.path}`}>Post it in {draftScreen.name}</a> first, then match this
+              line. Booking the line here too would count it twice.
+            </p>
           ) : null}
           {tab === "create" && !splitting ? (
             <CreatePanel

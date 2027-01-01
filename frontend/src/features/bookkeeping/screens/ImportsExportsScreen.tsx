@@ -10,7 +10,7 @@
  * - Exports: the chart, this year's reports as CSV, and the year-end package for the accountant.
  */
 
-import { businessYear, yearStart } from "../../../lib/businessYear";
+import { businessYear, taxTimeYear, yearStart } from "../../../lib/businessYear";
 import { useState, type ReactNode } from "react";
 import { booksApi, type StatementKey, type UploadKind, type UploadResult } from "../api";
 import { todayIso } from "../format";
@@ -242,7 +242,7 @@ function Step({ title, found, noun, children }: { title: string; found: number; 
 
 function Exports() {
   const today = todayIso();
-  const [year, setYear] = useState(() => businessYear(today));
+  const [year, setYear] = useState(() => taxTimeYear(today));
   const download = useAction();
   const thisYear = { date_from: yearStart(businessYear(today)), date_to: today };
   return (

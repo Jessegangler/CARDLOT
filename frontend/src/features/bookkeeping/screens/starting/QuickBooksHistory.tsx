@@ -56,7 +56,7 @@ export function QuickBooksHistory({ onImported }: { onImported: () => void }) {
       <ErrorNote text={reading.error} />
       {done ? (
         <p className="bkOk" role="status">
-          ✓ {done}
+          ✓ {done} Did this add a new bank account? Pick it in Settings › My business, so sales land there.
         </p>
       ) : null}
       {preview ? (

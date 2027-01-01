@@ -8,6 +8,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +35,7 @@ from . import (
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
 from .cards import card_leaving
-from .ebay_ending import is_live_offer, on_open_whatnot_show
+from .ebay_ending import is_live_offer, on_open_whatnot_show, send_number
 from .ebay_terms import LOWEST_PRICE_CENTS, Terms
 
 MAX_TITLE_LENGTH = 80
@@ -520,17 +521,19 @@ def follow_price(
             if ebay_terms.is_auction_offer(live):
                 still_old(card, old, "It is in an auction.")
                 continue
-            changed = _at_price(live, price)
             group = ebay_quantities.listing_of_group(session, card)
-            if group is not None:
-                # Sent back as it was, eBay would offer the sold ones again.
-                changed["availableQuantity"] = ebay_quantities.still_to_sell(session, card, group, live)
-            ebay.update_offer(token, live["offerId"], changed)
+            if group is None:
+                ebay.update_offer(token, live["offerId"], _at_price(live, price))
+            # Sent back as it was, eBay would offer the sold ones again.
+            elif not send_number(session, ebay, token, card, group, live, partial(_at_price, price_cents=price)):
+                problems.append(f"{card.serial}: eBay has none left to sell. The new price is only in CARDLOT.")
+                session.commit()
+                continue
         except EbayError as refused:
             still_old(card, old, str(refused))
             continue
         audit.log(session, user, "card.ebay_price", "card", card.id, f"{card.serial} at {dollars(price)} on eBay")
-    session.flush()
+        session.commit()  # eBay did it, and the next answer may be slow
     return problems
 
 
@@ -550,6 +553,7 @@ def _save_listing(session: Session, card: Card, listing_id: str, price_cents: in
     """Note the live listing on the card. eBay can be slow, so the card may have left meanwhile (sold at the booth, or
     put in a Whatnot show): it must not come back as Listed, and goes on "Still live on eBay". Says whether it did. So
     does a group with fewer cards left than just went up."""
+    start_transaction(session)  # no copy can sell between this look and the save
     session.refresh(card)
     status = card.status
     on_show = on_open_whatnot_show(session, card)

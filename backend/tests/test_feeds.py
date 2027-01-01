@@ -88,6 +88,23 @@ def test_same_amount_entry_is_suggested_and_one_click_confirms(session, approver
     assert line.status == FeedLineStatus.RECONCILED and expense.status == EntryStatus.RECONCILED
 
 
+def test_a_draft_for_the_same_amount_is_pointed_out_so_it_is_not_booked_twice(session, approver):
+    expenses.record_expense(
+        session,
+        approver,
+        entry_date=date(2026, 12, 14),
+        reference="TEST supplies",
+        category=expenses.ExpenseCategory.SHIPPING_SUPPLIES,
+        amount_cents=2500,
+        payment_method=PaymentMethod.BANK,
+    )
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+    found = feeds.suggest(session, line)
+    assert (found.kind, found.label, found.entry_ids) == ("draft", "TEST supplies", ())
+    assert feeds.approve_suggested_matches(session, approver, line.account_id) == 0
+
+
 def test_split_line_matches_several_entries(session, approver):
     entries = [
         expenses.record_expense(

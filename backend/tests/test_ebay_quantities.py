@@ -11,6 +11,7 @@ from test_ebay_terms import ITEM, AuctionEbay, card_of, put_up, ready_card
 from test_sabo import app_client, connect, list_it
 
 from cardlot.db import session_scope
+from cardlot.ebay import EbayError
 from cardlot.models import Card
 from cardlot.services import ebay_orders
 from cardlot.services.chart import add_recommended_accounts
@@ -27,6 +28,8 @@ class QuantityEbay(AuctionEbay):
         super().__init__()
         self.orders, self.fees = [], []
         self.meanwhile = lambda: None  # what happens here while eBay is slow
+        self.while_changing = []  # the same, one for each new number or price, before eBay has it
+        self.no_answer = False
 
     def changed_orders(self, _token, _since):
         return self.orders
@@ -34,6 +37,17 @@ class QuantityEbay(AuctionEbay):
     def publish_offer(self, token, offer_id):
         self.meanwhile()
         return super().publish_offer(token, offer_id)
+
+    def update_offer(self, token, offer_id, offer):
+        if self.while_changing:
+            self.while_changing.pop(0)()
+        super().update_offer(token, offer_id, offer)
+        if self.no_answer:
+            raise EbayError("", "eBay didn't answer.")
+
+    def withdraw_offer(self, _token, offer_id):
+        self.withdrawn.append(offer_id)
+        self.over(sold=self.offers[0]["listing"].get("soldQuantity", 0))
 
     def sells(self, count):
         """CARDLOT hears of it only when the order comes in."""
@@ -203,3 +217,103 @@ def test_what_ebay_charges_is_asked_without_putting_the_card_up(client, ebay, gr
     assert (ebay.published, card_of(client, group)["status"]) == ([], "hold")
     put_up(client, group, 999, sell_as="auction", days=7, reserve_cents=2000)
     assert (len(ebay.offers), ebay.published) == (1, ["TEST-offer"])
+
+
+def lower_it(client):
+    [row] = client.get(STILL_LIVE).json()
+    return client.post(f"{STILL_LIVE}/{row['id']}/end")
+
+
+def new_price(client, card_id, cents):
+    answer = client.put(f"/api/inventory/cards/{card_id}", json={"listed_price_cents": cents})
+    return answer.json()["ebay_price_problems"]
+
+
+@pytest.mark.parametrize("is_on", [False, True])
+@pytest.mark.parametrize("sold_meanwhile", [1, 2])
+def test_a_copy_that_sells_while_the_number_goes_down_counts_too(client, ebay, group, is_on, sold_meanwhile):
+    put_up(client, group, 500, quantity=5)
+    show = opened(client, client.headers)["id"]
+
+    def sell():
+        answer = client.post(f"{URL}/{show}/sales", json=sale(group, key=f"test-slow-{next(NUMBERS)}"))
+        assert answer.status_code in (200, 201), answer.text
+
+    if is_on:
+        switch_on(client)
+    ebay.while_changing = [sell] * sold_meanwhile
+    sell()
+    if not is_on:
+        assert lower_it(client).status_code == 200
+    left = 4 - sold_meanwhile
+    assert (ebay.offers[0]["availableQuantity"], ebay.withdrawn) == (left, [])
+    assert client.get(STILL_LIVE).json() == []
+    assert card_of(client, group)["ebay_how"] == f"Fixed price, {left} for sale"
+
+
+def test_the_last_copies_sell_while_the_number_goes_down(client, ebay, group):
+    put_up(client, group, 500, quantity=5)
+    ebay.while_changing = [lambda: sold_at_a_show(client, group, times=4)]
+    sold_at_a_show(client, group)
+    assert lower_it(client).status_code == 200
+    assert ebay.withdrawn == ["TEST-offer"]
+    assert client.get(STILL_LIVE).json() == []
+
+
+def test_a_copy_that_sells_while_the_price_changes_counts_too(client, ebay, group):
+    put_up(client, group, 500, quantity=5)
+    ebay.while_changing = [lambda: sold_at_a_show(client, group)]
+    assert new_price(client, group, 600) == []
+    offer = ebay.offers[0]
+    assert (offer["pricingSummary"]["price"]["value"], offer["availableQuantity"]) == ("6.00", 4)
+    assert client.get(STILL_LIVE).json() == []
+
+
+@pytest.mark.parametrize("fails", ["update_offer", "offer"])
+def test_a_number_that_lands_late_stays_on_the_list_until_it_is_right(client, ebay, group, monkeypatch, fails):
+    """A new price sends 5, a copy sells and its 4 lands first, then the 5 lands. And then eBay doesn't answer: about
+    that 5, or when it is asked again."""
+    put_up(client, group, 500, quantity=5)
+    switch_on(client)
+
+    def sell_and_lose_the_answer():
+        sold_at_a_show(client, group)
+        assert ebay.offers[0]["availableQuantity"] == 4
+        if fails == "update_offer":
+            ebay.no_answer = True
+        else:
+            monkeypatch.setattr(ebay, "offer", no_answer)
+
+    def no_answer(*_):
+        raise EbayError("", "eBay didn't answer.")
+
+    ebay.while_changing = [sell_and_lose_the_answer]
+    assert "eBay didn't answer" in new_price(client, group, 600)[0]
+    assert ebay.offers[0]["availableQuantity"] == 5
+    ebay.no_answer = False
+    monkeypatch.undo()
+    [row] = client.get(STILL_LIVE).json()
+    assert row["lower_to"] == 4
+    assert lower_it(client).status_code == 200
+    assert ebay.offers[0]["availableQuantity"] == 4
+
+
+def test_after_a_new_price_cardlot_knows_the_number_on_ebay(client, ebay, group):
+    put_up(client, group, 500, quantity=5)
+    sold_at_a_show(client, group, times=2)
+    assert new_price(client, group, 600) == []
+    assert client.get(STILL_LIVE).json() == []
+    assert card_of(client, group)["ebay_how"] == "Fixed price, 3 for sale"
+    ebay.sells(3)
+    order_comes(client, ebay, 3)
+    assert card_of(client, group)["status"] == "hold"
+
+
+@pytest.mark.parametrize(("sold_there", "is_double"), [(4, False), (5, True)])
+def test_sold_twice_is_only_said_when_ebay_sold_more_than_are_here(client, ebay, group, sold_there, is_double):
+    put_up(client, group, 500, quantity=5)
+    sold_at_a_show(client, group)
+    ebay.sells(sold_there)
+    answer = lower_it(client)
+    assert ("may have sold twice" in answer.text) == is_double
+    assert len(client.get(STILL_LIVE).json()) == is_double

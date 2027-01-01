@@ -9,7 +9,7 @@
 import { dayLabel } from "../../performance/dateRange";
 import { parseDollarsToCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 
-export const MEETING_PLACE = "Meeting place (Lucas's)";
+export const MEETING_PLACE = "Meeting place";
 
 export interface Leg {
   id: string;
@@ -31,12 +31,13 @@ export interface Leg {
 
 /**
  * IRS business standard mileage rate, in tenths of a cent per mile, by the first day it applies.
- * 2026: 72.5¢ Jan–Jun (IR-2025-128), 76¢ Jul–Dec (IR-2026-29). Add a line when the IRS sets a new rate.
+ * 2026: 72.5¢ Jan–Jun (IR-2025-128), 76¢ Jul–Dec (IR-2026-29). 2027: 76.5¢ (IR-2026-155). Add a line when the IRS sets a new rate.
  */
 const RATES: { from: string; tenthsOfCent: number }[] = [
   { from: "2025-01-01", tenthsOfCent: 700 },
   { from: "2026-01-01", tenthsOfCent: 725 },
   { from: "2026-07-01", tenthsOfCent: 760 },
+  { from: "2027-01-01", tenthsOfCent: 765 },
 ];
 
 export function rateFor(date: string): number {
