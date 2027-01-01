@@ -397,3 +397,12 @@ def test_a_lot_that_went_up_without_an_answer_is_noted(client, ebay, cards):
     ebay.loses_answer = True
     up(list_lot(client, cards))
     assert {status for status, _ in states(client, cards)} == {"listed"}
+
+
+def test_a_listing_that_is_taken_over_again_is_not_one_to_end(client, ebay, cards):
+    first = up(list_alone(client, cards[0]))
+    to_hold(client, cards[0])
+    assert len(client.get(STILL_LIVE).json()) == 1
+    assert up(list_alone(client, cards[0]))["listing_id"] == first["listing_id"]
+    assert client.get(STILL_LIVE).json() == []
+    assert ebay.live() == ["CL-000001"]

@@ -118,6 +118,16 @@ def may_be_for_sale(session: Session, card: Card, *, alone: bool) -> bool:
     return made_by_hand or (listing is not None and bool(listing.kind))
 
 
+def on_again(session: Session, card: Card) -> None:
+    """The card was listed again. eBay was asked first whether its old listing is still live: then that one was taken
+    over, and nobody should end it. Otherwise it was over already."""
+    session.flush()
+    for row in session.scalars(_waiting().where(StillLiveOnEbay.card_id == card.id)):
+        if row.ebay_offer_id:
+            session.delete(row)
+    ebay_health.keep_notice(session)
+
+
 def mark_ended(session: Session, user: User, row_id: int) -> None:
     """A person ended the listing on eBay and ticks it off. Shows in History."""
     require(user, "tick off eBay listings", Permission.LIST_ON_EBAY)

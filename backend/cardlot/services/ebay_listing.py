@@ -606,6 +606,8 @@ def note_card(session: Session, card: Card, listing_id: str, price_cents: int | 
         card_leaving(session, [card], Channel.WHATNOT if on_show else card.sold_channel or Channel.NONE)
         if not on_show:  # one on a show stays Listed, as any listed card there does
             card.status = status
+    else:
+        still_live.on_again(session, card)
     return left
 
 
