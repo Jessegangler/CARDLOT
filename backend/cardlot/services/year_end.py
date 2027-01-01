@@ -6,7 +6,7 @@ The year is the business year; "Dec 31" below means its last day.
 
 * profit-and-loss.csv, balance-sheet.csv (Dec 31, with each owner's capital), trial-balance.csv;
 * general-ledger.csv: every booked line of the year, so any number can be traced;
-* cost-of-goods-by-card.csv: each card sold in the year with its price, cost and profit;
+* cost-of-goods-by-card.csv: each card sold or traded away in the year with its price, cost and profit;
 * refunds-and-returns.csv: what was given back or came back in the year, with its date, also for older sales;
 * unsold-inventory.csv: cards in stock on Dec 31, at cost;
 * sales-tax.csv: the figures of each state and filing period, where the business collects sales tax;
@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 from ..models import (
     Account,
     Card,
+    Channel,
     FeedLine,
     JournalEntry,
     JournalLine,
@@ -63,6 +64,7 @@ from . import (
     stock_on_date,
     tax_files,
     tax_filing,
+    trades,
     workers,
 )
 from .kept_files import kept_file
@@ -84,7 +86,7 @@ FILE_GUIDE = {
     "balance-sheet.csv": "Assets, liabilities and each owner's capital on {last}.",
     "trial-balance.csv": "Every account's balance on {last}.",
     "general-ledger.csv": "Every booked line of the year, to trace any number.",
-    "cost-of-goods-by-card.csv": "Each card sold: price, cost and profit.",
+    "cost-of-goods-by-card.csv": "Each card sold or traded away: price, cost and profit.",
     "refunds-and-returns.csv": "Refunds, returns and cancelled sales by date, older sales included.",
     "unsold-inventory.csv": "Cards in stock on {last}, at cost.",
     CONTRACTORS: "What each contractor was paid from Jan 1 to Dec 31, and who may need a 1099-NEC.",
@@ -293,6 +295,22 @@ def _cost_of_goods_by_card(session: Session, first: date, last: date, on_last_da
             "",
         ]
         for sale, item in from_pile
+    ]
+    table += [
+        [
+            out.trade_date.isoformat(),
+            Channel.TRADE.value,
+            "",
+            out.card.serial,
+            out.card.description,
+            "traded away",
+            fmt(out.price_cents),
+            "",
+            fmt(out.cost_cents),
+            "",
+        ]
+        for out in trades.traded_out(session, as_of=last)
+        if first <= out.trade_date <= last
     ]
     return table
 

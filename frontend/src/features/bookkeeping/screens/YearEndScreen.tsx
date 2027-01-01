@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { can } from "../../../lib/whoIsIn";
 import { collectsSalesTax } from "../../../lib/salesTax";
-import { businessYear, getFirstMonth, yearEnd, yearStart } from "../../../lib/businessYear";
+import { getFirstMonth, taxTimeYear, yearEnd, yearStart } from "../../../lib/businessYear";
 import { usesChannel } from "../../../lib/features";
 import { NotAdvice } from "../../papers/NotAdvice";
 import { booksApi } from "../api";
@@ -29,7 +29,7 @@ const LEADS: Record<string, string> = {
 const shareWords = (words: string): string => (words === "1/3" ? "third" : words);
 
 export function YearEndScreen({ isApprover }: ScreenProps) {
-  const [year, setYear] = useState(() => businessYear(todayIso()));
+  const [year, setYear] = useState(() => taxTimeYear(todayIso()));
   const summary = useLoad(() => booksApi.yearEndSummary(year), String(year));
   const download = useAction();
   const yearAction = useAction();
@@ -42,6 +42,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
   const placeSales = Object.entries(s?.place_sales ?? {});
   const lastDay = new Date(`${yearEnd(year)}T12:00:00`);
   const lastMonth = lastDay.toLocaleString("en-US", { month: "long" });
+  const isOver = todayIso() >= yearEnd(year);
   const splitDay = `${lastDay.toLocaleString("en-US", { month: "short" })} ${lastDay.getDate()}`;
 
   return (
@@ -54,7 +55,10 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
             type="number"
             aria-label="Year"
             value={year}
-            onChange={(e) => setYear(Number(e.target.value))}
+            onChange={(e) => {
+              setYear(Number(e.target.value));
+              setSplitDone("");
+            }}
             style={{ width: "90px" }}
           />
         </label>
@@ -163,7 +167,8 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
           {s?.no_split_because ? null : isApprover ? (
             <button
               className="btn"
-              disabled={yearAction.busy}
+              disabled={yearAction.busy || !isOver}
+              title={isOver ? undefined : `${year} ends on ${shortDate(yearEnd(year))}.`}
               onClick={() =>
                 yearAction.run(async () => {
                   const entry = await booksApi.profitSplit(year);
@@ -175,6 +180,11 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
             </button>
           ) : (
             <div className="bkMuted">The approver runs the split.</div>
+          )}
+          {isOver || s?.no_split_because ? null : (
+            <p className="bkMuted">
+              You can split it from {shortDate(yearEnd(year))}, the last day of {year}.
+            </p>
           )}
           {splitDone ? <div className="bkOk">{splitDone}</div> : null}
           <ErrorNote text={yearAction.error} />

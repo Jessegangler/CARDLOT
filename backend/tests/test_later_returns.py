@@ -96,6 +96,25 @@ def test_a_january_return_is_reported_in_january(session, approver):
     assert january[SOLD_TABLE][1:] == [] and january[TAX][1][2:5] == ["-30.00", "0.00", "-5.00"]
 
 
+def test_a_card_traded_away_is_on_the_list_of_cards_sold_also_when_the_trade_is_undone_in_january(session, approver):
+    card = sell(session, approver, group_count=2).items[0].card
+    trade = purchases.record_trade(
+        session,
+        approver,
+        entry_date=SOLD,
+        reference="TEST trade",
+        cards_out=[purchases.TradedCard(card.id, 2500)],
+        cards_in=[purchases.NewCard("TEST theirs", 2500)],
+        post_now=True,
+    ).entry
+    december = package(session, 2026)
+    # 25.00 with its 6% sales tax in it is 23.58.
+    assert december[SOLD_TABLE][-1][:2] == ["2026-12-10", "trade"]
+    assert december[SOLD_TABLE][-1][4:] == ["TEST card", "traded away", "23.58", "", "7.50", ""]
+    entry_undo.reverse_entry(session, approver, trade, JANUARY)
+    assert package(session, 2026) == december
+
+
 @pytest.mark.parametrize("how", ["cancelled", "undone", "one of two", "lost"])
 def test_every_way_back_in_january_leaves_december_alone(session, approver, how):
     sale = sell(session, approver, group_count=3, cards_sold=2)

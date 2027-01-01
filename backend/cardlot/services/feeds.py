@@ -61,8 +61,8 @@ class FeedImportResult:
 
 @dataclass(frozen=True)
 class Suggestion:
-    """B7 B: what the app thinks a line is. ``kind`` is payout, entry, show, transfer, fee, renewal or
-    rule."""
+    """B7 B: what the app thinks a line is. ``kind`` is payout, entry, show, draft, payout_draft,
+    transfer, fee, renewal or rule."""
 
     kind: str
     label: str
@@ -163,8 +163,9 @@ def unclaimed_twin(
 
 def suggest(session: Session, line: FeedLine, user: User | None = None) -> Suggestion | None:
     """B7 B, in this order: 1. a payout ID in the text; 2. a booked entry with the same amount within 3 days;
-    3. a payment at a card show that isn't in the books yet; 4. a transfer or a fee, when a PayPal or Venmo statement
-    says so (#145); 5. what a renewed paper cost (#234), if the ``user`` may see that paper; 6. a saved rule."""
+    3. a payment at a card show that isn't in the books yet; 4. a draft for the same amount, which has to be posted
+    first, or the line would be booked twice; 5. a transfer or a fee, when a PayPal or Venmo statement says so (#145);
+    6. what a renewed paper cost (#234), if the ``user`` may see that paper; 7. a saved rule."""
     payout = _payout_named_in(session, line)
     if payout is not None and payout.entry_id is not None:
         return Suggestion("payout", f"eBay Payout {payout.payout_ref}", entry_ids=(payout.entry_id,))
@@ -177,6 +178,10 @@ def suggest(session: Session, line: FeedLine, user: User | None = None) -> Sugge
     show = _show_to_wrap_up(session, line)
     if show is not None:
         return Suggestion("show", show.name, show_id=show.id)
+    draft = _waiting_draft(session, line)
+    if draft is not None:
+        is_payout = session.scalar(select(Payout.id).where(Payout.entry_id == draft.id)) is not None
+        return Suggestion("payout_draft" if is_payout else "draft", draft.reference)
     transfer = _account_suggested(session, wallet_matching.transfer_account_id(session, line))
     if transfer is not None:
         towards = "to" if line.amount_cents < 0 else "from"
@@ -646,6 +651,23 @@ def _show_to_wrap_up(session: Session, line: FeedLine) -> CardShow | None:
         ):
             return show
     return None
+
+
+def _waiting_draft(session: Session, line: FeedLine) -> JournalEntry | None:
+    """The draft nearest to the line's date with the same amount on its account. Entries only match once posted."""
+    window = (line.line_date - SAME_AMOUNT_WINDOW, line.line_date + SAME_AMOUNT_WINDOW)
+    drafts = session.scalars(
+        select(JournalEntry)
+        .join(JournalLine)
+        .where(
+            JournalLine.account_id == line.account_id,
+            JournalEntry.status == EntryStatus.DRAFT,
+            JournalEntry.entry_date.between(*window),
+        )
+        .group_by(JournalEntry.id)
+        .having(func.sum(JournalLine.debit_cents - JournalLine.credit_cents) == line.amount_cents)
+    )
+    return min(drafts, key=lambda entry: (abs(entry.entry_date - line.line_date), entry.id), default=None)
 
 
 def _matching_rule(session: Session, line: FeedLine) -> MatchRule | None:
