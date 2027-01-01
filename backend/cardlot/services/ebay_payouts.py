@@ -43,10 +43,19 @@ from ..models import (
 from ..money import split_even, split_proportional
 from ..permissions import Permission, may, require
 from . import accounts as acct
-from . import consigned_sales, ebay_group_orders, ebay_matching, ledger, low_value_cards, whatnot_matching
+from . import (
+    consigned_sales,
+    ebay_group_orders,
+    ebay_matching,
+    ledger,
+    low_value_cards,
+    order_refunds,
+    whatnot_matching,
+)
 from .cards import SELLABLE_STATUSES, card_leaving, take_one_sold
 from .ledger import LineInput
 from .named_piles import check_pile
+from .order_refunds import REFUND
 from .payout_deposits import DEPOSIT_LAG, FindDeposit, date_by_bank, named_deposit
 from .show_prices import card_weight
 
@@ -56,7 +65,7 @@ REVIEW_CONSIGNED_REFUND = (
 )
 MAX_TITLE_SUGGESTIONS = 5
 
-ORDER, LABEL, REFUND, HOLD, FEE, PURCHASE, TRANSFER = "order", "label", "refund", "hold", "fee", "purchase", "transfer"
+ORDER, LABEL, HOLD, FEE, PURCHASE, TRANSFER = "order", "label", "hold", "fee", "purchase", "transfer"
 
 
 @dataclass(frozen=True)
@@ -691,6 +700,9 @@ def _post_both(session: Session, user: User | None, payout: Payout) -> None:
     for entry in _entries(session, payout):
         ledger.post_entry(session, user, entry)
     payout.status = PayoutStatus.POSTED
+    session.flush()
+    orders = [(payout.channel, line.order_number) for line in payout.lines if line.kind in (ORDER, REFUND)]
+    order_refunds.put_on_sales(session, orders)
 
 
 def _entries(session: Session, payout: Payout) -> list[JournalEntry]:
