@@ -50,7 +50,7 @@ export function ConnectionNote({ to, what }: { to: Connection; what: string }) {
   if (!now || !usesChannel(to)) return null;
   if (now.state === "not_connected") return <NotConnected kind="connect" what={what} needs={[to]} />;
   if (now.state === "broken") return <BrokenNote to={to} />;
-  if (to === "ebay" && now.unfinished && can("connect")) {
+  if (to === "ebay" && now.unfinished && can("connect") && can("business")) {
     return (
       <div className="not-connected not-connected-service" role="note">
         <div>

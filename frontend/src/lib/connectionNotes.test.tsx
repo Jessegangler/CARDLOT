@@ -84,6 +84,15 @@ describe("The note at the top of an area (#440)", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
+  it("doesn't ask someone to choose the policies who can't save them", async () => {
+    setPermissions(["connect"]);
+    const asked = answers(ebay("connected", true));
+    render(note);
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done));
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
   it("asks before it hides a service nobody uses, and then hides it", async () => {
     answers(ebay("not_connected"));
     const page = render(note);
