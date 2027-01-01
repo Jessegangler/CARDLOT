@@ -118,6 +118,7 @@ _FIELDS: dict[Permission, str] = {
         business.BusinessOut: first_month price_group_tops
         business.SalesTaxRuleOut: percent
         business.UsualFeeIO: fixed_cents
+        alert_emails.TimesIn: quiet_from quiet_to summary_at
         calendar.EventOut: weekdays stop_count title notes location
         calendar.ReminderIO: minutes_before
         card_shows.ChangeOut: was

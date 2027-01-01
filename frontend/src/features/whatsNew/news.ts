@@ -29,7 +29,7 @@ export const NEWS: News[] = [
       "A refund on a card you sold for someone else shows what comes from its owner and what from your fee, before you save it.",
       "Performance no longer counts some eBay and Whatnot fees twice under Fees, and your purchases show under the vendor you typed.",
       "Deleting an event that repeats asks first, because every day of it goes.",
-      "Urgent news can come by email too, such as a card sold twice or a backup that failed. Choose which ones under Settings, Notification settings. Nothing is sent until CARDLOT's own mailbox is set up.",
+      "Urgent news can come by email too, such as a card sold twice or a backup that failed. So can one daily summary of what you haven't read. Choose which ones, when, and your quiet hours under Settings, Notification settings. Nothing is sent until CARDLOT's own mailbox is set up.",
     ],
   },
   {

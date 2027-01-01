@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { AlertAddress } from "./AlertAddress";
+import { EmailHours } from "./EmailHours";
 
-const EMAILS = { can_send: true, address: "test@example.com", confirmed: false, kinds: {} };
+const TIMES = { quiet_from: 21, quiet_to: 8, summary: true, summary_at: 8 };
+const EMAILS = { can_send: true, address: "test@example.com", confirmed: false, kinds: {}, times: TIMES };
 afterEach(cleanup);
 
 const asks = () => ({
@@ -30,4 +32,13 @@ test.each([
   render(<AlertAddress emails={{ ...EMAILS, ...now }} {...asks()} />);
   expect(screen.getByText(words)).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("the summary and the quiet hours are saved together", () => {
+  const change = vi.fn();
+  render(<EmailHours times={TIMES} busy={false} change={change} />);
+  fireEvent.change(screen.getByLabelText("Quiet from"), { target: { value: "22" } });
+  expect(change).toHaveBeenLastCalledWith({ ...TIMES, quiet_from: 22 });
+  fireEvent.click(screen.getByRole("switch", { name: "Daily summary by email" }));
+  expect(change).toHaveBeenLastCalledWith({ ...TIMES, summary: false });
 });

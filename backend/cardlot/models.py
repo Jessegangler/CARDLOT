@@ -1755,6 +1755,21 @@ class AlertChoice(Base):
     since: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # nothing from before is sent
 
 
+class AlertTimes(Base):
+    """When one person wants emails (services/daily_summary.py), in hours of the business's clock."""
+
+    __tablename__ = "alert_times"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    quiet_from: Mapped[int] = mapped_column(Integer)
+    quiet_to: Mapped[int] = mapped_column(Integer)
+    # None: owners get it, others don't.
+    summary: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    summary_at: Mapped[int] = mapped_column(Integer)
+    told_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # the last summary had everything up to here
+    tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AlertEmail(Base):
     """One notice that went to one person by email, or is being tried. Not a foreign key to the notice: that can go
     away by itself, and this has to stay, so nothing is sent twice."""

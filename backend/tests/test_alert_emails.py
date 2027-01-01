@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from cardlot import alert_mailing
 from cardlot.errors import BookkeepingError
 from cardlot.models import AlertAddress, Notification, NotificationRead, NotificationSetting, Role
-from cardlot.services import alert_emails, notifications
+from cardlot.services import alert_emails, daily_summary, notifications
 
 START = datetime(2027, 1, 5, 12, tzinfo=UTC)
 ADDRESS = "https://cards.example.com/"
@@ -41,7 +41,10 @@ def confirmed(session, username, now=START):
 
 @pytest.fixture
 def owner(session):
-    return confirmed(session, "test-approver")
+    """Without quiet hours and a summary: those are in test_daily_summary.py."""
+    user = confirmed(session, "test-approver")
+    daily_summary.save_times(session, user, daily_summary.Times(quiet_from=0, quiet_to=0, summary=False), START)
+    return user
 
 
 def notice(session, kind, minutes=1, title="TEST CL-000001 sold twice for $40.00"):
