@@ -18,7 +18,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .. import us_time
-from ..ebay import CONNECTION_FAILED, EBAY_OFF, HTTP_FORBIDDEN, NOT_APPROVED, SIGN_IN_AGAIN, EbayError
+from ..ebay import CONNECTION_FAILED, EBAY_OFF, HTTP_FORBIDDEN, NOT_APPROVED, SIGN_IN_AGAIN, WRONG_KEYS, EbayError
 from ..models import (
     Card,
     CardStatus,
@@ -53,13 +53,12 @@ SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS, NOTICES, OFF = 
 LISTINGS_ARE_FINE = (PAYOUTS, NOTICES)  # with these, no card can sell twice
 NEEDS_JESSE = (SIGN_IN, KEYS, PERMISSION)  # these never pass by themselves, so they count at once
 AT_ONCE = (*NEEDS_JESSE, OFF)
-KEY_CODES = ("invalid_client", "unauthorized_client")
 KEYS_GONE = "KEYS_GONE"
 REASON_LENGTH = EbayHealth.reason.type.length
 
 FIXES = {
     SIGN_IN: "The approver needs to connect eBay again.",
-    KEYS: "The approver needs to check CARDLOT's eBay keys on the server, then connect eBay again.",
+    KEYS: "The approver needs to check CARDLOT's eBay keys under Settings › Connections.",
     PERMISSION: "The approver needs to add the missing permission to CARDLOT's eBay keys, then connect eBay again.",
     NO_ANSWER: "Check the internet connection. CARDLOT keeps trying.",
     OFF: "Ask whoever runs CARDLOT for you why, and when it goes on again.",
@@ -165,6 +164,17 @@ def forget(session: Session) -> None:
     _drop_notices(session)
 
 
+def disconnected(session: Session) -> None:
+    """A person ended the sign-in, which is no failure. When eBay last answered stays: after the next sign-in, the first
+    check looks that far back for orders. A listing that wouldn't end is still a problem."""
+    row = _the_row(session)
+    if row is None:
+        return
+    row.failing_since, row.kind, row.reason = None, "", ""
+    row.payouts_failing_since, row.payouts_reason, row.not_received_problem = None, "", ""
+    keep_notice(session)
+
+
 def keys_gone(session: Session) -> None:
     """The server started without eBay keys, though eBay was connected before."""
     if session.scalars(select(EbayConnection.id)).first() is not None:
@@ -178,7 +188,7 @@ def _what(problem: EbayError) -> tuple[str, str]:
         return KEYS, str(problem)
     if isinstance(problem.__cause__, token_cipher.InvalidToken):
         return SIGN_IN, "CARDLOT can't open the saved eBay sign-in, as after a move to another computer."
-    if problem.code in KEY_CODES:
+    if problem.code in WRONG_KEYS:
         return KEYS, "CARDLOT's eBay keys changed."
     if problem.code == SIGN_IN_AGAIN:
         return SIGN_IN, "The eBay sign-in ended."

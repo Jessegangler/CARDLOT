@@ -86,6 +86,16 @@ class OutsideAnalytics:
             self._whatnot = whatnot
             self._kept.pop(Source.WHATNOT, None)
 
+    def use_ebay(self, ebay: EbayClient | None) -> None:
+        """The same for eBay."""
+        with self._locks[Source.EBAY]:
+            self._ebay = ebay
+            self.forget_ebay()
+
+    def forget_ebay(self) -> None:
+        """Another sign-in, or none: the figures are about the account from before."""
+        self._kept.pop(Source.EBAY, None)
+
     def has_key(self, source: Source) -> bool:
         return {Source.EBAY: self._ebay, Source.WHATNOT: self._whatnot, Source.YOUTUBE: self._youtube}[
             source

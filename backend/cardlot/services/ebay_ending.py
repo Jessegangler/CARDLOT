@@ -13,7 +13,7 @@ through the eBay client, which keeps to eBay's call limits (ebay_limits.py).
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -205,14 +205,16 @@ def wait_to_end(session: Session, rows: Sequence[StillLiveOnEbay]) -> None:
     session.info.setdefault(WAITING_TO_END, []).extend(rows)
 
 
-def end_after_saving(factory: sessionmaker[Session], ebay: EbayClient) -> None:
+def end_after_saving(factory: sessionmaker[Session], ebay_now: Callable[[], EbayClient | None]) -> None:
     """Every save made with ``factory`` ends, right after it, the listings its cards left behind, when the switch is
-    on. A save that is rolled back ends nothing."""
+    on. A save that is rolled back ends nothing. ``ebay_now`` gives the client in use, which can change while CARDLOT is
+    open (#440)."""
 
     @event.listens_for(factory, "after_commit")
     def _after_commit(session: Session) -> None:
         rows = session.info.pop(WAITING_TO_END, [])
-        if not rows:
+        ebay = ebay_now()
+        if not rows or ebay is None:
             return
         ebay_health.look_now.set()  # eBay may have sold one of them a moment ago
         row_ids = [row.id for row in rows if row.id is not None and row.ebay_offer_id]
