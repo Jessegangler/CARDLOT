@@ -1,11 +1,12 @@
 // The guide behind a Connect button (#440): one step on the screen at a time, with the box for what the person brings
 // back in that same step. Leave and come back, and it opens where it was.
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ComponentType, type FormEvent } from "react";
+import { goTo as openPage, type AppLink } from "../../lib/goTo";
 import type { Connection } from "../../lib/connections";
 import { ErrorNote } from "../bookkeeping/ui";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
-import { loadPlace, savePlace, type ConnectionState } from "./connectionsApi";
+import { loadConnections, loadPlaces, savePlace, type ConnectionState } from "./connectionsApi";
 import { StepPicture, type Picture } from "./StepPicture";
 
 interface Box {
@@ -18,18 +19,37 @@ interface Box {
   send: (typed: string) => Promise<ConnectionState>;
 }
 
+/** A step that needs more than one box. It calls `right` when the person is done there. */
+export interface OwnStepProps {
+  right: () => void;
+}
+
 interface Step {
   title: string;
   text: string;
   open?: { label: string; url: string };
-  picture: Picture;
+  picture?: Picture;
+  /** Something to read or copy for this step. */
+  extra?: ComponentType;
   box?: Box;
+  own?: ComponentType<OwnStepProps>;
+  /** Whoever has to approve you before you can go on. Left at this step, the page says "Waiting for eBay". */
+  waitingFor?: string;
   /** The usual problems, for "I'm stuck". */
   stuck: string[];
 }
 
 export interface Guide {
+  /** Under this name the step is kept. */
+  id: string;
   service: Connection;
+  /** The guide that comes right after this one. */
+  next?: { label: string; guide: () => Guide };
+  /** Instead of "Connect eBay" and "You're connected to eBay", for the keys that come before it. */
+  title?: string;
+  doneTitle?: string;
+  /** A page to go on with at the finish. */
+  after?: { label: string; link: AppLink };
   name: string;
   can: string;
   need: string[];
@@ -38,25 +58,37 @@ export interface Guide {
   /** What the finish says under "You're connected". */
   done: (row: ConnectionState) => string;
   /** The button that opens the guide again once it is connected. */
-  change: string;
-  /** What stops without it, and where the key itself is deleted. */
-  ending: { stops: string; where: string; page: string; url: string };
+  change?: string;
+  /** What stops without it, and how to end it at the other side too. */
+  ending?: { stops: string; there: string; page: string; url: string };
 }
 
 interface Props {
   guide: Guide;
+  /** Opens at this step, or later if they got further. */
+  from?: number;
   close: () => void;
 }
 
-export function ConnectionGuide({ guide, close }: Props) {
-  const place = useLoad(() => loadPlace(guide.service), guide.service);
-  if (place.loading) return <section className="card">Loading…</section>;
+export function ConnectionGuide({ guide, from = 0, close }: Props) {
+  const [now, setNow] = useState({ guide, from });
+  const places = useLoad(loadPlaces, now.guide.id);
+  if (places.loading) return <section className="card">Loading…</section>;
   // Not knowing the step is no reason to keep someone out: they start at the first one.
-  return <GuideSteps guide={guide} close={close} leftAt={Math.min(place.data ?? 0, guide.steps.length)} />;
+  const leftAt = Math.max(now.from, places.data?.[now.guide.id] ?? 0);
+  return (
+    <GuideSteps
+      key={now.guide.id}
+      guide={now.guide}
+      close={close}
+      leftAt={Math.min(leftAt, now.guide.steps.length)}
+      goOnWith={(next) => setNow({ guide: next, from: 0 })}
+    />
+  );
 }
 
 /** Step 0 is what to have at hand, and the one after the last is the finish. */
-function GuideSteps({ guide, close, leftAt }: Props & { leftAt: number }) {
+function GuideSteps({ guide, close, leftAt, goOnWith }: Props & { leftAt: number; goOnWith: (next: Guide) => void }) {
   const [at, setAt] = useState(leftAt);
   const [furthest, setFurthest] = useState(leftAt);
   const [connected, setConnected] = useState<ConnectionState | null>(null);
@@ -69,32 +101,45 @@ function GuideSteps({ guide, close, leftAt }: Props & { leftAt: number }) {
   const goTo = (step: number) => {
     setAt(step);
     setFurthest(Math.max(furthest, step));
-    remember(guide.service, step);
+    remember(guide.id, step);
   };
   const finish = (row: ConnectionState) => {
     setConnected(row);
-    remember(guide.service, 0);
+    remember(guide.id, 0);
   };
+  const title = guide.title ?? `Connect ${guide.name}`;
 
   if (connected) {
     return (
-      <section className="card guide guide-done" aria-label={`Connect ${guide.name}`}>
+      <section className="card guide guide-done" aria-label={title}>
         <span className="connection-sign connection-sign-connected" aria-hidden="true">
           ✓
         </span>
         <h2 className="h2" ref={heading} tabIndex={-1}>
-          You&apos;re connected to {guide.name}
+          {guide.doneTitle ?? `You're connected to ${guide.name}`}
         </h2>
         <p role="status">{guide.done(connected)}</p>
-        <button className="btn" onClick={close}>
-          Done
-        </button>
+        <div className="guide-buttons">
+          {guide.next ? (
+            <button className="btn" onClick={() => guide.next && goOnWith(guide.next.guide())}>
+              {guide.next.label}
+            </button>
+          ) : null}
+          {guide.after ? (
+            <button className="btn2" onClick={() => guide.after && openPage(guide.after.link)}>
+              {guide.after.label}
+            </button>
+          ) : null}
+          <button className={guide.next ? "btn2" : "btn"} onClick={close}>
+            {guide.next ? "Later" : "Done"}
+          </button>
+        </div>
       </section>
     );
   }
   const step = at > 0 ? guide.steps[at - 1] : null;
   return (
-    <section className="card guide" aria-label={`Connect ${guide.name}`}>
+    <section className="card guide" aria-label={title}>
       <div className="guide-top">
         <button className="btn2" onClick={close}>
           ‹ All connections
@@ -107,7 +152,7 @@ function GuideSteps({ guide, close, leftAt }: Props & { leftAt: number }) {
       </div>
       <progress className="guide-progress" max={last} value={at} aria-hidden="true" />
       <h2 className="h2" ref={heading} tabIndex={-1}>
-        {step ? step.title : `Connect ${guide.name}`}
+        {step ? step.title : title}
       </h2>
       {step ? (
         <StepOnScreen
@@ -116,6 +161,7 @@ function GuideSteps({ guide, close, leftAt }: Props & { leftAt: number }) {
           passed={furthest > at}
           back={() => goTo(at - 1)}
           next={(row) => (at < last ? goTo(at + 1) : row && finish(row))}
+          service={guide.service}
           isLast={at === last}
         />
       ) : (
@@ -152,13 +198,16 @@ interface StepProps {
   /** They were further than this before, so its box was right. */
   passed: boolean;
   isLast: boolean;
+  service: Connection;
   back: () => void;
   next: (row: ConnectionState | null) => void;
 }
 
-function StepOnScreen({ step, passed, isLast, back, next }: StepProps) {
+function StepOnScreen({ step, passed, isLast, service, back, next }: StepProps) {
+  const { extra: Extra, own: Own } = step;
+  const { error, run } = useAction();
   const [worked, setWorked] = useState(false);
-  const mayGoOn = !step.box || passed || worked;
+  const mayGoOn = !(step.box || Own) || passed || worked;
   return (
     <>
       <p>{step.text}</p>
@@ -167,7 +216,20 @@ function StepOnScreen({ step, passed, isLast, back, next }: StepProps) {
           {step.open.label} ↗
         </a>
       ) : null}
-      <StepPicture {...step.picture} />
+      {step.picture ? <StepPicture {...step.picture} /> : null}
+      {Extra ? <Extra /> : null}
+      {Own ? (
+        <Own
+          right={() =>
+            void run(async () => {
+              if (!isLast) return next(null);
+              const row = (await loadConnections()).find((each) => each.key === service);
+              if (row) next(row);
+            })
+          }
+        />
+      ) : null}
+      <ErrorNote text={error} />
       {step.box ? (
         <StepBox
           box={step.box}

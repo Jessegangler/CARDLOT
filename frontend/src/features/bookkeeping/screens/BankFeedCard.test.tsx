@@ -123,7 +123,7 @@ describe("Live bank feed", () => {
   it("offers no button before the keys are set, or to anyone but the approver", async () => {
     serverHas("");
     await show();
-    expect(screen.getByText(/Not switched on yet/)).toBeTruthy();
+    expect(screen.getByText(/not connected to your bank yet/)).toBeTruthy();
     expect(button("Connect bank account")).toBeNull();
     cleanup();
     serverHas("production");

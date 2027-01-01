@@ -267,7 +267,13 @@ export class AppLogic {
   /** A page found by name, in the same link shape notifications use; Settings pages pick their tab. */
   openPage(link) {
     if (link.settings) {
-      this.setState({ screen: "settings", settingsTab: link.settings, menu: false, settingsMenu: false });
+      this.setState({
+        screen: "settings",
+        settingsTab: link.settings,
+        connect: null,
+        menu: false,
+        settingsMenu: false,
+      });
       return;
     }
     const o = { screen: link.screen, menu: false, bell: false };
@@ -428,9 +434,16 @@ export class AppLogic {
         this.setState({ settingsMenu: !s.settingsMenu, menu: false, bell: false, themePick: false }),
       closeSettingsMenu: set({ settingsMenu: false, themePick: false }),
       settingsMenuOpen: !!s.settingsMenu,
-      openSettings: (tab) => this.setState({ screen: "settings", settingsTab: tab, settingsMenu: false, menu: false }),
+      openSettings: (tab) =>
+        this.setState({ screen: "settings", settingsTab: tab, connect: null, settingsMenu: false, menu: false }),
       isSettings: s.screen === "settings",
       settingsTab: s.settingsTab || "notifications",
+      // The service whose guide a button elsewhere asked for. Closing the guide goes back to that page.
+      connect: s.connect ?? null,
+      leaveGuide: () => {
+        this.setState({ connect: null });
+        window.history.back();
+      },
       saySettings: (text) => this.say(text),
       setMeName: (name) => {
         this.setState({ meName: name });

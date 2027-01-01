@@ -14,6 +14,8 @@ export const NEWS: News[] = [
     lines: [
       "Sell a card on eBay in an auction, or at a fixed price with offers. Start it now or at a time you pick. Your cards say when their auction ends.",
       "Connect Whatnot under Settings, Connections: four short steps, and a box for the key. Nothing to restart.",
+      "Connect eBay and your bank there too. Each step says what to press, and checks what you paste right away.",
+      "Where something isn't connected yet, a button now opens the right guide.",
     ],
   },
   {
