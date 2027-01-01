@@ -115,12 +115,16 @@ export function countCards(count: number): string {
   return `${count.toLocaleString("en-US")} card${count === 1 ? "" : "s"}`;
 }
 
+/** Who pays to settle up. After a refund it can be the other way around: an owner who got too much (#727). */
+export function doWePay(direction: Direction, openCents: number): boolean {
+  return (direction === "in") === openCents > 0;
+}
+
 /** "We owe them $80.00", seen from our side. */
 export function balanceLabel(direction: Direction, openCents: number | null): string {
   if (openCents === null) return "";
   if (openCents === 0) return "Settled up";
-  const weOwe = (direction === "in") === openCents > 0;
-  return `${weOwe ? "We owe them" : "They owe us"} ${formatCents(Math.abs(openCents))}`;
+  return `${doWePay(direction, openCents) ? "We owe them" : "They owe us"} ${formatCents(Math.abs(openCents))}`;
 }
 
 /** A statement to send to an owner: what sold, what we kept, and what they still get. Names nobody else. Only for someone
@@ -150,7 +154,8 @@ export function statementText(person: Person, today: string, seller: string): st
     .filter((pile) => pile.lost_owed_cents)
     .map((pile) => `${pile.name}: ${countCards(pile.lost)} lost with us, yours ${cents(pile.lost_owed_cents)}`);
   const leftByCount = piles.filter((pile) => pile.left).map((pile) => `${pile.name}: ${countCards(pile.left)}`);
-  const paid = person.payments.map((each) => `${dayLabel(each.paid_date)}: paid ${cents(each.amount_cents)}`);
+  const paidOrBack = (amount = 0) => (amount < 0 ? `you paid back ${cents(-amount)}` : `paid ${cents(amount)}`);
+  const paid = person.payments.map((each) => `${dayLabel(each.paid_date)}: ${paidOrBack(each.amount_cents)}`);
   const unsold = cards.filter((card) => card.state === "open").map((card) => card.description);
   const part = (title: string, lines: string[]) => (lines.length ? ["", title, ...lines] : []);
   const open = Math.abs(person.openCents ?? 0);

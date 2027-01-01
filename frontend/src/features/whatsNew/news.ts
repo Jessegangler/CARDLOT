@@ -12,6 +12,7 @@ export const NEWS: News[] = [
   {
     day: "2027-01-01",
     lines: [
+      "When a refund leaves someone whose cards you sell owing you money, record what they pay back under Inventory, Consignment.",
       "Sell a card on eBay in an auction, or at a fixed price with offers. Start it now or at a time you pick. Your cards say when their auction ends.",
       "Connect Whatnot under Settings, Connections: four short steps, and a box for the key. Nothing to restart.",
       "Connect eBay and your bank there too. Each step says what to press, and checks what you paste right away.",

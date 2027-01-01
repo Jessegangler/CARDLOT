@@ -302,28 +302,32 @@ def pay(
     amount_cents: int,
     payment_method: acct.PaymentMethod,
     paid_date: date,
+    is_back: bool = False,
     post_now: bool = False,
 ) -> ConsignmentPayment:
-    """In: we pay an owner what we owe them. Out: a seller pays us. The entry is on the money account, so the bank line
-    is matched to it in Reconcile."""
+    """In: we pay an owner what we owe them. Out: a seller pays us. ``is_back`` is the other way around, for what was
+    paid too much, as after a refund (#727). The entry is on the money account, so the bank line is matched to it in
+    Reconcile."""
     require(user, "record consignment payments", Permission.BUY)
     contact = session.get(Contact, contact_id)
     if contact is None:
         raise NotFound("This contact isn't in CARDLOT any more. Nothing was changed. Load this page again.")
-    # What we owe an owner can go on a credit card; what a seller owes us can't come in on one.
-    pays_with_card = direction == IN and payment_method.money_account_id is not None
+    # What we pay can go on a credit card; what we are paid can't come in on one.
+    we_pay = (direction == IN) != is_back
+    pays_with_card = we_pay and payment_method.money_account_id is not None
     if not pays_with_card and not acct.can_be_paid_into(session, payment_method):
         raise BookkeepingError(f"This can't be paid by {acct.payment_name(session, payment_method)}.")
-    open_cents = balances(session, direction).get(contact_id, 0)
+    open_cents = balances(session, direction).get(contact_id, 0) * (-1 if is_back else 1)
     if not 0 < amount_cents <= open_cents:
         raise BookkeepingError(f"Type an amount up to what is still open: {dollars(max(open_cents, 0))}.", Figures.COST)
     money = acct.payment_account_id(session, payment_method)
     if direction == IN:
-        debit, credit = account_id(session, acct.OWED_TO_CONSIGNORS), money
-        reference = f"Paid {contact.name} for consigned cards"
+        owed, about = account_id(session, acct.OWED_TO_CONSIGNORS), "consigned cards"
     else:
-        debit, credit = money, acct.account_id(session, acct.ACCOUNTS_RECEIVABLE)
-        reference = f"{contact.name} paid for our cards"
+        owed, about = acct.account_id(session, acct.ACCOUNTS_RECEIVABLE), "our cards"
+    debit, credit = (owed, money) if we_pay else (money, owed)
+    back = " back" if is_back else ""
+    reference = f"Paid {contact.name}{back} for {about}" if we_pay else f"{contact.name} paid{back} for {about}"
     entry = book(
         session,
         user,
@@ -339,7 +343,7 @@ def pay(
         contact_id=contact_id,
         direction=direction,
         paid_date=paid_date,
-        amount_cents=amount_cents,
+        amount_cents=-amount_cents if is_back else amount_cents,
         payment_method=payment_method.value,
         entry=entry,
     )

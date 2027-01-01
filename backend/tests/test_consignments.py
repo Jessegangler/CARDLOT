@@ -151,6 +151,24 @@ def test_paying_the_owner_clears_what_we_owe(session, approver, theirs):
     assert owed(session) == 8000 == -in_books(session, "2240")
 
 
+def test_an_owner_who_was_paid_before_a_refund_pays_it_back(session, approver, theirs):
+    sale = sell(session, approver, theirs.cards[0].card)
+    paid = {"contact_id": theirs.contact_id, "direction": IN, "payment_method": PaymentMethod.BANK, "paid_date": LATER}
+    with pytest.raises(BookkeepingError, match=r"\$0.00"):
+        consignments.pay(session, approver, amount_cents=8000, is_back=True, **paid)  # nothing to pay back yet
+    consignments.pay(session, approver, amount_cents=8000, post_now=True, **paid)
+    refunds = [problems.ItemRefund(sale.items[0].id, 10000)]
+    problems.refund_sale(session, approver, sale_id=sale.id, entry_date=LATER, refunds=refunds, post_now=True)
+    assert owed(session) == -8000
+    with pytest.raises(BookkeepingError, match=r"\$80.00"):
+        consignments.pay(session, approver, amount_cents=8001, is_back=True, **paid)
+    back = consignments.pay(session, approver, amount_cents=8000, is_back=True, post_now=True, **paid)
+    assert lines_by_account(back.entry) == {"JLJCARDLOT LLC": 8000, "2240": -8000}
+    assert owed(session) == 0 == in_books(session, "2240")
+    entry_undo.reverse_entry(session, approver, back.entry, LATER)
+    assert owed(session) == -8000 == -in_books(session, "2240")
+
+
 def test_refunds_come_off_both_parts_and_a_card_that_never_came_back_is_still_owed(session, approver, theirs):
     sale = sell(session, approver, theirs.cards[0].card)
     [item] = sale.items

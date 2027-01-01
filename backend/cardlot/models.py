@@ -571,8 +571,9 @@ class ConsignmentCard(Base):
 
 
 class ConsignmentPayment(Base):
-    """Money that settled consignment sales: we paid an owner (in), or a seller paid us (out). It goes with its draft
-    entry, and stops counting when a posted one is reversed."""
+    """Money that settled consignment sales: we paid an owner (in), or a seller paid us (out). Below zero: it
+    went back, because too much was paid. It goes with its draft entry, and stops counting when a posted one is
+    reversed."""
 
     __tablename__ = "consignment_payments"
 
