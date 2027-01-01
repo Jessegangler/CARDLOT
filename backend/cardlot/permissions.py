@@ -260,6 +260,7 @@ _ROUTES: dict[Permission, str] = {
         U /users/me/notification-settings
         G /users/me/alert-emails
         U /users/me/alert-emails
+        U /users/me/alert-emails/times
         P /users/me/alert-emails/code
         P /users/me/alert-emails/confirm
         G /business

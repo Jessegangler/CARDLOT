@@ -1,11 +1,9 @@
 // Settings › Account and password (#146). The name is saved with PATCH /api/users/me. The password form calls
 // POST /api/auth/change-password, which needs the current password and signs out your other sessions; it stays
-// greyed out while sign-in is switched off for testing (signInOn, from /api/auth/me). Email summaries have nothing
-// behind them yet.
+// greyed out while sign-in is switched off for testing (signInOn, from /api/auth/me).
 
 import { useState } from "react";
 import { ApiError, patchJson, postJson } from "../../lib/apiClient";
-import { NotConnected } from "../../lib/NotConnected";
 import { MIN_PASSWORD_LENGTH } from "../../lib/passwordRules";
 import { EmailAddress } from "./EmailAddress";
 import { SecondStep } from "./SecondStep";
@@ -147,17 +145,6 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
           </button>
         </div>
       )}
-
-      <div className="set-row">
-        <div>
-          <b>Email summaries</b>
-        </div>
-      </div>
-      <NotConnected
-        kind="build"
-        what="A daily or weekly email of what you missed will be set here."
-        needs="an email service"
-      />
 
       <div className="set-row">
         <div>

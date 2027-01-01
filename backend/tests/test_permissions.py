@@ -228,6 +228,7 @@ FOR_ALL_THREE = """
     DELETE /users/me/picture
     PUT /users/me/notification-settings
     PUT /users/me/alert-emails
+    PUT /users/me/alert-emails/times
     POST /users/me/alert-emails/code
     POST /users/me/alert-emails/confirm
     POST /notifications/read

@@ -6,7 +6,8 @@ import { usesFor } from "../../lib/features";
 import { NotConnected } from "../../lib/NotConnected";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { AlertAddress } from "./AlertAddress";
-import { loadAlertEmails, saveAlertEmails, sendAlertCode, confirmAlertCode } from "./alertEmailsApi";
+import { EmailHours } from "./EmailHours";
+import { loadAlertEmails, saveAlertEmails, saveEmailTimes, sendAlertCode, confirmAlertCode } from "./alertEmailsApi";
 import { Toggle } from "./Toggle";
 import { loadNoticeKinds, saveNoticeKinds, type NoticeKind } from "./usersApi";
 
@@ -47,6 +48,11 @@ export function NotificationsTab({ say }: { say: (text: string) => void }) {
           say("Your address is confirmed.");
           emails.reload();
         }}
+      />
+      <EmailHours
+        times={byEmail.times}
+        busy={save.busy}
+        change={(times) => save.run(() => saveEmailTimes(times), emails.reload)}
       />
       <table className="set-table">
         <thead>
@@ -96,10 +102,7 @@ export function NotificationsTab({ say }: { say: (text: string) => void }) {
         out after five minutes, unless you read the notice here first. It says what happened, without amounts, cards or
         buyers.
       </div>
-      <NotConnected
-        kind="build"
-        what="Alerts on your phone, quiet hours and a daily summary by email will be set here."
-      />
+      <NotConnected kind="build" what="Alerts on your phone will be set here." />
     </section>
   );
 }

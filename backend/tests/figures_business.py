@@ -844,6 +844,10 @@ def _own(shop: Business) -> list[Call]:
         Call("POST /notifications/read", body={"notification_ids": [1, 2, 3], "read": True}),
         Call("PUT /users/me/notification-settings", body={"kinds": [{"kind": "ebay_sold", "shown": False}]}),
         Call("PUT /users/me/alert-emails", body={"kinds": {"ebay_sold_twice": False}}),
+        Call(
+            "PUT /users/me/alert-emails/times",
+            body={"quiet_from": 21, "quiet_to": 8, "summary": True, "summary_at": 9},
+        ),
         Call("POST /users/me/alert-emails/code", fails=(400,)),
         Call("POST /users/me/alert-emails/confirm", body={"code": "000000"}, fails=(400,)),
         Call("PUT /users/me/views/{view}", {"view": "inventory"}, body={"columns": ["serial"]}),

@@ -46,6 +46,7 @@ URGENT = {
 # These last until someone acts, and can be said again meanwhile. One email a day is enough.
 LASTING = (notifications.EBAY_LISTING_NOT_ENDED, notifications.BANK_FEED_STOPPED, notifications.BACKUP_FAILED)
 WAIT = timedelta(minutes=5)  # what fixes itself by then sends nothing
+ALSO_AT_NIGHT = (notifications.EBAY_SOLD_TWICE,)
 TOO_OLD = timedelta(days=1)  # after that the bell is enough
 MOST_A_DAY = 20
 MOST_TRIES = 6
@@ -55,7 +56,7 @@ CODE_WORKS_FOR = timedelta(hours=1)
 MOST_CODES = 3  # in that time, so nobody's mailbox is flooded
 MOST_WRONG = 5
 CODE_SUBJECT = "Your CARDLOT code"
-CODE_MAIL = """Type this code in CARDLOT, under Settings, Notifications, to get emails at this address:
+CODE_MAIL = """Type this code in CARDLOT, under Settings, Notification settings, to get emails at this address:
 
 {code}
 
@@ -67,7 +68,7 @@ MAIL = """{business} needs you in CARDLOT:
 
 The details are under the bell: {address}
 
-You choose which of these emails you get under Settings, Notifications.
+You choose which of these emails you get under Settings, Notification settings.
 """
 
 
@@ -76,7 +77,8 @@ class Mail:
     to: str
     subject: str
     text: str
-    row_ids: tuple[int, ...]
+    row_ids: tuple[int, ...] = ()  # of the urgent news in it
+    summary_for: int | None = None  # whose daily summary it is (daily_summary.py)
 
 
 # Whose mailbox it is
@@ -135,10 +137,8 @@ def choices(session: Session, user: User) -> dict[str, bool]:
     """Each urgent kind this person may see, and whether they want an email. Owners do until they say no, here or
     under the bell."""
     saved = {row.kind: row.wanted for row in _saved(session, user)}
-    is_owner, hidden = _is_owner(session, user), notifications.hidden_kinds(session, user)
-    return {
-        kind: saved.get(kind, is_owner and kind not in hidden) for kind in URGENT if notifications.may_see(user, kind)
-    }
+    owns, hidden = is_owner(session, user), notifications.hidden_kinds(session, user)
+    return {kind: saved.get(kind, owns and kind not in hidden) for kind in URGENT if notifications.may_see(user, kind)}
 
 
 def choose(session: Session, user: User, wanted_by_kind: dict[str, bool], now: datetime) -> None:
@@ -163,7 +163,7 @@ def _saved(session: Session, user: User) -> list[AlertChoice]:
     return list(session.scalars(select(AlertChoice).where(AlertChoice.user_id == user.id)))
 
 
-def _is_owner(session: Session, user: User) -> bool:
+def is_owner(session: Session, user: User) -> bool:
     owns = select(Owner.id).where(Owner.user_id == user.id)
     return user.role == Role.APPROVER or session.scalars(owns).first() is not None
 
@@ -175,12 +175,17 @@ def take_due(session: Session, now: datetime, address: str) -> list[Mail]:
     """One email for everyone who has news, with all of it. Each is written down before it is sent, so a crash never
     sends it over and over. Save, send them, and then call ``sent`` for those that went out."""
     mails = []
+    from .daily_summary import is_quiet  # imported here: it needs this module
+
     for row, user in session.execute(select(AlertAddress, User).join(User, User.id == AlertAddress.user_id)).all():
         if not confirmed_address(session, user) or auth.why_shut(session, user):
             continue
         if _sent_today(session, user, now) >= MOST_A_DAY:
             continue
-        rows = [_write_down(session, user, notice, now) for notice in _news(session, row, user, now)]
+        news = _news(session, row, user, now)
+        if news and is_quiet(session, user, now):
+            news = [notice for notice in news if notice.kind in ALSO_AT_NIGHT]
+        rows = [_write_down(session, user, notice, now) for notice in news]
         if rows:
             session.flush()
             kinds = list(dict.fromkeys(each.kind for each in rows))

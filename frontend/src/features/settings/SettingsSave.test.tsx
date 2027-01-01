@@ -9,6 +9,14 @@ const reply = (body: unknown, status = 200) =>
 
 const ACTIVE = { switched_off: false, last_sign_in_at: null, open_todos: 0 };
 
+const EMAILS = {
+  can_send: false,
+  address: "",
+  confirmed: false,
+  kinds: { backup_failed: true },
+  times: { quiet_from: 21, quiet_to: 8, summary: true, summary_at: 8 },
+};
+
 describe("Settings that save (#146)", () => {
   const say = vi.fn();
   let users: { id: number; username: string; display_name: string; role: string; business_role_id: null }[];
@@ -48,6 +56,7 @@ describe("Settings that save (#146)", () => {
         if (refuse) return reply({ detail: refuse }, 400);
         const body = init.body ? JSON.parse(String(init.body)) : null;
         if (path === "/api/users") return reply(users);
+        if (path === "/api/users/me/alert-emails") return reply(EMAILS);
         if (path === "/api/people") return reply({ people: users.map((u) => ({ ...u, ...ACTIVE })), invitations: [] });
         if (path === "/api/roles") return reply(roles);
         if (path === "/api/connections/states") return reply([]);
