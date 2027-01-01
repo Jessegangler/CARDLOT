@@ -5,7 +5,7 @@ description: How to merge a pull request in CARDLOT. Open it before you merge an
 
 # Merge a pull request
 
-**Start on Haiku.** Haiku merges what goes through cleanly, and never changes a file. Anything else moves up (below).
+**Start on Haiku.** It merges what goes through cleanly, and never changes a file. Anything else moves up (below).
 
 1. **Codex wrote it?** Go to "Codex's pull requests".
 2. **Look at the list of changed files,** not the whole change. Real names, orders, bank lines or keys in it? Don't merge.
@@ -16,9 +16,7 @@ description: How to merge a pull request in CARDLOT. Open it before you merge an
 4. **Are GitHub's checks green?** They are the full test run, so don't run the tests again. GitHub picks the checks from the
    files that changed: "skipped" counts as green when the short check named `changes` is green, and a change to notes
    only (`.md`) has none. Still running? Do something else, and don't keep looking.
-5. **Squash-merge it.** No review report. Did it finish an issue? "Closes #123" in the description closes it by itself.
-
-Once a second look said yes, either of you may merge.
+5. **Squash-merge it,** also when someone else wrote it. No review report.
 
 ## When it doesn't go cleanly
 

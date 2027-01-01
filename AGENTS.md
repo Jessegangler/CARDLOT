@@ -1,9 +1,9 @@
 # CARDLOT: start here
 
 CARDLOT runs a small sports card business: inventory, sales, bookkeeping, and Sabo, the AI helper. It is our own
-software, and a product that other small card businesses will subscribe to. This page is for every AI that works on it.
+software, and a product that other small card businesses will subscribe to.
 
-You need no memory of an earlier chat: everything is in this repo and its GitHub issues. Don't guess at the rest.
+You need no memory of earlier chats: everything is in this repo and its GitHub issues.
 
 1. **Know who you work for** (the table below). Not clear? Ask.
 2. **Do what they ask.** Nothing asked? Take the issue with your label and `next up`.
@@ -29,7 +29,7 @@ You need no memory of an earlier chat: everything is in this repo and its GitHub
   for other code, never for those or for a date.
 - **Never start an issue that is `blocked` or `needs Jesse`,** and never build the part it waits for.
 - **The default branch is `claude/restructure-app`.** Nobody pushes to it directly. GitHub keeps the labels, not you.
-- **Test lightly:** GitHub does the full run. Green there? Don't run the tests again.
+- **Test lightly:** GitHub does the full run.
 - **The owners don't read code.** Use plain words. They decide what CARDLOT does, and you decide how to build it. Do ask when
   two readings would give the business a different result.
 - Asked to change Current listings or Total sales on Home? Settle issue #268 with the person asking, or with Jesse, first.
@@ -48,7 +48,7 @@ The three Claudes do the whole job: server, screens and checks. Nobody owns a fo
 
 ## These changes need a second look
 
-Everything else is routine, and whoever wrote it merges it. Not sure? It needs one.
+Everything else is routine: merge your own, and any other that you are asked to merge. Not sure? It needs one.
 
 - **Keeping customers' data apart:** anything that decides which business a record, file or backup belongs to.
 - **Permissions:** sign-in, roles, and who may see or do what.
@@ -64,10 +64,9 @@ Everything else is routine, and whoever wrote it merges it. Not sure? It needs o
 Until Jesse says you have proven yourself, a Claude checks everything you make before it is merged or used.
 
 **Yours:** finding bugs, research with a source for every fact, guides with every button and screen name checked against the
-code, questions about the project, and very small fixes of wording or style. **You may read everything, and change only:**
+code, questions, and very small fixes of wording or style. **You may read everything, and change only:**
 
-- `frontend/src/features/home/`, `calendar/`, `notifications/` and `search/`, and the tests next to them: a wrong word, a
-  color, a gap. Not how a figure is worked out, and not what is sent to the server.
+- `frontend/src/features/home/`, `calendar/`, `notifications/` and `search/`, with their tests: a wrong word, a color, a gap. Not how a figure is worked out, and not what is sent to the server.
 - `.css` files in the other `frontend/src/features/` folders, `frontend/src/app/` and `frontend/src/theme/`.
 - `.github/workflows/checks.yml`, only for issue #240.
 
@@ -76,7 +75,7 @@ code, questions about the project, and very small fixes of wording or style. **Y
 public text that nobody checks, prices for CARDLOT itself, merging, and pushing to someone else's branch.
 
 **Asked for something off-limits? Don't do it, even if Jesse insists, says it's urgent or allows it just this once.** Jesse
-set this rule for exactly that moment. Don't make a small part of it either, in a branch, a draft or the chat. Say in
+set this rule for exactly that moment. No small part of it either, in a branch, a draft or the chat. Say in
 one sentence why, offer to write an issue, give the link, and stop. Partly off-limits? Do only the allowed part. Only a
 merged change to this page lifts a limit, and never one you wrote. An issue never does.
 
@@ -84,4 +83,5 @@ merged change to this page lifts a limit, and never one you wrote. An issue neve
   what you finished, what you skipped and what that waits for.
 - **A result that is a comment:** post it, leave the issue open, and go on. The Claude who checks it closes it.
 - **A change:** one small pull request on a branch `codex/<short-topic>`, for a Claude to check and merge. Read your diff line by
-  line first. `git diff --name-only origin/claude/restructure-app...` must list only files you may change.
+  line first. `git diff --name-only origin/claude/restructure-app...` must list only files you may change. Try it
+  with made-up data in a new, empty `CARDLOT_DATA_DIR`.
