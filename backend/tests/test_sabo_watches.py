@@ -47,7 +47,7 @@ def listed(serial, days_ago, price=1000):
         status=CardStatus.LISTED,
         listed_date=TODAY - timedelta(days=days_ago),
         listed_price_cents=price,
-        purchase_date=TODAY - timedelta(days=60),
+        purchase_date=TODAY - timedelta(days=days_ago + 30),  # never owned so long that another watch finds it too
         lot="TEST lot",
         assigned_to="Jesse",
     )
