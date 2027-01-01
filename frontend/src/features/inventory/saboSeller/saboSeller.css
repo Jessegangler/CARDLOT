@@ -112,6 +112,13 @@
 .saboSeller-listing > label:not(.saboSeller-photo) {
   flex: 0 1 180px;
 }
+.saboSeller-listing > label.saboSeller-tick {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+}
 .saboSeller-photo {
   position: relative;
   width: 64px;

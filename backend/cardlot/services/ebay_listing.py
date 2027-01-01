@@ -18,14 +18,14 @@ from ..db import start_transaction
 from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayError
 from ..errors import BookkeepingError, Figures
 from ..models import Card, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
-from ..money import dollars, fmt, to_cents
+from ..money import dollars, to_cents
 from ..permissions import Permission, require
-from . import business, card_photos, ebay_account, ebay_listing_text, restore_pending, still_live
+from . import business, card_photos, ebay_account, ebay_listing_text, ebay_terms, restore_pending, still_live
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
 from .cards import card_leaving
 from .ebay_ending import is_live_offer, on_open_whatnot_show
-from .price_check import LOWEST_PRICE_CENTS
+from .ebay_terms import LOWEST_PRICE_CENTS, Terms
 
 MAX_TITLE_LENGTH = 80
 REAL_SITE = "production"
@@ -136,8 +136,9 @@ CONDITION_IDS = {
 class Listed:
     listing_id: str
     url: str
-    price_cents: int
+    price_cents: int  # an auction starts at it
     is_test: bool  # on eBay's pretend site: the card itself is left as it was
+    how: str = ""  # "Auction, ends Sunday 8:00 PM", or "" for sale at a fixed price
 
 
 def list_card(
@@ -145,22 +146,24 @@ def list_card(
     ebay: EbayClient,
     user: User,
     card: Card,
-    price_cents: int,
+    terms: Terms,
     condition: Condition,
     files_dir: Path | None,
     shipping_policy_id: str = "",
+    is_usual: bool = False,
 ) -> Listed:
     """``shipping_policy_id``: one of the seller's other shipping policies on eBay, for this listing only. Left out,
-    the usual one saved in the listing settings is used."""
+    the usual one saved in the listing settings is used. ``is_usual``: the listing form starts this way from now on."""
     require(user, "list cards on eBay", Permission.LIST_ON_EBAY)
     restore_pending.check_ebay_allowed(session)
-    if price_cents < LOWEST_PRICE_CENTS:
-        raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.", Figures.TYPED)
+    ebay_terms.check(terms)
     with _one_at_a_time:
         session.refresh(card)
         missing = what_is_missing(session, ebay, card)
         if missing:
             raise BookkeepingError(" ".join(missing))
+        if is_usual:
+            ebay_terms.save_usual_way(session, user, terms)
         session.commit()  # nothing may hold the database while eBay is slow: a sale at the booth must still save
         connected = ebay_account.connection(session, ebay)
         assert connected is not None  # what_is_missing checked it
@@ -168,19 +171,23 @@ def list_card(
         token = ebay_account.seller_token(session, ebay)
         shipping = _shipping_policy(ebay, token, connected, shipping_policy_id)
         text = ebay_listing_text.listing_text(session)
-        published = _publish(ebay, token, connected, card, price_cents, condition, photos, shipping, text)
-        listing_id, live_price_cents = published.listing_id, published.price_cents
+        published = _publish(ebay, token, connected, card, terms, condition, photos, shipping, text)
+        listing_id, live_price_cents = published.listing_id, ebay_terms.price_of(published.offer)
         is_test = ebay.environment != REAL_SITE
         left = False
         if not is_test:
             left = _save_listing(session, card, listing_id, live_price_cents, published.offer_id)
+            ebay_terms.keep(session, listing_id, published.offer, is_new=published.is_new)
+        how = ebay_terms.words_by_card(session, [card.id]).get(card.id, "")
         detail = f"{card.serial} at {dollars(live_price_cents)}, {ebay.environment} item {listing_id}"
+        if ebay_terms.is_auction_offer(published.offer):
+            detail += ", auction"
         audit.log(session, user, "card.list_ebay", "card", card.id, detail)
         # Saved before the next click can get in: the listing is already live.
         session.commit()
     if left:
         raise BookkeepingError(_left_words(card))
-    return Listed(listing_id, ebay.listing_url(listing_id), live_price_cents, is_test)
+    return Listed(listing_id, ebay.listing_url(listing_id), live_price_cents, is_test, how)
 
 
 def list_again(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> Listed:
@@ -196,18 +203,21 @@ def list_again(session: Session, ebay: EbayClient | None, user: User, row_id: in
             raise BookkeepingError("This card can't be listed again any more: it left, or is listed already.")
         card, token = row.card, ebay_account.seller_token(session, ebay)
         offer = ebay.offer(token, row.ebay_offer_id)
-        listing_id = (
-            offer["listing"]["listingId"] if is_live_offer(offer) else ebay.publish_offer(token, row.ebay_offer_id)
-        )
-        price_cents = to_cents(offer["pricingSummary"]["price"]["value"])
+        is_new = not is_live_offer(offer)
+        if is_new and offer.pop("listingStartDate", None):  # that time is over: it starts now
+            ebay.update_offer(token, row.ebay_offer_id, _to_send_back(offer))
+        listing_id = ebay.publish_offer(token, row.ebay_offer_id) if is_new else offer["listing"]["listingId"]
+        price_cents = ebay_terms.price_of(offer)
         left = _save_listing(session, card, listing_id, price_cents, row.ebay_offer_id)
+        ebay_terms.keep(session, listing_id, offer, is_new=is_new)
+        how = ebay_terms.words_by_card(session, [card.id]).get(card.id, "")
         detail = f"{card.serial} at {dollars(price_cents)}, again, item {listing_id}"
         audit.log(session, user, "card.list_ebay", "card", card.id, detail)
         # Saved before the next click can get in: the listing is already live.
         session.commit()
     if left:
         raise BookkeepingError(_left_words(card))
-    return Listed(listing_id, ebay.listing_url(listing_id), price_cents, is_test=False)
+    return Listed(listing_id, ebay.listing_url(listing_id), price_cents, is_test=False, how=how)
 
 
 @dataclass(frozen=True)
@@ -238,6 +248,7 @@ class Preview:
     required_known: bool  # False until eBay has answered once: then nothing is known to be required
     missing: list[str]  # each thing to fix before it can be listed; listing is refused with the same words
     to_fill: list[MissingDetail]  # the ones of these that can be typed right there
+    usual_way: dict[str, Any]  # how the business usually sells: what the form starts with
 
 
 def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Preview:
@@ -264,6 +275,7 @@ def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Pr
             for name in _missing_details(card, required)
             if name in DETAIL_FIELDS
         ],
+        usual_way=ebay_terms.usual_way(session),
     )
 
 
@@ -346,7 +358,8 @@ def _shipping_policy(ebay: EbayClient, token: str, connected: EbayConnection, as
 class _Published:
     offer_id: str
     listing_id: str
-    price_cents: int
+    offer: dict[str, Any]
+    is_new: bool  # not one that was live already
 
 
 def _publish(
@@ -354,32 +367,37 @@ def _publish(
     token: str,
     connected: EbayConnection,
     card: Card,
-    price_cents: int,
+    terms: Terms,
     condition: Condition,
     photos: list[card_photos.PhotoFile],
     shipping_policy_id: str,
     text: str,
 ) -> _Published:
-    """The listing's offer, eBay item number and price. When an earlier try stopped halfway, this carries on from where
+    """The listing's offer and eBay item number. When an earlier try stopped halfway, this carries on from where
     it got to; a listing that did go live is taken over as it is, instead of made twice."""
     offers = ebay.offers_for(token, card.serial)
     live = next((offer for offer in offers if is_live_offer(offer)), None)
     if live:
-        live_price_cents = to_cents(live["pricingSummary"]["price"]["value"])
-        return _Published(live["offerId"], live["listing"]["listingId"], live_price_cents)
+        return _Published(live["offerId"], live["listing"]["listingId"], live, is_new=False)
     image_urls = [ebay.upload_image(token, photo.data, photo.content_type) for photo in photos]
     ebay.save_item(token, card.serial, item_details(card, condition, image_urls, text))
-    offer = offer_details(connected, card, price_cents, shipping_policy_id)
-    if offers:
-        offer_id = offers[0]["offerId"]
+    offer = offer_details(connected, card, terms, shipping_policy_id)
+    # eBay never changes the format of an offer, so an auction doesn't carry on from a fixed price.
+    begun = next((each for each in offers if each.get("format") == offer["format"]), None)
+    if begun:
+        offer_id = begun["offerId"]
         ebay.update_offer(token, offer_id, offer)
     else:
         offer_id = ebay.create_offer(token, offer)
-    return _Published(offer_id, ebay.publish_offer(token, offer_id), price_cents)
+    return _Published(offer_id, ebay.publish_offer(token, offer_id), offer, is_new=True)
 
 
 # Fields eBay answers with that an offer sent back must not carry.
 READ_ONLY_OFFER_FIELDS = ("offerId", "status", "statusReason", "listing")
+
+
+def _to_send_back(offer: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in offer.items() if key not in READ_ONLY_OFFER_FIELDS}
 
 
 def follow_price(
@@ -388,7 +406,8 @@ def follow_price(
     """When a listed card's asking price changes in CARDLOT, one at a time or in bulk, change it on eBay too (#228).
     ``changed``: each card with its asking price before. Gives back what went wrong, one line per card, each saying the
     eBay price is still the old one; nothing comes back when all went through or nothing was on eBay. updateOffer
-    replaces the whole offer, so the live offer is sent back whole, with only its price changed."""
+    replaces the whole offer, so the live offer is sent back whole, with only its price changed. A running auction is
+    never changed (#477)."""
     moved = [
         (card, old)
         for card, old in changed
@@ -397,6 +416,12 @@ def follow_price(
     if not moved or ebay is None or ebay_account.connection(session, ebay) is None:
         return []
     problems: list[str] = []
+    for card, _old in moved:
+        if ebay_terms.is_auction(session, card):
+            problems.append(f"{card.serial} is in an auction on eBay. The new price is only in CARDLOT.")
+    moved = [(card, old) for card, old in moved if not ebay_terms.is_auction(session, card)]
+    if not moved:
+        return problems
 
     def still_old(card: Card, old: int | None, why: str) -> None:
         was = dollars(old) if old is not None else "what it was"
@@ -421,18 +446,28 @@ def follow_price(
             if live is None or (live.get("listing") or {}).get("listingId") != card.ebay_item_id:
                 still_old(card, old, "This listing wasn't made from CARDLOT, so change its price on eBay.")
                 continue
-            offer = {key: value for key, value in live.items() if key not in READ_ONLY_OFFER_FIELDS}
-            offer["pricingSummary"] = {
-                **(live.get("pricingSummary") or {}),
-                "price": {"currency": "USD", "value": fmt(price).replace(",", "")},
-            }
-            ebay.update_offer(token, live["offerId"], offer)
+            if ebay_terms.is_auction_offer(live):
+                still_old(card, old, "It is in an auction.")
+                continue
+            ebay.update_offer(token, live["offerId"], _at_price(live, price))
         except EbayError as refused:
             still_old(card, old, str(refused))
             continue
         audit.log(session, user, "card.ebay_price", "card", card.id, f"{card.serial} at {dollars(price)} on eBay")
     session.flush()
     return problems
+
+
+def _at_price(live: dict[str, Any], price_cents: int) -> dict[str, Any]:
+    offer = _to_send_back(live)
+    offer["pricingSummary"] = {**(live.get("pricingSummary") or {}), "price": ebay_terms.amount(price_cents)}
+    policies = live.get("listingPolicies") or {}
+    lowest = (policies.get("bestOfferTerms") or {}).get("autoDeclinePrice")
+    if lowest and to_cents(lowest["value"]) >= price_cents:
+        # eBay refuses a lowest offer above the price. Without one, a person answers every offer.
+        kept = {key: value for key, value in policies["bestOfferTerms"].items() if key != "autoDeclinePrice"}
+        offer["listingPolicies"] = {**policies, "bestOfferTerms": kept}
+    return offer
 
 
 def _save_listing(session: Session, card: Card, listing_id: str, price_cents: int, offer_id: str) -> bool:
@@ -466,23 +501,20 @@ def _mark_listed(session: Session, card: Card, listing_id: str, price_cents: int
     card.listed_date = business.today(session)
 
 
-def offer_details(
-    connected: EbayConnection, card: Card, price_cents: int, shipping_policy_id: str = ""
-) -> dict[str, Any]:
+def offer_details(connected: EbayConnection, card: Card, terms: Terms, shipping_policy_id: str = "") -> dict[str, Any]:
     return {
         "sku": card.serial,
         "marketplaceId": MARKETPLACE,
-        "format": "FIXED_PRICE",
         "availableQuantity": 1,
         "categoryId": SPORTS_CARD_SINGLES_CATEGORY,
-        "listingDuration": "GTC",
         "listingPolicies": {
             "paymentPolicyId": connected.payment_policy_id,
             "returnPolicyId": connected.return_policy_id,
             "fulfillmentPolicyId": shipping_policy_id or connected.fulfillment_policy_id,
+            **ebay_terms.offer_policy(terms),
         },
         "merchantLocationKey": connected.location_key,
-        "pricingSummary": {"price": {"currency": "USD", "value": fmt(price_cents).replace(",", "")}},
+        **ebay_terms.offer_fields(terms),
     }
 
 
