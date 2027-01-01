@@ -76,6 +76,9 @@ export const SALES_GUIDES: HelpGuide[] = [
         picture: { page: "Goals", rows: ["Sales this month", "$ a month"], button: "Save goal" },
       },
       { text: "Come back any time. The bar shows how far you are, and what is still to go." },
+      {
+        text: "To show a goal to some roles only, open **Settings › My business › Goals** and pick the roles under it. People who may change goals still see every goal.",
+      },
       { text: "Don't want a goal any more? Empty its box and choose **Remove goal**." },
     ],
     after:
