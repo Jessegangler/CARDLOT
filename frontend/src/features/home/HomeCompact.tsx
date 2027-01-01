@@ -39,7 +39,14 @@ interface HomeCompactProps {
   /** Which boxes are above and under the figures, in order (homeBoxes.ts). */
   places: string[][];
   /** The boxes both layouts have, made in HomeView.tsx. */
-  parts: { greeting: ReactNode; dates: ReactNode; figures: ReactNode; sabo: ReactNode; headlines: ReactNode };
+  parts: {
+    greeting: ReactNode;
+    setup: ReactNode;
+    dates: ReactNode;
+    figures: ReactNode;
+    sabo: ReactNode;
+    headlines: ReactNode;
+  };
 }
 
 export function HomeCompact({ v, size, members, recaps, lost, shows, places, parts }: HomeCompactProps) {
@@ -131,6 +138,7 @@ export function HomeCompact({ v, size, members, recaps, lost, shows, places, par
         {parts.greeting}
         <span className="home-hello-day">{weekdayOf(today)}</span>
       </div>
+      {parts.setup}
       <JumpTo places={placesToJump.filter((place) => place != null)} />
       <div className="home-alerts">
         <ShowsToWrapUp v={v} />

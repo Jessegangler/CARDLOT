@@ -1,5 +1,7 @@
 /** What is missing when a figure cannot be shown, and where to fill it in. Pure functions. */
 
+import { ADD_CARDS, BRING_IN_CARDS, type AppLink } from "../../lib/goTo";
+import type { Permission } from "../../lib/whoIsIn";
 import type { DataCheck, Sale } from "./performanceApi";
 import type { Metric, Split } from "./salesLogic";
 
@@ -10,6 +12,8 @@ export interface Missing {
   how: string;
   /** The bookkeeping screen that fixes it. */
   screen?: { tab: "imports" | "payouts"; label: string };
+  /** Or the windows that do. */
+  open?: { label: string; link: AppLink; needs: Permission }[];
 }
 
 const IMPORTS = { tab: "imports", label: "Open Imports and exports" } as const;
@@ -17,10 +21,11 @@ const cardsText = (count: number) => (count === 1 ? "1 sold card" : `${count} so
 
 export const NO_INVENTORY: Missing = {
   short: "The inventory database is empty",
-  how:
-    "These figures read your inventory database. Fill it by dragging the inventory spreadsheet (.xlsx or CSV) onto the empty " +
-    "table there, or import it as “Inventory sheet” in Imports and exports.",
-  screen: IMPORTS,
+  how: "Your sales, profit and what sells best show here, once there are cards. Bring in the spreadsheet you have, or add one card.",
+  open: [
+    { label: "Bring in a spreadsheet", link: BRING_IN_CARDS, needs: "import_cards" },
+    { label: "Add cards", link: ADD_CARDS, needs: "buy" },
+  ],
 };
 const NO_FEES: Missing = {
   short: "No fees recorded on these sales",

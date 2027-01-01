@@ -217,6 +217,11 @@ def undo(session: Session, user: User | None) -> JournalEntry:
     return entry_undo.reverse_entry(session, user, entry, entry.entry_date)
 
 
+def have_begun(session: Session) -> bool:
+    """Started here, or with the whole history of another program."""
+    return bool(_why_no_start(session))
+
+
 def _why_no_start(session: Session) -> str:
     if ledger.starting_entry(session) is not None:
         return "The books already have their starting balances. Undo those first."

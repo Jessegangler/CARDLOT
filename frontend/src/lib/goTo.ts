@@ -31,3 +31,9 @@ export function cardsFor(link: Record<string, unknown>) {
   const { watch, bought, lot, words } = link;
   return watch ? { text: "", only: { watch, bought, lot, words }, at: Date.now() } : null;
 }
+
+/** Inventory › Inventory database, with the window open that brings cards in. */
+const INVENTORY: AppLink = { screen: "inventory", tab: "db" };
+export const BRING_IN_CARDS: AppLink = { ...INVENTORY, open: "spreadsheet" };
+export const ADD_CARDS: AppLink = { ...INVENTORY, open: "purchase" };
+export const ENTER_A_SALE: AppLink = { ...INVENTORY, open: "sale" };

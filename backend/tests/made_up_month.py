@@ -33,6 +33,8 @@ from cardlot.services.auth import create_user
 BOOKS = "/api/bookkeeping"
 EVENTS = f"{BOOKS}/events"
 PILES = "/api/inventory/low-value"
+FIRST = "/api/first-start"
+SOLD_AT = {"ebay": "ebay", "whatnot": "whatnot", "show": "in_person"}  # the third first page
 WHOLE = 630_000  # every share of the business is a part of this (services/owners.py)
 # How each type of business answers "what is it" and "how does it file its taxes" in Settings.
 TYPES = {
@@ -145,7 +147,8 @@ class Business:
         details = {"legal_name": self.about["business"], "state": self.about["state"], "first_month": self.first_month}
         details |= {"legal_structure": structure, "tax_treatment": treatment}
         self.ask("PUT", "/api/business", details)
-        self.ask("POST", f"{BOOKS}/accounts/recommended", {})
+        self.say_who_owns_it()
+        self.finish_the_first_pages()
         for account in self.about["accounts"]:
             if kind := ACCOUNT_TYPES.get(account["kind"]):
                 self.ask("POST", f"{BOOKS}/accounts", {"name": account["name"], "xero_type": kind})
@@ -153,10 +156,18 @@ class Business:
             self.ask("POST", f"{BOOKS}/accounts", {"name": "TEST Checking", "xero_type": "Bank"})
         bank = self.main_account["name"] if self.main_account["kind"] == "bank" else "TEST Checking"
         self.ask("PUT", "/api/business", details | {"bank_account_id": self.accounts[bank]})
-        self.say_who_owns_it()
         self.say_the_sales_tax()
         self.add_the_places()
         self.list_the_workers()
+
+    def finish_the_first_pages(self) -> None:
+        """What a new business does is asked once (#441), and its list of accounts comes along."""
+        said = " ".join(self.about["sells_on"]).lower()
+        used = [key for word, key in SOLD_AT.items() if word in said]
+        used += ["consignment"] if "consignment" in self.about else []
+        self.ask("PUT", f"{FIRST}/what-we-do", {"used": used, "sells_sports": True, "other_cards": []})
+        self.ask("PUT", f"{FIRST}/came-from", {"came_from": "spreadsheet"})
+        assert self.ask("PUT", f"{FIRST}/page", {"page": 5})["show"] == "list"
 
     def say_who_owns_it(self) -> None:
         changes: dict[str | None, list[dict]] = {}

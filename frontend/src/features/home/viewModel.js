@@ -76,6 +76,7 @@ export const homeMethods = {
     if (link.tab) o.tab = link.tab;
     if (link.settings) Object.assign(o, { settingsTab: link.settings, connect: link.connect ?? null });
     if (link.screen === "inventory") o.cardsSearch = cardsFor(link);
+    if (link.open) o[`${link.open}Open`] = true; // a window over that page: "spreadsheet", "purchase" or "sale"
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, s.ops, { tab: link.ops });
     if (link.screen === "sabo" && link.tab) o.sabo = Object.assign({}, s.sabo, { tab: link.tab });

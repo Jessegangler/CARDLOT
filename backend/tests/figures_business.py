@@ -34,7 +34,7 @@ from cardlot.models import (
     utcnow,
 )
 from cardlot.permissions import Permission
-from cardlot.services import business, notifications
+from cardlot.services import business, first_start, notifications
 from cardlot.services.auth import hash_password
 from cardlot.services.ebay_payouts import ORDER, attach_cards
 
@@ -898,6 +898,12 @@ def _office(shop: Business) -> list[Call]:
         Call("PUT /note-subjects/order", body={"ids": []}),
         Call("PATCH /note-subjects/{subject_id}", {"subject_id": 9999}, body={"name": "TEST"}, fails=some),
         Call("PUT /business", body={"legal_name": "TEST LLC", "state": "MI"}),
+        Call("GET /first-start"),
+        Call("PUT /first-start/page", body={"page": 2}),
+        Call("PUT /first-start/what-we-do", body={"used": list(first_start.ASKED), "sells_sports": True}),
+        Call("PUT /first-start/came-from", body={"came_from": "nothing"}),
+        Call("PUT /first-start/steps/{key}", {"key": "cards"}, body={"put": "later"}),
+        Call("POST /first-start/close", fails=(400,)),  # the pages aren't finished
         Call("PUT /business/logo", files=logo, fails=(400,)),
         Call("DELETE /business/logo"),
         Call("PUT /business/sign-in-page", body={"shows_business": False}),
