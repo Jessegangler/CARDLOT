@@ -97,6 +97,10 @@ class YouTubeClient:
         self._handle = handle
         self._api = api
 
+    def for_channel(self, handle: str) -> YouTubeClient:
+        """The same key, for another channel."""
+        return YouTubeClient(self._api_key, handle, self._api)
+
     def channel_statistics(self) -> dict[str, Any]:
         """``viewCount`` and ``subscriberCount`` as text, and ``hiddenSubscriberCount``."""
         channels = self._get("channels", {"part": "statistics", "forHandle": self._handle}).get("items")

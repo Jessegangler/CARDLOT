@@ -15,17 +15,25 @@ from ..errors import BookkeepingError, NotFound
 from ..models import User
 from ..permissions import Permission, require
 from ..services import connections, ebay_account, ebay_health
+from ..services.ebay_keys import EbayKeys
 from ..services.outside_analytics import Source
+from ..services.plaid_keys import PlaidKeys
 
 router = APIRouter(prefix="/api/connections", tags=["connections"])
 
 
 class ConnectionOut(BaseModel):
     """``key`` is "bank", "ebay", "whatnot" or "youtube"; ``state`` and ``problem`` are explained in
-    services/connections.py. ``from_settings``: its key comes from the computer's own settings, so it can't be removed
-    here. ``account``: what it is connected to, such as the channel. ``unfinished``: a key is saved, but someone stopped
-    before the channel. For eBay: signed in, but what every listing uses isn't picked. ``has_keys``: CARDLOT's own keys
-    at eBay or Plaid are there, so a person can sign in. ``takes_keys``: whoever runs this CARDLOT types those here."""
+    services/connections.py. What the others say:
+
+    * ``from_settings``: its key comes from the computer's own settings, so it can't be removed here
+    * ``account``: what it is connected to, such as the channel
+    * ``unfinished``: a key is saved, but not the channel yet. For eBay: signed in, but the policies aren't picked
+    * ``can_sign_in``: CARDLOT's own keys at that service are there, so a person only signs in, or for YouTube only
+      types the channel's name
+    * ``takes_keys``: whoever runs this CARDLOT types those keys here
+    * ``brought_in``: how many transactions the bank sent by itself
+    """
 
     key: str
     state: connections.State
@@ -34,8 +42,9 @@ class ConnectionOut(BaseModel):
     from_settings: bool = False
     account: str = ""
     unfinished: bool = False
-    has_keys: bool = False
+    can_sign_in: bool = False
     takes_keys: bool = False
+    brought_in: int = 0
 
 
 def _out(key: str, found: connections.Connection, from_settings: bool = False, account: str = "") -> ConnectionOut:
@@ -54,6 +63,7 @@ def _youtube(request: Request) -> ConnectionOut:
     found = connections.figures(request.app.state.outside_analytics, Source.YOUTUBE)
     account = "" if found.state == connections.State.NOT_CONNECTED else youtube.saved().get("channel", "")
     row = _out(Source.YOUTUBE, found, youtube.is_from_settings(), account)
+    row.can_sign_in = youtube.needs_only_the_channel()
     row.unfinished = bool(youtube.saved().get("key")) and not youtube.saved().get("channel")
     return row
 
@@ -63,17 +73,23 @@ def _whatnot(request: Request) -> ConnectionOut:
     return _out(Source.WHATNOT, found, request.app.state.whatnot_connection.is_from_settings())
 
 
+def _from_settings(request: Request, keys: EbayKeys | PlaidKeys) -> bool:
+    """A business that shares its server never hears that CARDLOT has keys of its own (#463)."""
+    return not request.app.state.business_id and keys.are_from_settings()
+
+
 def _bank(request: Request, session: Session) -> ConnectionOut:
     keys = request.app.state.plaid_keys
-    row = _out("bank", connections.bank(session, request.app.state.plaid), keys.are_from_settings())
-    row.has_keys, row.takes_keys = request.app.state.plaid is not None, keys.takes_keys()
+    row = _out("bank", connections.bank(session, request.app.state.plaid), _from_settings(request, keys))
+    row.can_sign_in, row.takes_keys = request.app.state.plaid is not None, keys.takes_keys()
+    row.brought_in = connections.brought_in_by_the_bank(session)
     return row
 
 
 def _ebay(request: Request, session: Session) -> ConnectionOut:
     ebay, keys = request.app.state.ebay, request.app.state.ebay_keys
-    row = _out("ebay", connections.ebay(session, ebay), keys.are_from_settings())
-    row.has_keys, row.takes_keys = ebay is not None, keys.takes_keys()
+    row = _out("ebay", connections.ebay(session, ebay), _from_settings(request, keys))
+    row.can_sign_in, row.takes_keys = ebay is not None, keys.takes_keys()
     signed_in = ebay_account.connection(session, ebay) if ebay else None
     row.unfinished = signed_in is not None and not ebay_account.is_ready(signed_in)
     return row
@@ -108,15 +124,19 @@ def connection_states(request: Request, session: DbSession, user: CurrentUser) -
 
 
 class FilesOut(BaseModel):
-    """The newest day a file brought in. None: no file yet."""
+    """When the last file came in, and the newest day in it. None: no file yet."""
 
-    key: Literal["paypal", "venmo", "whatnot"]
+    key: Literal["bank", "paypal", "venmo", "whatnot"]
     newest: date | None
+    brought_in: datetime | None
 
 
 @router.get("/files")
 def newest_files(session: DbSession, _user: CurrentUser) -> list[FilesOut]:
-    return [FilesOut(key=key, newest=newest) for key, newest in connections.newest_in_files(session).items()]
+    return [
+        FilesOut(key=key, newest=last.newest if last else None, brought_in=last.brought_in if last else None)
+        for key, last in connections.newest_in_files(session).items()
+    ]
 
 
 @router.post("/{service}/check")

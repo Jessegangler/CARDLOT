@@ -54,6 +54,7 @@
   color: var(--muted);
   font-weight: 800;
 }
+.connection-sign-by_file,
 .connection-sign-connected {
   border-color: var(--accent);
   color: var(--accent);
@@ -66,6 +67,30 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 14px;
+}
+.bank-card {
+  grid-column: 1 / -1;
+}
+.bank-now {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  width: 100%;
+}
+.bank-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+  width: 100%;
+}
+.bank-ways > div {
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
 }
 .connections-files {
   align-items: start;

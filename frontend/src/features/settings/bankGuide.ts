@@ -1,6 +1,7 @@
 // The steps to connect a bank, for someone who has never done it (#440). From the guide of #460 and Plaid's own pages:
 // https://plaid.com/docs/quickstart/ and https://support.plaid.com/hc/en-us/articles/39994173227159
 
+import { BankArriving } from "./BankArriving";
 import { BankSignInStep } from "./BankSignInStep";
 import type { Guide } from "./ConnectionGuide";
 import { savePlaidClientId, savePlaidSecret } from "./connectionsApi";
@@ -82,7 +83,8 @@ export const BANK_GUIDE: Guide = {
   can: "New transactions come in by themselves, ready to reconcile. CARDLOT can only read them. It can't move money, and it never sees your password.",
   need: ["Your sign-in for the bank.", "Your phone, if the bank sends you codes."],
   time: "It takes about 3 minutes. Nobody has to approve you.",
-  done: () => "The bank answered. New transactions show up under Reconcile.",
+  done: () => "The bank answered. New transactions come in by themselves, and wait under Reconcile.",
+  arriving: BankArriving,
   after: { label: "Open Reconcile", link: { screen: "bookkeeping", books: { tab: "reconcile", focus: null } } },
   steps: [
     {

@@ -10,7 +10,16 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session, sessionmaker
 
 from .db import session_scope
-from .services import achievements, business, calendar_events, document_expiry, renewal_costs, sabo_watches, todos
+from .services import (
+    achievements,
+    business,
+    calendar_events,
+    connections,
+    document_expiry,
+    renewal_costs,
+    sabo_watches,
+    todos,
+)
 
 CHECK_EVERY_SECONDS = 60 * 60
 
@@ -33,8 +42,8 @@ REMIND_EVERY_SECONDS = 60
 
 
 def keep_reminding(session_factory: sessionmaker[Session], stop: threading.Event) -> None:
-    """Calendar reminders (#150), overdue to-dos (#149) and papers that expire (#234), once a minute. One that came
-    due while the app was off shows at the next start."""
+    """Calendar reminders (#150), overdue to-dos (#149), papers that expire (#234) and bank files (#463), once a
+    minute. One that came due while the app was off shows at the next start."""
     while not stop.is_set():
         try:
             with session_scope(session_factory) as session:
@@ -44,6 +53,7 @@ def keep_reminding(session_factory: sessionmaker[Session], stop: threading.Event
                 todos.announce_overdue(session, today)
                 document_expiry.announce_expiring(session, today)
                 renewal_costs.ask_about_unpaid(session, today)
+                connections.remind_of_bank_file(session, today)
         except Exception:
             logger.exception("Reminders failed; trying again in a minute.")
         stop.wait(REMIND_EVERY_SECONDS)

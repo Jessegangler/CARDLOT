@@ -22,6 +22,9 @@ export const BANK_ACCOUNTS: AppLink = { screen: "bookkeeping", books: { tab: "ba
 /** Bookkeeping › Reconcile. */
 export const RECONCILE: AppLink = { screen: "bookkeeping", books: { tab: "reconcile", focus: null } };
 
+/** Bookkeeping › Sales › Payouts. */
+export const PAYOUTS: AppLink = { screen: "bookkeeping", books: { tab: "payouts", focus: null } };
+
 /** What the card table starts with when a link opens it: the cards one of Sabo's watches means (#264), or everything
  * as this person left it. */
 export function cardsFor(link: Record<string, unknown>) {

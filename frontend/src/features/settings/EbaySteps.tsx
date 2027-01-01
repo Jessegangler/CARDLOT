@@ -162,8 +162,8 @@ export function EbaySignIn({ right }: OwnStepProps) {
       <details className="guide-stuck">
         <summary>eBay refused the sign-in</summary>
         <p>
-          Then CARDLOT&apos;s keys miss a permission. Try these from the top. Each one leaves a bit more to do by hand,
-          and none of them can match the listings you already have on eBay.
+          Then eBay doesn&apos;t allow CARDLOT everything yet. Try these from the top. Each one leaves a bit more to do
+          by hand, and none of them can match the listings you already have on eBay.
         </p>
         <div className="guide-buttons">
           {WITHOUT.map(([without, label]) => (

@@ -21,6 +21,7 @@ export const NEWS: News[] = [
       "When eBay gives a buyer part of the price back, that sale's profit goes down too, also for refunds from before.",
       "Where something isn't connected yet, a button now opens the right guide. Don't use it? Hide it there, for everyone.",
       "See under Connections how far your PayPal, Venmo and Whatnot files reach, where to get the next one and where to drop it.",
+      "No bank to connect? Upload its files under Connections instead. After a month without one, the bell reminds you once.",
       "Mileage uses the IRS rate for 2027, 76.5 cents a mile. December's drives stay in the list until they are posted, and you can look at last year and download its log.",
       "Drop any spreadsheet of cards on an empty inventory, not only CARDLOT's own.",
       "Tax time opens on the year that ended, and a year's profit can't be split before the year is over.",

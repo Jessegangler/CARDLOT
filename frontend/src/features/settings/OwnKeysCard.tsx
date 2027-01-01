@@ -47,14 +47,14 @@ function OwnKeysLine({ row, open, reload }: { row: ConnectionState; open: () => 
   const where = row.from_settings ? "In the settings of the computer CARDLOT runs on. They keep working." : "Saved.";
   return (
     <li>
-      <span className={`connection-sign connection-sign-${row.has_keys ? "connected" : "none"}`} aria-hidden="true">
-        {row.has_keys ? "✓" : "○"}
+      <span className={`connection-sign connection-sign-${row.can_sign_in ? "connected" : "none"}`} aria-hidden="true">
+        {row.can_sign_in ? "✓" : "○"}
       </span>
       <span className="connection-words">
         <b>{FROM[row.key]}.</b>{" "}
         {asking
           ? `Remove them? Then nobody can connect ${CONNECTION_NAMES[row.key].to} until they are entered again.`
-          : row.has_keys
+          : row.can_sign_in
             ? where
             : "Not entered yet."}
         <ErrorNote text={error} />
@@ -71,9 +71,9 @@ function OwnKeysLine({ row, open, reload }: { row: ConnectionState; open: () => 
       ) : (
         <span className="guide-buttons">
           <button className="btn2" onClick={open}>
-            {row.has_keys ? "Change the keys" : "Enter the keys"}
+            {row.can_sign_in ? "Change the keys" : "Enter the keys"}
           </button>
-          {row.has_keys && !row.from_settings ? (
+          {row.can_sign_in && !row.from_settings ? (
             <button className="btn2" onClick={() => setAsking(true)}>
               Remove
             </button>

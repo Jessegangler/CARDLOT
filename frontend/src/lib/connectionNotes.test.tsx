@@ -34,8 +34,10 @@ const NOTE_FOR: Record<string, string> = {
   // Bank accounts, and the same table on the bookkeeping dashboard, which links there.
   "features/bookkeeping/screens/moneyAccounts.ts": "features/bookkeeping/screens/BankFeedCard.tsx",
 };
-/** The guides themselves. */
-const CONNECTS = ["features/settings/EbaySteps.tsx", "features/settings/BankSignInStep.tsx"];
+/** The Connections page itself, with its guides. */
+const CONNECTS = ["EbaySteps.tsx", "BankSignInStep.tsx", "BankArriving.tsx", "BankCard.tsx"].map(
+  (file) => `features/settings/${file}`,
+);
 
 const sources = import.meta.glob(["/src/**/*.{ts,tsx}", "!/src/**/*.test.{ts,tsx}"], {
   query: "?raw",

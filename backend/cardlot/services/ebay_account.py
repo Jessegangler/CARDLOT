@@ -75,9 +75,9 @@ def is_ready(connected: EbayConnection | None) -> bool:
 
 # eBay sends the browser back with error=invalid_scope when CARDLOT's keys lack one of the permissions asked for.
 REFUSED_SCOPES = (
-    "eBay refused the sign-in because CARDLOT's eBay keys don't have one of the extra permissions yet "
-    "(orders, payouts, messages, cancelling orders, claims for lost mail or seeing your listings). Add them to the "
-    "keys on eBay's developer site, under Application Keys, and connect again. Or connect without the claims for "
+    "eBay refused the sign-in because CARDLOT doesn't have one of the extra permissions there yet "
+    "(orders, payouts, messages, cancelling orders, claims for lost mail or seeing your listings). Whoever runs this "
+    "CARDLOT can add them at eBay, under Application Keys. Then connect again. Or connect without the claims for "
     "lost mail (#318): only those and matching the listings you already have (#474) are left "
     "out. Or connect without cancelling orders: those are then "
     "cancelled on eBay's own page (#231). Or connect with listing only: listing works, and orders, "

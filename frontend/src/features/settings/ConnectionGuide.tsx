@@ -24,7 +24,7 @@ export interface OwnStepProps {
   right: () => void;
 }
 
-interface Step {
+export interface Step {
   title: string;
   text: string;
   open?: { label: string; url: string };
@@ -60,7 +60,9 @@ export interface Guide {
   /** The button that opens the guide again once it is connected. */
   change?: string;
   /** What stops without it, and how to end it at the other side too. */
-  ending?: { stops: string; there: string; page: string; url: string };
+  ending?: { stops: string; there?: string; page?: string; url?: string };
+  /** What comes in first, on the finish. */
+  arriving?: ComponentType;
 }
 
 interface Props {
@@ -119,6 +121,7 @@ function GuideSteps({ guide, close, leftAt, goOnWith }: Props & { leftAt: number
           {guide.doneTitle ?? `You're connected to ${guide.name}`}
         </h2>
         <p role="status">{guide.done(connected)}</p>
+        {guide.arriving ? <guide.arriving /> : null}
         <div className="guide-buttons">
           {guide.next ? (
             <button className="btn" onClick={() => guide.next && goOnWith(guide.next.guide())}>

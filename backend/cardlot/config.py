@@ -125,7 +125,7 @@ def load_settings() -> Settings:
         # Of several businesses the front desk picks the notices up, for all of them.
         notice_receiver=None if business_id else _load_notice_receiver(),
         whatnot=_load_whatnot(),
-        youtube=_load_youtube(),
+        youtube=_load_youtube(business_id),
         address=_load_address(),
         mailer=mailer,
         help_desk=_load_help_desk(mailer),
@@ -245,7 +245,10 @@ def _load_whatnot() -> WhatnotClient | None:
     return WhatnotClient(token) if token else None
 
 
-def _load_youtube() -> YouTubeClient | None:
+def _load_youtube(business_id: str) -> YouTubeClient | None:
+    """One of several businesses gets the key without a channel: it types its own (#463)."""
     api_key = os.environ.get("YOUTUBE_API_KEY", "").strip()
+    if business_id:
+        return YouTubeClient(api_key, "") if api_key else None
     channel = os.environ.get("YOUTUBE_CHANNEL", "").strip()
     return YouTubeClient(api_key, channel) if api_key and channel else None

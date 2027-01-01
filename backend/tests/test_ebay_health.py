@@ -132,8 +132,8 @@ def finding(session):
     ("problem", "reason", "fix"),
     [
         (EbayError(SIGN_IN_AGAIN, "TEST", 400), "The eBay sign-in ended.", "connect eBay again"),
-        (EbayError("invalid_client", "TEST", 401), "eBay keys changed", "check CARDLOT's eBay keys"),
-        (EbayError(NOT_APPROVED, "TEST", 400), "missing a permission", "add the missing permission"),
+        (EbayError("invalid_client", "TEST", 401), "doesn't let CARDLOT in", "Settings › Connections"),
+        (EbayError(NOT_APPROVED, "TEST", 400), "missing a permission", "needs to add it at eBay"),
     ],
 )
 def test_it_says_what_stopped_the_cards_and_the_fix_once_and_clears(

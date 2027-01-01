@@ -2,12 +2,13 @@
 // never answered.
 
 import { deleteJson, getJson, postJson, putJson } from "../../lib/apiClient";
-import type { Connection } from "../../lib/connections";
+import type { Connection, FileService } from "../../lib/connections";
 
 export interface ConnectionState {
   key: Connection;
-  /** "not_checked": it has its key, but CARDLOT hasn't reached it since it started. */
-  state: "not_connected" | "not_checked" | "connected" | "broken";
+  /** "not_checked": it has its key, but CARDLOT hasn't reached it since it started. "by_file": the bank, when someone
+   * brings in its files instead. */
+  state: "not_connected" | "by_file" | "not_checked" | "connected" | "broken";
   /** When broken: what went wrong and what to do. */
   problem: string;
   checked_at: string | null;
@@ -17,10 +18,19 @@ export interface ConnectionState {
   account: string;
   /** Someone stopped before the last step: YouTube's channel, or the eBay policies every listing uses. */
   unfinished: boolean;
-  /** For the bank and eBay: CARDLOT's own keys are there, so a person can sign in. */
-  has_keys: boolean;
+  /** CARDLOT's own keys at the service are there, so a person only signs in, or for YouTube only types the channel. */
+  can_sign_in: boolean;
   /** Whoever runs this CARDLOT types those keys on this page. */
   takes_keys: boolean;
+  /** How many transactions the bank sent by itself. */
+  brought_in: number;
+}
+
+export interface FileState {
+  key: FileService | "bank";
+  /** The last day in the newest file, and when it came in. Null: no file yet. */
+  newest: string | null;
+  brought_in: string | null;
 }
 
 /** The services the server can check when asked. The bank and eBay are checked all day by themselves. */
@@ -30,6 +40,7 @@ export const canCheck = (key: Connection): boolean => CHECKED_ON_REQUEST.include
 const PATH = "/api/connections";
 
 export const loadConnections = () => getJson<ConnectionState[]>(PATH);
+export const loadFiles = () => getJson<FileState[]>(`${PATH}/files`);
 export const checkConnection = (key: Connection) => postJson<ConnectionState>(`${PATH}/${key}/check`, {});
 const sendKey = (path: string) => (key: string) => postJson<ConnectionState>(`${PATH}/${path}`, { key });
 export const saveEbayAppId = sendKey("ebay/app-id");
