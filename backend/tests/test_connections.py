@@ -311,3 +311,64 @@ def test_a_file_that_cannot_be_read_keeps_nothing_closed_and_is_not_replaced(you
     assert state_of(client, sign_in(client, "test-approver"), "youtube")["state"] == "not_connected"
     refused = youtube.post(KEY_PATH, json={"key": KEY})
     assert refused.status_code == 400 and "can't read its keys" in refused.json()["detail"]
+
+
+# Whatnot, against the same stand-in
+
+WHATNOT_KEY = "wn_pat_tk_TEST-made-up"
+WHATNOT_PATH = "/api/connections/whatnot/key"
+
+
+@pytest.fixture
+def whatnot(youtube, server):  # noqa: F811
+    youtube.app.state.whatnot_connection.make_client = lambda key: WhatnotClient(key, server.base)
+    show = {"id": "TEST-1", "title": "TEST show", "scheduled_start_at": datetime.now(UTC).isoformat()}
+    server.answers["/shows"] = (200, {"data": [show]})
+    server.answers["/analytics/shows/TEST-1"] = (200, {"distinct_viewers_count": 7, "show_impression_count": 70})
+    return youtube
+
+
+def test_connecting_whatnot_works_at_once_and_disconnects(whatnot, tmp_path, caplog):
+    caplog.set_level(logging.DEBUG)
+    connected = whatnot.post(WHATNOT_PATH, json={"key": f" {WHATNOT_KEY}\n"})
+    assert (connected.json()["state"], connected.json()["from_settings"]) == ("connected", False)
+    assert whatnot.get("/api/performance/outside-analytics/whatnot").json()["figures"]["viewers"] == 7
+    assert OwnKeys(tmp_path / "keys").of("whatnot") == {"key": WHATNOT_KEY}
+    told = connected.text + whatnot.get("/api/connections").text + whatnot.get("/api/audit-log").text + caplog.text
+    assert WHATNOT_KEY not in told
+    in_data = [path for path in (tmp_path / "data").rglob("*") if path.is_file()]
+    assert all(WHATNOT_KEY.encode() not in path.read_bytes() for path in in_data)
+    assert whatnot.delete("/api/connections/whatnot").json()["state"] == "not_connected"
+    assert OwnKeys(tmp_path / "keys").of("whatnot") == {}
+
+
+@pytest.mark.parametrize(
+    ("path", "status", "advice"),
+    [
+        ("/shows", 401, "Make a new one"),
+        ("/shows", 403, "read:shows"),
+        ("/analytics/shows/TEST-1", 403, "read:reports"),
+        ("/shows", 503, "isn't answering right now"),
+    ],
+)
+def test_a_whatnot_key_that_fails_leaves_the_working_one(whatnot, tmp_path, server, path, status, advice):  # noqa: F811
+    whatnot.post(WHATNOT_PATH, json={"key": WHATNOT_KEY})
+    server.answers[path] = (status, {"detail": "TEST"})
+    refused = whatnot.post(WHATNOT_PATH, json={"key": "wn_pat_tk_TEST-other"})
+    assert refused.status_code == 400 and advice in refused.json()["detail"]
+    assert OwnKeys(tmp_path / "keys").of("whatnot") == {"key": WHATNOT_KEY}
+
+
+def test_a_whatnot_key_is_asked_for_as_carefully_as_youtubes(whatnot, tmp_path, server):  # noqa: F811
+    server.asked.clear()
+    assert "begins with wn_pat_tk_" in whatnot.post(WHATNOT_PATH, json={"key": KEY}).json()["detail"]
+    accountant = sign_in(whatnot, "test-accountant")
+    assert whatnot.post(WHATNOT_PATH, json={"key": WHATNOT_KEY}, headers=accountant).status_code == 403
+    assert whatnot.delete("/api/connections/whatnot", headers=accountant).status_code == 403
+    not_private = whatnot.post("http://192.0.2.7" + WHATNOT_PATH, json={"key": WHATNOT_KEY})
+    assert not_private.status_code == 400 and "isn't private" in not_private.json()["detail"]
+    client = youtube_app(tmp_path, server, sign_in_required=True)
+    client.headers = whatnot.headers
+    ten_minutes_later(client)
+    assert client.post(WHATNOT_PATH, json={"key": WHATNOT_KEY}).status_code == 428
+    assert server.asked == []

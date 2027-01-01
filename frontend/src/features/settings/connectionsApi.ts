@@ -27,10 +27,11 @@ const PATH = "/api/connections";
 
 export const loadConnections = () => getJson<ConnectionState[]>(PATH);
 export const checkConnection = (key: Connection) => postJson<ConnectionState>(`${PATH}/${key}/check`, {});
+export const saveWhatnotKey = (key: string) => postJson<ConnectionState>(`${PATH}/whatnot/key`, { key });
 export const saveYouTubeKey = (key: string) => postJson<ConnectionState>(`${PATH}/youtube/key`, { key });
 export const saveYouTubeChannel = (channel: string) =>
   postJson<ConnectionState>(`${PATH}/youtube/channel`, { channel });
-export const disconnectYouTube = () => deleteJson<ConnectionState>(`${PATH}/youtube`);
+export const disconnect = (key: Connection) => deleteJson<ConnectionState>(`${PATH}/${key}`);
 
 /** The step each guide was left at, kept with the person's login. Never what was typed. */
 const PLACES = "/api/users/me/views/connections";

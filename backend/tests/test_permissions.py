@@ -63,6 +63,8 @@ MAY = {
 # was for all three. A new route that only the approver may use is added to this list. Asking for a yes is in it too: the
 # partner never needs one.
 APPROVER_ONLY = """
+    POST /connections/whatnot/key
+    DELETE /connections/whatnot
     POST /connections/youtube/key
     POST /connections/youtube/channel
     DELETE /connections/youtube

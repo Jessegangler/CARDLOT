@@ -234,9 +234,8 @@ connected yet" note stands in its place. CARDLOT only reads them, and each one w
 - **eBay**: connect eBay for Sabo (above). An eBay sign-in from before these figures were added has to be done again.
 - **YouTube**: Settings › Connections › **Connect YouTube** leads through it, with a box for each thing (#440). Nothing
   is set on the PC and nothing restarts. `YOUTUBE_API_KEY` and `YOUTUBE_CHANNEL` from before keep working.
-- **Whatnot**: the account owner makes a personal access token on
-  [Whatnot's developer page](https://www.whatnot.com/dashboard/developer?tab=tokens) with only `read:shows` and
-  `read:reports`. Set `WHATNOT_API_TOKEN` and restart the API. When the token expires, make a new one.
+- **Whatnot**: Settings › Connections › **Connect Whatnot** does the same. Whoever owns the Whatnot account makes the
+  key. When it runs out, the bell says so, and a new one goes in there. `WHATNOT_API_TOKEN` from before keeps working.
 
 ### Card pictures and scanning
 

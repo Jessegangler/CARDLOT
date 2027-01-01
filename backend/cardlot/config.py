@@ -50,7 +50,8 @@ YOUTUBE_API_KEY, YOUTUBE_CHANNEL
                     Unset (the default) leaves the YouTube boxes empty. Never commit the key. One entered on the
                     Connections page is used in its place.
 WHATNOT_API_TOKEN   a Whatnot personal access token that can only read shows and reports, for the same page.
-                    Unset (the default) leaves the Whatnot box empty. Never commit it.
+                    Unset (the default) leaves the Whatnot box empty. Never commit it. One entered on the
+                    Connections page is used in its place.
 """
 
 from __future__ import annotations
