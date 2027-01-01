@@ -126,6 +126,7 @@ WORDINGS = {
     "low_value.undo": Wording(INVENTORY, "Undid a low-value card step:"),
     "card.written_off": Wording(INVENTORY, "Wrote off a lost or damaged card:"),
     "card.given_away": Wording(INVENTORY, "Gave away a card:"),
+    "card.returned": Wording(INVENTORY, "A sold card came back, with no cost to book:"),
     "card.lost": Wording(INVENTORY, "Marked a sold card as lost or damaged:"),
     "card.claim": Wording(INVENTORY, "Updated the claim for a lost card:"),
     "card.came_back": Wording(INVENTORY, "A lost card came back:"),

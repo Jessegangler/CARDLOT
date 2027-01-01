@@ -77,6 +77,7 @@ export interface Payment {
   contact_id: number;
   direction: Direction;
   paid_date: string;
+  /** Below zero: it went back, because too much was paid. */
   amount_cents?: number;
   payment_method: string;
 }
@@ -138,6 +139,6 @@ export const soldBySeller = (
 ) => postJson<Changed>(`${PATH}/${id}/sold`, { ...sale, post_now: postNow });
 
 export const recordPayment = (
-  payment: Omit<Payment, "id" | "payment_method"> & { payment_method: PaymentMethod },
+  payment: Omit<Payment, "id" | "payment_method"> & { payment_method: PaymentMethod; is_back: boolean },
   postNow: boolean,
 ) => postJson(`${PATH}/payments`, { ...payment, post_now: postNow });

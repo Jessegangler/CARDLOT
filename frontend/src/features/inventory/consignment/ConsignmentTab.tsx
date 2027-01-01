@@ -21,6 +21,7 @@ import {
 } from "./consignmentApi";
 import {
   balanceLabel,
+  doWePay,
   feeLabel,
   knowsFee,
   openCards,
@@ -134,9 +135,9 @@ function PersonCard({ person, direction, ...shared }: SharedProps & { person: Pe
           {balanceLabel(direction, person.openCents)}
         </strong>
         <div className="consign-buttons">
-          {(person.openCents ?? 0) > 0 && !paying ? (
+          {person.openCents && !paying ? (
             <button className="btn" hidden={!can("buy")} onClick={() => setPaying(true)}>
-              {direction === "in" ? "We paid them" : "They paid us"}
+              {doWePay(direction, person.openCents) ? "We paid them" : "They paid us"}
             </button>
           ) : null}
           {direction === "in" && person.openCents !== null ? (

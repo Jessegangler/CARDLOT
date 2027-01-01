@@ -42,8 +42,11 @@ const page = {
   balances: [{ contact_id: 7, direction: "in", open_cents: 8000 }],
   payments: [],
 };
+let openCents = 8000;
 let calls: { path: string; body: unknown }[] = [];
 const inventoryChanged = vi.fn();
+
+const pageNow = () => ({ ...page, balances: [{ ...page.balances[0], open_cents: openCents }] });
 
 beforeEach(async () => {
   calls = [];
@@ -53,7 +56,7 @@ beforeEach(async () => {
     vi.fn(async (path: string, init?: RequestInit) => {
       if (init?.body) calls.push({ path, body: JSON.parse(String(init.body)) });
       const changed = { consignment: {}, maybe_on_ebay: path.endsWith("/back") ? ["CL-000001"] : [] };
-      return new Response(JSON.stringify(init?.body ? changed : page));
+      return new Response(JSON.stringify(init?.body ? changed : pageNow()));
     }),
   );
   render(<ConsignmentTab v={{ cardsAdded: 0, role: "approver", canPost: true, inventoryChanged }} />);
@@ -113,6 +116,18 @@ it("pays an owner what is still owed", async () => {
     path: "/api/consignments/payments",
     body: { contact_id: 7, direction: "in", amount_cents: 8000, payment_method: "bank", post_now: true },
   });
+});
+
+it("records what an owner paid back after a refund", async () => {
+  cleanup();
+  openCents = -8000;
+  render(<ConsignmentTab v={{ cardsAdded: 0, role: "approver", canPost: true, inventoryChanged }} />);
+  await screen.findByText("They owe us $80.00");
+  openCents = 8000;
+  press("They paid us");
+  press("Save the payment");
+  await waitFor(() => expect(inventoryChanged).toHaveBeenCalledWith("TEST Mike paid us $80.00."));
+  expect(calls[0].body).toMatchObject({ direction: "in", amount_cents: 8000, is_back: true });
 });
 
 it("books what a seller sold for us, with their fee worked out", async () => {

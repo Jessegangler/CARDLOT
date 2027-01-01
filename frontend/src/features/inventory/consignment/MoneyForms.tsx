@@ -14,7 +14,7 @@ import {
   type Direction,
   type PaymentMethod,
 } from "./consignmentApi";
-import { feeCents, knowsFee, type Person } from "./consignmentLogic";
+import { doWePay, feeCents, knowsFee, type Person } from "./consignmentLogic";
 import { FormEnd } from "./FormEnd";
 
 interface FormProps {
@@ -112,7 +112,9 @@ interface PaymentFormProps extends FormProps {
 }
 
 export function PaymentForm({ person, direction, today, postNow, saved, close }: PaymentFormProps) {
-  const [amount, setAmount] = useState(typed(person.openCents ?? 0));
+  const openCents = person.openCents ?? 0;
+  const wePay = doWePay(direction, openCents);
+  const [amount, setAmount] = useState(typed(Math.abs(openCents)));
   const [method, setMethod] = useState<PaymentMethod>("bank");
   const [day, setDay] = useState(today);
   const { busy, error, run } = useAction();
@@ -125,8 +127,9 @@ export function PaymentForm({ person, direction, today, postNow, saved, close }:
       paid_date: day,
       amount_cents: cents ?? 0,
       payment_method: method,
+      is_back: openCents < 0,
     };
-    const what = direction === "in" ? `Paid ${person.name}` : `${person.name} paid us`;
+    const what = wePay ? `Paid ${person.name}` : `${person.name} paid us`;
     void run(
       () => recordPayment(payment, postNow),
       () => saved(`${what} ${formatCents(cents ?? 0)}.${draftNote(postNow)}`),
@@ -135,11 +138,11 @@ export function PaymentForm({ person, direction, today, postNow, saved, close }:
   return (
     <form className="consign-form" onSubmit={submit} aria-label="Payment">
       <div className="purchase-grid">
-        <MoneyBox label={direction === "in" ? "We paid them *" : "They paid us *"} value={amount} change={setAmount} />
+        <MoneyBox label={wePay ? "We paid them *" : "They paid us *"} value={amount} change={setAmount} />
         <label>
-          <span className="lbl">{direction === "in" ? "Paid from" : "Came in by"} *</span>
+          <span className="lbl">{wePay ? "Paid from" : "Came in by"} *</span>
           <select className="in" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-            {methodsFor(direction).map((key) => (
+            {methodsFor(wePay ? "in" : "out").map((key) => (
               <option key={key} value={key}>
                 {paymentName(key, METHODS)}
               </option>

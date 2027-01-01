@@ -131,12 +131,15 @@ def _undone_sales(session: Session) -> dict[int, JournalEntry]:
 
 
 def _closed_without_entry(session: Session) -> dict[tuple[int, int], date]:
-    """(sale, card) of the returns that were marked as never come back, with the day it was marked."""
+    """(sale, card) of the returns that booked nothing: never came back, with the day it was marked, or came back and
+    cost nothing, with the day someone typed."""
     days = {}
     clock = business.clock(session)
-    for logged in session.scalars(select(AuditLog).where(AuditLog.action == "card.lost")):
+    for logged in session.scalars(select(AuditLog).where(AuditLog.action.in_(("card.lost", "card.returned")))):
         named = NAMES_A_SALE.match(logged.detail)
-        if named:
+        if named and logged.action == "card.returned":
+            days[int(named[1]), int(logged.object_id)] = date.fromisoformat(logged.detail.split(",")[0])
+        elif named:
             marked = us_time.local(clock, as_utc(logged.at))  # the day on the business's own clock
             days[int(named[1]), int(logged.object_id)] = marked.date()
     return days
@@ -154,7 +157,7 @@ def _changes_of(
     price_left = {item: item.refunded_cents for item in [*sale.items, *sale.pile_items]}
     cards_left = {item: item.returned for item in sale.pile_items}
     shipping_left = sale.shipping_refunded_cents
-    explained = set()
+    explained, booked_back = set(), set()
     for item, move in _back_without_entry(session, sale):
         cards_left[item] -= move.cards
         yield SaleChange(move.move_date, BACK_WITHOUT_ENTRY, sale, item, cards_back=move.cards)
@@ -184,15 +187,19 @@ def _changes_of(
                 cost_back -= cost
                 explained.add(item)
                 back = 1 if cost else 0
+                if back:
+                    booked_back.add(item)
                 yield SaleChange(entry.entry_date, entry.reference, sale, item, refunded, 0, back, cost)
         for change in _pile_changes(session, sale, entry, price_left, cards_left):
             explained.add(change.item)
             yield change
     for item in sale.items:
         day = closed.get((sale.id, item.card_id))
-        if day is not None and item.outcome == SaleItemOutcome.LOST_OR_REFUNDED:
+        is_back = item.outcome == SaleItemOutcome.RETURNED and item not in booked_back
+        if day is not None and (is_back or item.outcome == SaleItemOutcome.LOST_OR_REFUNDED):
             explained.add(item)
-            yield SaleChange(day, CLOSED_WITHOUT_ENTRY, sale, item, price_left[item])
+            what = BACK_WITHOUT_ENTRY if is_back else CLOSED_WITHOUT_ENTRY
+            yield SaleChange(day, what, sale, item, price_left[item], cards_back=int(is_back))
             price_left[item] = 0
     day, what = (reversal.entry_date, reversal.reference) if reversal else (sale.sale_date, NOT_EXPLAINED)
     for item in sale.items:

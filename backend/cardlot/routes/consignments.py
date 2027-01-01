@@ -241,6 +241,7 @@ class PayIn(BaseModel):
     amount_cents: int = Field(gt=0)
     payment_method: acct.PaymentMethod
     paid_date: date
+    is_back: bool = False
     post_now: bool = False
 
 
@@ -301,7 +302,7 @@ def hand_over(body: HandOverIn, session: DbSession, user: CurrentUser) -> Change
 
 @router.post("/payments", status_code=201)
 def pay(body: PayIn, session: DbSession, user: CurrentUser) -> EntryOut:
-    """In: we paid an owner. Out: a seller paid us."""
+    """In: we paid an owner. Out: a seller paid us. ``is_back``: the other way around, for what was paid too much."""
     payment = consignments.pay(session, user, **body.model_dump())
     session.commit()
     return entry_detail(payment.entry)

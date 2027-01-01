@@ -180,9 +180,11 @@ def return_received(
         _never_came_back(session, user, item)
         lines += consigned_sales.owner_still_gets_lines(session, item)
     order_refunds.put_on_sale(session, item.sale)
-    if not any(line.debit_cents or line.credit_cents for line in lines) and (
-        item.card.is_someone_elses or not condition_ok
-    ):
+    if not any(line.debit_cents or line.credit_cents for line in lines):
+        if condition_ok:  # nothing to book, such as for a card that cost nothing: the log has the day
+            require_open_period(session, entry_date)
+            detail = f"{entry_date.isoformat()}, {item.card.serial}, sale {item.sale_id}"
+            audit.log(session, user, "card.returned", "card", item.card_id, detail)
         return None
     return book(
         session,

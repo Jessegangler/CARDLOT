@@ -12,6 +12,7 @@ export const NEWS: News[] = [
   {
     day: "2027-01-01",
     lines: [
+      "When a refund leaves someone whose cards you sell owing you money, record what they pay back under Inventory, Consignment.",
       "Sell a card on eBay in an auction, or at a fixed price with offers. Start it now or at a time you pick. Your cards say when their auction ends.",
       "List several of the same card in one eBay listing. When one sells somewhere else, CARDLOT lowers the number on eBay.",
       "Tick the cards that are ready and list them all on eBay with one click. And ask what eBay charges before you list.",
@@ -55,7 +56,6 @@ export const NEWS: News[] = [
       "Look at a bank statement before you bring it in.",
       "Put your own name and logo on the sign-in page, in Settings under My business.",
       "Bring in every past entry from QuickBooks.",
-      "Press the question mark at the top of any page for a short guide to what you can do there.",
       "The bell tells you when the connection to Whatnot or YouTube needs you, and what to do.",
       "Write your own text for under every eBay listing, in Settings under My business.",
     ],

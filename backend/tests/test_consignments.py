@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from test_ebay_payouts import payout_file
 
 from cardlot.errors import BookkeepingError
-from cardlot.models import CardStatus, Channel, JournalLine, SaleItem
+from cardlot.models import CardStatus, Channel, JournalLine, SaleItem, SaleItemOutcome
 from cardlot.services import (
     card_shows,
     consignments,
@@ -24,6 +24,7 @@ from cardlot.services.completed_sales import completed_sales
 from cardlot.services.consignments import IN, OUT, CardHandedOver, NewConsignedCard, Terms
 from cardlot.services.inventory_summary import inventory_summary
 from cardlot.services.lots import lot_figures
+from cardlot.services.sale_changes import SalesOnDay, sale_changes
 from cardlot.services.year_end import _unsold_inventory
 
 DAY = date(2026, 12, 10)
@@ -149,6 +150,45 @@ def test_paying_the_owner_clears_what_we_owe(session, approver, theirs):
     assert owed(session) == 0 == in_books(session, "2240")
     entry_undo.reverse_entry(session, approver, payment.entry, LATER)
     assert owed(session) == 8000 == -in_books(session, "2240")
+
+
+def test_an_owner_who_was_paid_before_a_refund_pays_it_back(session, approver, theirs):
+    sale = sell(session, approver, theirs.cards[0].card)
+    paid = {"contact_id": theirs.contact_id, "direction": IN, "payment_method": PaymentMethod.BANK, "paid_date": LATER}
+    with pytest.raises(BookkeepingError, match=r"\$0.00"):
+        consignments.pay(session, approver, amount_cents=8000, is_back=True, **paid)  # nothing to pay back yet
+    consignments.pay(session, approver, amount_cents=8000, post_now=True, **paid)
+    refunds = [problems.ItemRefund(sale.items[0].id, 10000)]
+    problems.refund_sale(session, approver, sale_id=sale.id, entry_date=LATER, refunds=refunds, post_now=True)
+    assert owed(session) == -8000
+    with pytest.raises(BookkeepingError, match=r"\$80.00"):
+        consignments.pay(session, approver, amount_cents=8001, is_back=True, **paid)
+    back = consignments.pay(session, approver, amount_cents=8000, is_back=True, post_now=True, **paid)
+    assert lines_by_account(back.entry) == {"JLJCARDLOT LLC": 8000, "2240": -8000}
+    assert owed(session) == 0 == in_books(session, "2240")
+    entry_undo.reverse_entry(session, approver, back.entry, LATER)
+    assert owed(session) == -8000 == -in_books(session, "2240")
+
+
+@pytest.mark.parametrize("is_theirs", [True, False])
+def test_a_card_that_comes_back_without_an_entry_was_still_sold_the_day_before(
+    session, approver, ours, theirs, is_theirs
+):
+    """Its money went back earlier, in an entry of its own."""
+    card = theirs.cards[0].card if is_theirs else ours[0]
+    if not is_theirs:
+        card.cost_cents = 0  # as for a card that came free with others
+    sale = sell(session, approver, card)
+    [item] = sale.items
+    refunds = [problems.ItemRefund(item.id, item.price_cents)]
+    problems.refund_sale(session, approver, sale_id=sale.id, entry_date=LATER, refunds=refunds, post_now=True)
+    back = date(2027, 1, 8)
+    entry = problems.return_received(session, approver, sale_item_id=item.id, condition_ok=True, entry_date=back)
+    assert entry is None
+    changes = sale_changes(session)
+    assert [(each.day, each.refunded_cents, each.cards_back) for each in changes] == [(LATER, 10000, 0), (back, 0, 1)]
+    assert SalesOnDay(changes, date(2026, 12, 31)).outcome(item) == SaleItemOutcome.SOLD
+    assert SalesOnDay(changes, back).outcome(item) == SaleItemOutcome.RETURNED
 
 
 def test_refunds_come_off_both_parts_and_a_card_that_never_came_back_is_still_owed(session, approver, theirs):

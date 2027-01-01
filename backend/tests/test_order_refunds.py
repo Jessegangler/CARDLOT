@@ -11,7 +11,7 @@ from sqlalchemy import select, text
 from test_ebay_sale_kinds import payout_file, sale_row, stock
 
 from cardlot import db
-from cardlot.models import Sale, SaleItem
+from cardlot.models import CardStatus, Sale, SaleItem
 from cardlot.services import completed_sales, ebay_payouts, order_refunds, problems, year_end
 
 DAY = date(2026, 12, 20)
@@ -125,3 +125,20 @@ def test_refunds_from_before_reach_their_sales_once(session, approver):
 )
 def test_no_card_gets_more_than_its_price(total, rooms, shares):
     assert order_refunds.split_up_to(total, rooms) == shares
+
+
+@pytest.mark.parametrize("refund_paid", ["", '"Dec 17, 2026"', '"Jan 5, 2027"'])
+def test_a_card_that_cost_nothing_can_come_back(session, approver, refund_paid):
+    """A return books nothing then, so the log keeps its day: December's lists stay as they were."""
+    card = stock(session, approver, 400)
+    post(session, approver, sale_row(card.serial), ref="TEST-1")
+    (item,) = session.scalars(select(SaleItem))
+    item.cost_cents = 0  # as for a card that came free with others
+    if refund_paid:
+        post(session, approver, refund_row("-9.00"), ref="TEST-2", paid=refund_paid)
+    december = package(session, 2026)
+    day = date(2027, 1, 8)
+    entry = problems.return_received(session, approver, sale_item_id=item.id, condition_ok=True, entry_date=day)
+    assert entry is None and card.status == CardStatus.HOLD and refunded(session) == [900]
+    assert package(session, 2026) == december
+    assert "2027-01-08" in [row[0] for row in package(session, 2027)[1]]
