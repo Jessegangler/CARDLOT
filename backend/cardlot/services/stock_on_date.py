@@ -30,6 +30,7 @@ from ..models import (
     WhatnotShowCard,
 )
 from . import accounts as acct
+from . import import_piles
 from .cards import sold_in_app
 from .low_value_cards import UNSOLD_STATUSES, Pool
 
@@ -167,4 +168,8 @@ def _pile_on(session: Session, day: date) -> Pool:
         .where(or_(LowValueMove.pile_id.is_(None), LowValueMove.pile_id.not_in(of_others)))
         .where(LowValueMove.move_date <= day, or_(reversal.id.is_(None), reversal.entry_date > day))
     ).one()
-    return Pool(cards or 0, cost_cents or 0)
+    typed_in = import_piles.typed_in_later(session, day)
+    return Pool(
+        (cards or 0) + sum(move.cards for move in typed_in),
+        (cost_cents or 0) + sum(move.cost_cents for move in typed_in),
+    )

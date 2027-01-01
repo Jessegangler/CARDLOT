@@ -11,6 +11,7 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 
 from sqlalchemy import delete, select
@@ -71,7 +72,8 @@ def boxes_in(session: Session, drafts: Sequence[CardDraft], answers: Mapping[tup
 
 
 def save(session: Session, user: User | None, made: InventoryImport, boxes: Sequence[Box]) -> None:
-    """Books nothing, like the rest of the import. The cards count from today, the day they came in."""
+    """Books nothing, like the rest of the import. The cards get the day they came in as their date. They were in stock
+    before that, so for an earlier day see ``typed_in_later``."""
     for box in boxes:
         key = name_key(box.name)
         pile = session.scalar(select(LowValuePile).where(LowValuePile.name_key == key))
@@ -100,6 +102,14 @@ def _fingerprint(saved: LowValueMove | LowValuePile) -> str:
     else:
         typed = [saved.move_date, saved.cards, saved.cost_cents, saved.note, saved.lot, saved.entry_id]
     return hashlib.sha256(json.dumps(typed, default=str).encode()).hexdigest()
+
+
+def typed_in_later(session: Session, day: date) -> list[LowValueMove]:
+    """Cards of an import that got a date after ``day`` only because that is when the file was brought in. Nobody knows
+    when they were bought, so they count as always there, like a card from the file without a purchase date. Once a
+    person corrects the date or adds a payment, the date is real."""
+    came_later = select(LowValueMove).where(LowValueMove.inventory_import_id.is_not(None), LowValueMove.move_date > day)
+    return [move for move in session.scalars(came_later) if move.import_fingerprint == _fingerprint(move)]
 
 
 def used_since(session: Session, import_id: int) -> dict[str, str]:
