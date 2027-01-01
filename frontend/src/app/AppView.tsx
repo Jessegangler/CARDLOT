@@ -44,9 +44,25 @@ import { SupportBanner } from "../features/support/SupportBanner";
 import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
 import { TurnedOff } from "./TurnedOff";
+import { FirstStart } from "../features/firstStart/FirstStart";
+import { firstStart } from "../lib/firstStart";
 import { can } from "../lib/whoIsIn";
 
 export function AppView({ v }: ViewProps) {
+  // A new business answers four short pages before anything else opens (#441).
+  if (v.showChrome && firstStart() === "pages" && can("business") && !v.seenBy) {
+    return (
+      <div
+        className={`${v.themeCls} fits-phone`}
+        style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
+      >
+        <PracticeCopyBanner />
+        <FirstStart me={{ id: v.meId, name: v.meName }} logOut={v.signInOn ? v.goLogin : null} />
+        {can("account") ? <AgreeToPapers key={v.meId} logOut={v.goLogin} /> : null}
+        <PasswordAgain />
+      </div>
+    );
+  }
   return (
     <>
       {/* fits-phone: the phone sizes of fields and buttons (theme/phone.css). */}

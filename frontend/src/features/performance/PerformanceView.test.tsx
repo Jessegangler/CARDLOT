@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import type { ViewModel } from "../../app/types";
+import { GO_EVENT } from "../../lib/goTo";
 import { PerformanceView } from "./PerformanceView";
 import { addDays, todayLocal } from "./dateRange";
 import { periodBefore, periodOf } from "./periods";
@@ -217,8 +218,10 @@ describe("performance", () => {
     await open();
     // Said once, with its button in view, instead of in every box (#199).
     await waitFor(() => expect(screen.getAllByText("The inventory database is empty")).toHaveLength(1));
-    fireEvent.click(screen.getAllByRole("button", { name: "Open Imports and exports" })[0]);
-    expect(openBooks).toHaveBeenCalledWith("imports");
+    const opened = vi.fn();
+    window.addEventListener(GO_EVENT, (event) => opened((event as CustomEvent).detail), { once: true });
+    fireEvent.click(screen.getAllByRole("button", { name: "Bring in a spreadsheet" })[0]);
+    expect(opened).toHaveBeenCalledWith({ screen: "inventory", tab: "db", open: "spreadsheet" });
     expect(screen.queryByRole("button", { name: /click to chart/ })).toBeNull();
     expect(await screen.findByText("Requires booked expenses")).toBeInTheDocument();
     openPage("Lots and collections");
@@ -229,8 +232,7 @@ describe("performance", () => {
     openPage("Goals");
     expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     openPage("Sales and profit");
-    fireEvent.click(screen.getAllByRole("button", { name: "Open Imports and exports", hidden: true })[0]);
-    expect(openBooks).toHaveBeenCalledWith("imports");
+    expect(screen.getAllByRole("button", { name: "Add cards", hidden: true })[0]).toBeInTheDocument();
   });
 
   it("uses the sales on record, and counts the sold cards that have no date or price", async () => {

@@ -3,6 +3,7 @@
 
 import { inMenu } from "../../lib/access";
 import { uses } from "../../lib/features";
+import { firstStart } from "../../lib/firstStart";
 import { BOOKS_GUIDES } from "./booksGuides";
 import { collectsSalesTax } from "../../lib/salesTax";
 import { can, type Permission } from "../../lib/whoIsIn";
@@ -36,6 +37,35 @@ export interface HelpGuide {
 
 /** In the order of the list. Those that would make this file too long are in files of their own. */
 const GUIDES: HelpGuide[] = [
+  {
+    key: "getting-started",
+    title: "Get started with CARDLOT",
+    pages: ["home", "settings/setup"],
+    needs: "business",
+    // Only a business that started with the list has it (#441).
+    offered: () => firstStart() !== "",
+    alsoFoundBy: "new first start begin setup set up getting tutorial",
+    before: "You don't have to do it all today. Everything you enter is kept, on your other computer too.",
+    steps: [
+      {
+        text: "Answer the four short pages: your business, who owns it, what you do, and how you keep track today. **Skip** the last two if you like.",
+      },
+      {
+        text: "On **Home**, look at **Getting set up**. Choose a step to see how long it takes, why it helps and what works without it.",
+      },
+      {
+        text: "Start with your cards: **Bring in a spreadsheet**, or **Add cards** when you have no list yet. That is all you need to start selling.",
+      },
+      {
+        text: "Do the others in any order. A step ticks itself once it is really done. Choose **Do it later** or **Skip** for one that doesn't fit.",
+      },
+      {
+        text: "Is something hidden that you do use? Turn it on under **Settings › My business**, at **What we use**.",
+      },
+    ],
+    after:
+      "The list leaves Home when it is done, and stays under **Settings › Getting set up**. You can change every answer later. Only the day your books start can't change any more once that month is locked.",
+  },
   {
     key: "bring-in-cards",
     title: "Bring in your cards from a spreadsheet",

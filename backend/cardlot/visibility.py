@@ -132,6 +132,7 @@ _FIELDS: dict[Permission, str] = {
         ebay_listing_match.Matches: listings
         events.CardOut: group_count listed_price_cents seen_sold_price_cents lowest_price_cents times_shown description
         events.SaleOut: tax_cents
+        first_start.FirstStartOut: page
         grading.SubmissionOut: returned
         import_previews.DoubtOut: rows cards
         import_previews.BoxOut: row cards asking_price_cents cards_in_pile

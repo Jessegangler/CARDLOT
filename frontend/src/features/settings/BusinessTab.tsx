@@ -7,6 +7,7 @@ import { uses } from "../../lib/features";
 import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
+import { STRUCTURES, ZONES } from "./businessChoices";
 import { BundleBoxCard } from "./BundleBox";
 import { BusinessGoals } from "./BusinessGoals";
 import { BusinessLogo } from "./BusinessLogo";
@@ -28,16 +29,6 @@ import { UsualFees } from "./UsualFees";
 import { TaxChanges } from "./TaxChanges";
 import { TAX_CHOICES } from "./taxChoices";
 import { WhatWeUse } from "./WhatWeUse";
-
-const ZONES = [
-  ["eastern", "Eastern"],
-  ["central", "Central"],
-  ["mountain", "Mountain"],
-  ["arizona", "Arizona (no daylight time)"],
-  ["pacific", "Pacific"],
-  ["alaska", "Alaska"],
-  ["hawaii", "Hawaii"],
-];
 
 const MONTHS = [
   "January",
@@ -65,14 +56,7 @@ const TYPE_QUESTIONS: {
     field: "legal_structure",
     label: "What the business is",
     why: "Printed in the package for your accountant.",
-    choices: [
-      ["individual", "I sell as myself, without an LLC"],
-      ["llc", "LLC"],
-      ["partnership", "Partnership without an LLC"],
-      ["corporation", "Corporation"],
-      ["other", "Something else"],
-      ["not_sure", "I'm not sure"],
-    ],
+    choices: STRUCTURES,
   },
   {
     field: "tax_treatment",

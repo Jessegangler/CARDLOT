@@ -662,6 +662,12 @@ _ROUTES: dict[Permission, str] = {
         P /note-subjects
         U /note-subjects/order
         A /note-subjects/{subject_id}
+        G /first-start
+        U /first-start/page
+        U /first-start/what-we-do
+        U /first-start/came-from
+        U /first-start/steps/{key}
+        P /first-start/close
         U /business
         U /business/logo
         D /business/logo
