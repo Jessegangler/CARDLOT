@@ -25,11 +25,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # In a place of their own, so the check looks at CARDLOT's packages and not at its own.
+      # In a place of their own, so the check looks at CARDLOT's packages and not at its own. pip comes with Python, in
+      # an old version, and isn't one of ours.
       - run: |
           python -m venv "$RUNNER_TEMP/cardlot"
           "$RUNNER_TEMP/cardlot/bin/pip" install --quiet ./backend
-          "$RUNNER_TEMP/cardlot/bin/pip" uninstall --quiet --yes cardlot
+          "$RUNNER_TEMP/cardlot/bin/pip" uninstall --quiet --yes cardlot pip
           pip install --quiet pip-audit
       - name: Look
         id: look
