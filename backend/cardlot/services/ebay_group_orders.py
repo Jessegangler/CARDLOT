@@ -30,10 +30,10 @@ def keep(session: Session, card: Card, order_id: str, count: int) -> int:
     return max(count - left, 0)
 
 
-def cancelled(session: Session, order_id: str) -> list[Card]:
-    """The order is off: its cards can be sold again. Gives back their groups."""
+def cancelled(session: Session, order_id: str) -> list[tuple[Card, int]]:
+    """The order is off: its cards can be sold again. Gives back their groups, and how many of each."""
     rows = session.scalars(_rows(order_id)).all()
-    cards = [row.card for row in rows]
+    cards = [(row.card, row.count) for row in rows]
     for row in rows:
         session.delete(row)
     session.flush()

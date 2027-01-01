@@ -210,6 +210,17 @@
   margin: 6px 0;
   color: var(--text);
 }
+/* Stays in sight while going down the cards. */
+.saboSeller-many {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  background: var(--panel, var(--card));
+}
 .saboSeller-copy {
   margin: 6px 0;
   white-space: pre-wrap;

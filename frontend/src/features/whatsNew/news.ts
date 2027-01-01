@@ -13,6 +13,8 @@ export const NEWS: News[] = [
     day: "2027-01-01",
     lines: [
       "Sell a card on eBay in an auction, or at a fixed price with offers. Start it now or at a time you pick. Your cards say when their auction ends.",
+      "List several of the same card in one eBay listing. When one sells somewhere else, CARDLOT lowers the number on eBay.",
+      "Tick the cards that are ready and list them all on eBay with one click. And ask what eBay charges before you list.",
       "Connect Whatnot under Settings, Connections: four short steps, and a box for the key. Nothing to restart.",
       "Connect eBay and your bank there too. Each step says what to press, and checks what you paste right away.",
       "When eBay gives a buyer part of the price back, that sale's profit goes down too, also for refunds from before.",

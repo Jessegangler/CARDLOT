@@ -15,8 +15,8 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, StillLiveOnEbay, User, utcnow
 from ..permissions import Permission, require
-from . import ebay_health, selling_places
-from .ebay_ending import can_end, on_open_whatnot_show
+from . import ebay_health, ebay_quantities, ebay_terms, selling_places
+from .ebay_ending import can_end, group_going_on, on_open_whatnot_show
 
 EBAY_ITEM_PAGE = "https://www.ebay.com/itm/"
 # The seller's own active listings on eBay, for a card CARDLOT has no item number for.
@@ -46,10 +46,20 @@ class StillLive:
     say: str
     can_end: bool  # "End the listing" is offered: eBay is connected and CARDLOT made the listing
     end_problem: str  # why CARDLOT's last try to end it by itself failed, or ""
+    lower_to: int = 0  # of a group with cards left: how many eBay may still sell. Its listing goes on.
 
 
-def _shown(session: Session, row: StillLiveOnEbay, connected: bool) -> StillLive:
+def _shown(session: Session, row: StillLiveOnEbay, connected: bool) -> StillLive | None:
+    """None for a group that still has every card its listing offers."""
     link, say = _link(row.ebay_item_id)
+    lower_to = 0
+    listing = group_going_on(session, row.card)
+    if listing is not None:
+        lower_to, for_sale = ebay_quantities.copies_left(session, row.card), ebay_terms.for_sale(listing)
+        if for_sale <= lower_to:
+            return None
+        if lower_to:
+            say = f"eBay can still sell {for_sale} of them, and {lower_to} are left here. Lower the number now."
     return StillLive(
         id=row.id,
         card_id=row.card_id,
@@ -62,6 +72,7 @@ def _shown(session: Session, row: StillLiveOnEbay, connected: bool) -> StillLive
         say=say,
         can_end=can_end(row, connected),
         end_problem=row.end_problem,
+        lower_to=lower_to,
     )
 
 
@@ -78,11 +89,12 @@ def _waiting():
 
 def still_live(session: Session, ebay_connected: bool = False) -> list[StillLive]:
     """Every card still waiting for its eBay listing to be ended, oldest first."""
-    return [_shown(session, row, ebay_connected) for row in session.scalars(_waiting().order_by(StillLiveOnEbay.id))]
+    shown = (_shown(session, row, ebay_connected) for row in session.scalars(_waiting().order_by(StillLiveOnEbay.id)))
+    return [row for row in shown if row is not None]
 
 
 def count_still_live(session: Session) -> int:
-    return len(list(session.scalars(_waiting())))
+    return len(still_live(session))
 
 
 def mark_ended(session: Session, user: User, row_id: int) -> None:

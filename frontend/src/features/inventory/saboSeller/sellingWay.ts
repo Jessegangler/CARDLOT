@@ -18,10 +18,12 @@ export interface SellingWay {
   buyNow: string;
   /** The value of a date and time box, on this computer's clock. "" starts it now. */
   startsAt: string;
+  /** How many of a group go up. Not used for a single card. */
+  quantity: string;
   isUsual: boolean;
 }
 
-export function startingWay(usual: UsualWay | undefined): SellingWay {
+export function startingWay(usual: UsualWay | undefined, groupCount = 1): SellingWay {
   return {
     sellAs: usual?.sell_as ?? "fixed_price",
     takesOffers: usual?.takes_offers ?? false,
@@ -30,6 +32,7 @@ export function startingWay(usual: UsualWay | undefined): SellingWay {
     reserve: "",
     buyNow: "",
     startsAt: "",
+    quantity: String(groupCount),
     isUsual: false,
   };
 }
@@ -43,21 +46,26 @@ export function differsFromUsual(way: SellingWay, usual: UsualWay | undefined): 
   return isAuction(way) ? way.days !== now.days : way.takesOffers !== now.takesOffers;
 }
 
-/** What goes to the server besides the price. A plain fixed price sends nothing more. */
-export function listingTerms(way: SellingWay): ListingTerms {
+/** What goes to the server besides the price. A plain fixed price of one card sends nothing more. */
+export function listingTerms(way: SellingWay, groupCount = 1): ListingTerms {
   const cents = (typed: string) => parseDollarsToCents(typed) || undefined;
   const terms: ListingTerms = isAuction(way)
     ? { sell_as: "auction", days: way.days, reserve_cents: cents(way.reserve), buy_now_cents: cents(way.buyNow) }
     : way.takesOffers
       ? { takes_offers: true, lowest_offer_cents: cents(way.lowestOffer) }
       : {};
+  if (groupCount > 1 && !isAuction(way)) terms.quantity = Number(way.quantity);
   if (way.startsAt) terms.starts_at = new Date(way.startsAt).toISOString();
   if (way.isUsual) terms.is_usual = true;
   return terms;
 }
 
 /** Why the List button is off because of these boxes, or "". */
-export function wayBlock(way: SellingWay, priceCents: number | null): string {
+export function wayBlock(way: SellingWay, priceCents: number | null, groupCount = 1): string {
+  const wholeNumber = /^\d+$/.test(way.quantity.trim()) ? Number(way.quantity) : 0;
+  if (groupCount > 1 && !isAuction(way) && (wholeNumber < 1 || wholeNumber > groupCount)) {
+    return `You have ${groupCount} of this card: put up 1 to ${groupCount}.`;
+  }
   const boxes = isAuction(way) ? [way.reserve, way.buyNow] : way.takesOffers ? [way.lowestOffer] : [];
   if (boxes.some((typed) => typed.trim() && !parseDollarsToCents(typed))) return "One of the amounts isn't a price.";
   if (priceCents === null) return "";
@@ -71,6 +79,13 @@ export function wayBlock(way: SellingWay, priceCents: number | null): string {
   }
   return reserve && buyNow && buyNow < reserve ? "Buy It Now can't be less than the reserve." : "";
 }
+
+/** "ReservePriceFee" from eBay, in words. */
+export const feeName = (name: string) =>
+  name
+    .replace(/Fee$/, "")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase();
 
 /** For listing it on eBay's own site by hand. */
 export function wayInWords(way: SellingWay): string {

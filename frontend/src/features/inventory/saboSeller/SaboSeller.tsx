@@ -2,7 +2,8 @@
 // starts with the ones on Hold assigned to eBay), have her check them against our own sales (#265), and list the good ones.
 // RULE: Sabo recommends, a partner decides. Nothing goes on eBay without a click on that card.
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { Overlay } from "../../../lib/Overlay";
 import { useEscape } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
@@ -11,6 +12,7 @@ import "../inventory.css";
 import { CardFilterPanel } from "../cards/CardFilterPanel";
 import { loadCards, loadFilterChoices, type CardRow } from "../cards/cardsApi";
 import { EbaySetup } from "./EbaySetup";
+import { ListMany } from "./ListMany";
 import { SellerCard } from "./SellerCard";
 import { checkPrices, loadEbayStatus, loadListingChoices, type CheckResults, type PriceCheck } from "./saboSellerApi";
 import { BATCH_SIZE, EBAY_CARDS, bestFirst, sourceNotes, withEbay } from "./saboSellerLogic";
@@ -50,6 +52,8 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
   const [search, setSearch] = useState("");
   const [batches, setBatches] = useState(1);
   const [results, setResults] = useState<CheckResults | null>(null);
+  const [ticked, setTicked] = useState<number[]>([]);
+  const listers = useRef(new Map<number, () => Promise<string>>());
   const { busy, error, run } = useAction();
 
   const status = useLoad(loadEbayStatus);
@@ -82,6 +86,7 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
     change();
     setBatches(1);
     setResults(null);
+    setTicked([]);
   };
   const checkBatch = () => run(async () => setResults(await checkPrices(batch.map((card) => card.id))));
   const recheck = useCallback(
@@ -181,9 +186,21 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
             choices={policies.data}
             startPriceCents={useListedPrice ? card.listed_price_cents : null}
             recheck={() => recheck(card.id)}
+            many={{
+              ticked: ticked.includes(card.id),
+              tick: (on) => setTicked((ids) => [...ids.filter((id) => id !== card.id), ...(on ? [card.id] : [])]),
+              listers,
+            }}
           />
         ))}
       </ul>
+      {can("list_on_ebay") ? (
+        <ListMany
+          ticked={batch.filter((card) => ticked.includes(card.id))}
+          listers={listers}
+          onDone={() => setTicked([])}
+        />
+      ) : null}
       {total > batches * BATCH_SIZE ? (
         <button
           className="btn2"
@@ -191,6 +208,7 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
           onClick={() => {
             setBatches(batches + 1);
             setResults(null);
+            setTicked([]);
           }}
         >
           Next {Math.min(BATCH_SIZE, total - batches * BATCH_SIZE)} of {total} cards

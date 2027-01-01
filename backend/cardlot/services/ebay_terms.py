@@ -33,6 +33,8 @@ BUY_NOW_ABOVE_START_PERCENT = 30
 SOONEST_START = timedelta(minutes=5)
 LATEST_START = timedelta(days=21)
 EBAY_TIME = "%Y-%m-%dT%H:%M:%S.000Z"
+# Fields eBay answers with that an offer sent back must not carry.
+READ_ONLY_OFFER_FIELDS = ("offerId", "status", "statusReason", "listing")
 USUAL_WAY = "ebay_usual_way"
 
 
@@ -55,6 +57,7 @@ class Terms:
     reserve_cents: int | None = None
     buy_now_cents: int | None = None
     starts_at: datetime | None = None  # None: now
+    quantity: int = 1  # of a group, each at ``price_cents``
 
     @property
     def is_auction(self) -> bool:
@@ -75,6 +78,13 @@ def check(terms: Terms) -> None:
             raise BookkeepingError("Pick a start at least 5 minutes from now, or start it now.")
         if wait > LATEST_START:
             raise BookkeepingError("eBay takes a start up to 3 weeks ahead. Pick an earlier day.")
+
+
+def check_quantity(terms: Terms, serial: str, here: int) -> None:
+    if not 1 <= terms.quantity <= here:
+        raise BookkeepingError(f"Put up 1 to {here} of {serial}: that is how many are here.")
+    if terms.is_auction and terms.quantity > 1:
+        raise BookkeepingError("An auction on eBay sells one card. Use a fixed price for several.")
 
 
 def _check_fixed_price(terms: Terms) -> None:
@@ -112,6 +122,7 @@ def offer_fields(terms: Terms) -> dict[str, Any]:
     """The part of an offer that says how it sells. The offer's listing policies also get ``offer_policy``."""
     fields: dict[str, Any] = {
         "format": FORMATS[terms.sell_as],
+        "availableQuantity": terms.quantity,
         "listingDuration": f"DAYS_{terms.days}" if terms.is_auction else "GTC",
         "pricingSummary": _auction_prices(terms) if terms.is_auction else {"price": amount(terms.price_cents)},
     }
@@ -153,6 +164,10 @@ def is_to_come(start: str | None) -> bool:
     return bool(start) and datetime.fromisoformat(start.replace("Z", "+00:00")) - utcnow() > SOONEST_START
 
 
+def sold_count(offer: dict[str, Any]) -> int:
+    return int((offer.get("listing") or {}).get("soldQuantity") or 0)
+
+
 def price_of(offer: dict[str, Any]) -> int:
     """The price in cents of an offer as eBay has it: what an auction starts at, or the fixed price."""
     prices = offer["pricingSummary"]
@@ -163,9 +178,9 @@ def price_of(offer: dict[str, Any]) -> int:
 # What CARDLOT keeps
 
 
-def keep(session: Session, listing_id: str, offer: dict[str, Any], *, is_new: bool) -> None:
-    """Remember how this listing sells, from its offer. ``is_new``: it went up just now, or will at its start. For one
-    that was live already, nobody knows when its auction ends."""
+def keep(session: Session, listing_id: str, offer: dict[str, Any], *, is_new: bool, is_group: bool) -> None:
+    """Remember how this listing sells, from its offer. ``is_group``: of several of the same card. ``is_new``: it
+    went up just now, or will at its start. For one that was live already, nobody knows when its auction ends."""
     is_auction = is_auction_offer(offer)
     best_offer = (offer.get("listingPolicies") or {}).get("bestOfferTerms") or {}
     takes_offers = bool(best_offer.get("bestOfferEnabled"))
@@ -173,15 +188,27 @@ def keep(session: Session, listing_id: str, offer: dict[str, Any], *, is_new: bo
     starts_at = datetime.fromisoformat(start.replace("Z", "+00:00")) if start else None
     row = of_item(session, listing_id)
     if row is None:
-        if not (is_auction or takes_offers or starts_at):
+        if not (is_auction or takes_offers or starts_at or is_group):
             return
-        row = EbayListing(ebay_item_id=listing_id)
+        row = EbayListing(ebay_item_id=listing_id, sold_seen=0)
         session.add(row)
     row.is_auction, row.takes_offers, row.starts_at, row.ends_at = is_auction, takes_offers, starts_at, None
+    row.sold_seen = row.sold_seen if is_new else sold_count(offer)
+    row.quantity = offer.get("availableQuantity", 1) + row.sold_seen
     if is_auction and (is_new or starts_at):
         days = int(str(offer["listingDuration"]).removeprefix("DAYS_"))
         row.ends_at = (starts_at or utcnow()) + timedelta(days=days)
     session.flush()
+
+
+def to_send_back(offer: dict[str, Any]) -> dict[str, Any]:
+    """updateOffer replaces the whole offer, so everything eBay has of it goes back."""
+    return {key: value for key, value in offer.items() if key not in READ_ONLY_OFFER_FIELDS}
+
+
+def for_sale(row: EbayListing) -> int:
+    """How many of it eBay may still sell, as far as CARDLOT has heard."""
+    return max(row.quantity - row.sold_seen, 0)
 
 
 def of_item(session: Session, listing_id: str) -> EbayListing | None:
@@ -214,6 +241,8 @@ def words_by_card(session: Session, card_ids: Iterable[int]) -> dict[int, str]:
 def words(row: EbayListing, zone: int) -> str:
     now = utcnow()
     parts = ["Auction" if row.is_auction else "Takes offers" if row.takes_offers else "Fixed price"]
+    if row.quantity > 1:
+        parts.append(f"{for_sale(row)} for sale")
     if row.starts_at is not None and as_utc(row.starts_at) > now:
         parts.append(f"starts {_when(row.starts_at, zone, now)}")
     elif row.ends_at is not None:

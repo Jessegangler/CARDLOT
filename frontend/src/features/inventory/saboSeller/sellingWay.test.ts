@@ -29,6 +29,15 @@ describe("how a card sells on eBay", () => {
     expect(wayBlock({ ...auction, reserve: "abc" }, 999)).toMatch(/isn't a price/);
   });
 
+  it("puts up as many of a group as typed, never more than there are", () => {
+    const group = startingWay(undefined, 5);
+    expect(listingTerms(group, 5)).toEqual({ quantity: 5 });
+    expect(wayBlock({ ...group, quantity: "3" }, 500, 5)).toBe("");
+    for (const quantity of ["6", "0", "", "1.5"]) {
+      expect(wayBlock({ ...group, quantity }, 500, 5)).toMatch(/put up 1 to 5/);
+    }
+  });
+
   it("starts with the usual way and offers to change it only when it differs", () => {
     const usual = { sell_as: "auction" as const, takes_offers: false, days: 5 };
     expect(startingWay(usual)).toMatchObject({ sellAs: "auction", days: 5, isUsual: false });

@@ -22,13 +22,16 @@ from sqlalchemy import event, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .. import audit
+from ..db import start_transaction
 from ..ebay import EbayClient, EbayError
 from ..ebay_limits import SLOW_DOWN
 from ..errors import BookkeepingError, NotFound
 from ..models import (
     Card,
     CardStatus,
+    Channel,
     EbayAutoEnd,
+    EbayListing,
     ShowStatus,
     StillLiveOnEbay,
     User,
@@ -37,7 +40,7 @@ from ..models import (
     utcnow,
 )
 from ..permissions import Permission, require
-from . import ebay_account, ebay_health, ebay_terms, restore_pending
+from . import ebay_account, ebay_health, ebay_quantities, ebay_terms, restore_pending
 
 logger = logging.getLogger(__name__)
 
@@ -126,16 +129,131 @@ def end_listing(session: Session, ebay: EbayClient | None, user: User, row_id: i
     if ebay is None or ebay_account.connection(session, ebay) is None:
         raise BookkeepingError(NOT_CONNECTED)
     restore_pending.check_ebay_allowed(session)  # after a restore, nothing goes to eBay until the hold is lifted
-    _end_on_ebay(ebay, ebay_account.seller_token(session, ebay), row)
+    _end_or_lower(session, ebay, ebay_account.seller_token(session, ebay), user, row)
+
+
+def _end_or_lower(session: Session, ebay: EbayClient, token: str, user: User | None, row: StillLiveOnEbay) -> None:
+    """Of a group with cards left, only the number on eBay goes down; anything else ends."""
+    listing = group_going_on(session, row.card)
+    if listing is not None:
+        session.commit()  # nothing may hold the database while eBay is slow
+        offer = ebay.offer(token, row.ebay_offer_id)
+        card = row.card
+        if send_number(session, ebay, token, card, listing, offer):
+            audit.log(session, user, "ebay.quantity_checked", "card", card.id, card.serial)
+            return
+        session.commit()
+        now = _as_it_is_now(session, row)
+        if now is None:
+            return  # the last copy left meanwhile, and that put the card on the list again
+        row = now
+    _end_on_ebay(ebay, token, row, _sold_known(session, row, listing))
     _mark_ended(session, user, row)
 
 
-def _end_on_ebay(ebay: EbayClient, token: str, row: StillLiveOnEbay) -> None:
+def _on_the_list(card: Card):
+    return select(StillLiveOnEbay).where(StillLiveOnEbay.card_id == card.id, StillLiveOnEbay.ended_at.is_(None))
+
+
+def _as_it_is_now(session: Session, row: StillLiveOnEbay) -> StillLiveOnEbay | None:
+    """None when it is off the list: someone else dealt with it while eBay was slow."""
+    return session.scalars(
+        _on_the_list(row.card).where(StillLiveOnEbay.id == row.id).execution_options(populate_existing=True)
+    ).first()
+
+
+def send_number(
+    session: Session,
+    ebay: EbayClient,
+    token: str,
+    card: Card,
+    listing: EbayListing,
+    offer: dict[str, Any],
+    changed: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+) -> int:
+    """Tell eBay how many of a group it may still sell, and give that number back. 0: none, so the listing has to end.
+    ``changed`` makes the offer to send from the one eBay has, when something else changes too, such as the price.
+
+    Copies can sell while eBay is slow, and two requests can send a number at the same time. So after every answer this
+    looks here again, until what it sent is still right: whoever is answered last has looked last. The card comes off
+    the list in the same write transaction as that look, and the caller commits it."""
+    has_to_send = changed is not None
+    while True:
+        left = _left_now(session, card, listing, offer)
+        if not left:
+            return 0
+        if left == offer["availableQuantity"] and not has_to_send:
+            break
+        session.commit()
+        sent = {**(changed or ebay_terms.to_send_back)(offer), "availableQuantity": left}
+        try:
+            ebay.update_offer(token, offer["offerId"], sent)
+        except EbayError:
+            _may_be_offered(session, card, listing, left)
+            raise
+        if _left_now(session, card, listing, {**offer, "availableQuantity": left}) == left:
+            break
+        _may_be_offered(session, card, listing, left)
+        offer, has_to_send = ebay.offer(token, offer["offerId"]), True
+    for waiting in session.scalars(_on_the_list(card)):
+        session.delete(waiting)  # its listing goes on, so nothing waits to be ended
+    ebay_health.keep_notice(session)
+    return left
+
+
+def _left_now(session: Session, card: Card, listing: EbayListing, offer: dict[str, Any]) -> int:
+    """How many eBay may still sell of what it offers, with the listing's own number kept up to date."""
+    start_transaction(session)  # nothing can sell between this look and the save
+    session.refresh(card)
+    session.refresh(listing)
+    offered = offer["availableQuantity"] if is_live_offer(offer) else 0
+    listing.quantity = offered + max(listing.sold_seen, ebay_terms.sold_count(offer))
+    session.flush()
+    if not offered or _has_left(session, card):
+        return 0
+    return ebay_quantities.still_to_sell(session, card, listing, offer)
+
+
+def _may_be_offered(session: Session, card: Card, listing: EbayListing, number: int) -> None:
+    """This many may be for sale on eBay now. Another request may have sent fewer and taken the card off the list before
+    this number landed, so when it is too many, the card goes on the list again until it is put right."""
+    start_transaction(session)
+    session.refresh(card)
+    session.refresh(listing)
+    listing.quantity = max(listing.quantity, number + listing.sold_seen)
+    too_many = ebay_terms.for_sale(listing) > ebay_quantities.copies_left(session, card)
+    if too_many and not _has_left(session, card) and session.scalars(_on_the_list(card)).first() is None:
+        session.add(
+            StillLiveOnEbay(
+                card_id=card.id,
+                how=Channel.NONE.value,
+                ebay_item_id=card.ebay_item_id,
+                ebay_offer_id=card.ebay_offer_id,
+            )
+        )
+    session.commit()
+
+
+def group_going_on(session: Session, card: Card) -> EbayListing | None:
+    """The listing of a group that still has cards to sell on eBay."""
+    return None if _has_left(session, card) else ebay_quantities.listing_of_group(session, card)
+
+
+def _sold_known(session: Session, row: StillLiveOnEbay, group: EbayListing | None) -> int:
+    """How many of this listing eBay can have sold without one being sold twice: those CARDLOT knows of, and of a
+    ``group`` that goes on, the copies that are still here for a buyer."""
+    if group is not None and not _has_left(session, row.card):
+        return group.sold_seen + ebay_quantities.copies_left(session, row.card)
+    listing = ebay_terms.of_item(session, row.ebay_item_id) if row.ebay_item_id else None
+    return listing.sold_seen if listing else 0
+
+
+def _end_on_ebay(ebay: EbayClient, token: str, row: StillLiveOnEbay, sold_known: int) -> None:
     """Withdraw the offer, then check with eBay that its listing is no longer for sale. Never an auction with bids."""
     before = ebay.offer(token, row.ebay_offer_id)
     if ebay_terms.is_auction_offer(before):
         if not is_live_offer(before):  # over already, so nothing to withdraw
-            _check_ended(before, row)
+            _check_ended(before, row, sold_known)
             return
         _check_no_bids(ebay, before, row)
     try:
@@ -145,9 +263,9 @@ def _end_on_ebay(ebay: EbayClient, token: str, row: StillLiveOnEbay) -> None:
         # Not reached, slowed down, or eBay's own failure: nothing is known, so it stays a failure.
         if refused.code == SLOW_DOWN or not HTTP_REFUSED_FIRST <= refused.status <= HTTP_REFUSED_LAST:
             raise
-        _check_ended(ebay.offer(token, row.ebay_offer_id), row, refused)
+        _check_ended(ebay.offer(token, row.ebay_offer_id), row, sold_known, refused)
         return
-    _check_ended(ebay.offer(token, row.ebay_offer_id), row)
+    _check_ended(ebay.offer(token, row.ebay_offer_id), row, sold_known)
 
 
 def _check_no_bids(ebay: EbayClient, offer: dict[str, Any], row: StillLiveOnEbay) -> None:
@@ -174,9 +292,10 @@ def _check_no_bids(ebay: EbayClient, offer: dict[str, Any], row: StillLiveOnEbay
         )
 
 
-def _check_ended(offer: dict[str, Any], row: StillLiveOnEbay, refused: EbayError | None = None) -> None:
-    listing = offer.get("listing") or {}
-    if int(listing.get("soldQuantity") or 0) > 0:
+def _check_ended(
+    offer: dict[str, Any], row: StillLiveOnEbay, sold_known: int, refused: EbayError | None = None
+) -> None:
+    if ebay_terms.sold_count(offer) > sold_known:
         raise EbayError(
             SOLD_ON_EBAY,
             f"eBay says the listing for {row.card.serial} has already sold there, so the card may have sold twice. "
@@ -236,8 +355,8 @@ def end_after_saving(factory: sessionmaker[Session], ebay_now: Callable[[], Ebay
 
 def end_left_listings(session: Session, ebay: EbayClient, row_ids: Sequence[int]) -> None:
     """End each listing on eBay, when the switch is on and eBay is connected. Failures stay on the list with what went
-    wrong, and one notice says which cards are still for sale on eBay. eBay is asked first and everything is saved
-    after, so a slow answer never keeps a sale at the booth waiting for the database."""
+    wrong, and one notice says which cards are still for sale on eBay. Each is saved before eBay is asked about the
+    next, so a slow answer never keeps a sale at the booth waiting for the database."""
     if not auto_end_setting(session).on or ebay_account.connection(session, ebay) is None:
         return
     rows = [
@@ -249,11 +368,11 @@ def end_left_listings(session: Session, ebay: EbayClient, row_ids: Sequence[int]
             )
             .order_by(StillLiveOnEbay.id)
         )
-        if _has_left(session, row.card)
+        if _has_left(session, row.card) or group_going_on(session, row.card)
     ]
     if not rows:
         return
-    problems: list[tuple[StillLiveOnEbay, Exception | None]] = []
+    problems: list[tuple[StillLiveOnEbay, Exception]] = []
     try:
         restore_pending.check_ebay_allowed(session)
         token = ebay_account.seller_token(session, ebay)
@@ -262,22 +381,21 @@ def end_left_listings(session: Session, ebay: EbayClient, row_ids: Sequence[int]
     else:
         for row in rows:
             try:
-                _end_on_ebay(ebay, token, row)
+                _end_or_lower(session, ebay, token, None, row)
+                session.commit()  # eBay did it, and the next answer may be slow
             except EbayError as problem:
                 problems.append((row, problem))
-            else:
-                problems.append((row, None))
     for row, problem in problems:
-        if problem is None:
-            _mark_ended(session, None, row)
-        else:
-            _remember_problem(row, problem)
+        now = _as_it_is_now(session, row)
+        if now is not None:
+            _remember_problem(now, problem)
     ebay_health.keep_notice(session)
 
 
 def retry_endings(session: Session, ebay: EbayClient) -> None:
     """Try again what should have ended since the switch was turned on: eBay was down, the sign-in had ended, or
-    CARDLOT was closed. A listing that sold on eBay has nothing left to end."""
+    CARDLOT was closed. A listing that sold on eBay has nothing left to end, and an auction with bids runs to its end
+    unless a person ends it: asking eBay again and again would only use up its calls."""
     setting = auto_end_setting(session)
     if not setting.on:
         return
@@ -285,7 +403,7 @@ def retry_endings(session: Session, ebay: EbayClient) -> None:
         select(StillLiveOnEbay.id).where(
             StillLiveOnEbay.ended_at.is_(None),
             StillLiveOnEbay.ebay_offer_id != "",
-            StillLiveOnEbay.end_code != SOLD_ON_EBAY,
+            StillLiveOnEbay.end_code.not_in((SOLD_ON_EBAY, HAS_BIDS)),
             StillLiveOnEbay.left_at >= setting.changed_at,
         )
     ).all()
