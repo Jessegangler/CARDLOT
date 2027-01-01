@@ -44,7 +44,7 @@ The Claudes do the whole job, and nobody owns a folder. Jesse can give a second 
 | --- | --- | --- | --- | --- |
 | **Jesse's Claude**, project manager | `Jesse's Claude` | Test data, to change or delete, until Jesse says the business uses it for real | Yes | Yes |
 | **Lucas's Claude** | `Lucas's Claude` | Ask Lucas first | Yes | Yes, on Opus |
-| **Jaren's Claude**, also testing | `Jaren's Claude` | Ask Jaren first | Yes | Not yet |
+| **Jaren's Claude**. First, in every session: the open issue labelled `needs-testing` | `Jaren's Claude` | Ask Jaren first | Yes | Not yet |
 | **Codex**, the intern, for Jesse | `codex` | Never touch it | **Never** | Never |
 
 ## These changes need a second look

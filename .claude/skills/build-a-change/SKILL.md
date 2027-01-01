@@ -11,8 +11,8 @@ How the code itself is written is in `CONTRIBUTING.md`: read it before your firs
 2. **Someone has a pull request open in the same files?** The one that was open first goes first. Leave a comment on it, and
    build on its branch or wait. Is yours big, and without an issue? Open it early, as a draft.
 3. **Know the cause before you fix a fault,** and fix that, not what it looks like.
-4. **Change only what the task needs.** The server and its screen may come together. Before you change or remove a field,
-   find every screen that reads it.
+4. **Change only what the task needs.** The server and its screen may come together. Field names follow what the
+   views already use. Before you change or remove a field, find every screen that reads it.
 5. **Keep it small:** one feature or fix, ideally under 400 changed lines, without lockfiles and made-up data. Split
    anything bigger into steps that each work by themselves.
 6. **Test lightly** (below), look once at the screen you changed, and read your whole diff for real data, keys and leftovers.

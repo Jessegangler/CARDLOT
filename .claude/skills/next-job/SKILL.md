@@ -16,7 +16,8 @@ Work that a person asks you for directly comes first. Steps 3, 5 and 6 hold for 
    it, and two versions cost more than waiting. `people only` is never yours.
 4. **Look through the open pull requests,** so you don't build something that is waiting there.
 5. **Write "Closes #123" in the pull request that finishes the issue,** so merging closes it. If several finish it, only the
-   last one says so. Is an issue finished already? Check it, then close it.
+   last one says so. Is an issue finished already? Check it, then close it. (Codex
+   says so on the issue, and a Claude closes it.)
 6. **Leave the labels and the lists on #465 alone.** GitHub writes them when an issue closes, and every hour
    (`.github/workflows/issue-order.yml`). One exception: whoever gets Jesse's answer or file takes `needs Jesse` off, on
    the cheapest model.
