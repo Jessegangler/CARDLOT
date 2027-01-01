@@ -101,6 +101,8 @@ def init_db(engine: Engine) -> None:
     _mark_older_grading_lines(engine)
     if not had_pile_items:
         _fill_pile_items(engine)
+    if "sale_items.refund_fees_cents" in added:
+        _put_refunds_on_sales(engine)
     _start_shipping_watch(engine)
     if had_books and not had_goal_targets:
         _remember_goals(engine)
@@ -260,6 +262,15 @@ def _fill_pile_items(engine: Engine) -> None:
                             returned=line.count if undone else 0,
                         )
                     )
+        session.commit()
+
+
+def _put_refunds_on_sales(engine: Engine) -> None:
+    """Refunds of eBay and Whatnot posted before #720 are in the books, but their sales never heard of them."""
+    from .services import order_refunds  # imported here: the services import this module
+
+    with Session(engine) as session:
+        order_refunds.put_on_sales(session, order_refunds.posted_refunds(session))
         session.commit()
 
 

@@ -87,6 +87,7 @@ def _gone_items() -> Select:
             SaleItem.cost_cents,
             SaleItem.refunded_cents,
             SaleItem.net_after_fees_cents,
+            SaleItem.refund_fees_cents,
             SaleItem.owner_cents,
             Sale.sale_date,
         )

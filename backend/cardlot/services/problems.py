@@ -31,7 +31,7 @@ from ..models import (
 from ..money import split_proportional
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import consigned_sales, low_value_cards, selling_places
+from . import consigned_sales, low_value_cards, order_refunds, selling_places
 from .booking import book
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, card_leaving, load_card, put_back, take_one_sold
 from .ledger import LineInput, require_open_period
@@ -179,6 +179,7 @@ def return_received(
     else:
         _never_came_back(session, user, item)
         lines += consigned_sales.owner_still_gets_lines(session, item)
+    order_refunds.put_on_sale(session, item.sale)
     if not any(line.debit_cents or line.credit_cents for line in lines) and (
         item.card.is_someone_elses or not condition_ok
     ):
@@ -230,11 +231,12 @@ def pile_cards_returned(
         raise BookkeepingError(f"Low-value cards {pile_item_id} are not from an eBay sale.")
     if not 1 <= cards_back <= item.count - item.returned:
         raise BookkeepingError(f"Between 1 and {item.count - item.returned:,} of {item.description} can come back.")
-    refund_cents = pile_price(item, item.returned, item.returned + cards_back)
+    refund_cents = order_refunds.pile_price(item, item.returned, item.returned + cards_back)
     lines = consigned_sales.held_refund_lines(session, item, refund_cents)
     lines += _pile_cost_back_lines(session, item, cards_back)
     item.refunded_cents += refund_cents
     item.returned += cards_back
+    order_refunds.put_on_sale(session, sale)
     back = [PileRefund(item.id, refund_cents, cards_back)]
     if not any(line.debit_cents or line.credit_cents for line in lines):
         require_open_period(session, entry_date)
@@ -483,11 +485,6 @@ def pile_cost(item: SalePileItem, first: int, last: int) -> int:
     """What the cards after ``first`` up to ``last`` cost when they were sold. The difference of two running totals, so
     that all of them together bring back exactly what was booked."""
     return item.cost_cents * last // item.count - item.cost_cents * first // item.count
-
-
-def pile_price(item: SalePileItem, first: int, last: int) -> int:
-    """The same for what those cards were sold for."""
-    return item.price_cents * last // item.count - item.price_cents * first // item.count
 
 
 def _pile_cost_back_lines(session: Session, item: SalePileItem, cards: int) -> list[LineInput]:
