@@ -903,6 +903,7 @@ def _office(shop: Business) -> list[Call]:
         Call("PUT /first-start/what-we-do", body={"used": list(first_start.ASKED), "sells_sports": True}),
         Call("PUT /first-start/came-from", body={"came_from": "nothing"}),
         Call("PUT /first-start/steps/{key}", {"key": "cards"}, body={"put": "later"}),
+        Call("POST /first-start/look-around"),
         Call("POST /first-start/close", fails=(400,)),  # the pages aren't finished
         Call("PUT /business/logo", files=logo, fails=(400,)),
         Call("DELETE /business/logo"),

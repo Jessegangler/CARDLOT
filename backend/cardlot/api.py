@@ -32,6 +32,8 @@ from .ebay_notices import NoticeReceiver
 from .error_answers import add_error_answers
 from .help_desk import HelpDesk
 from .leaked_passwords import is_leaked
+from .look_around import FOLDER as LOOK_AROUND_FOLDER
+from .look_around import AskTheRightOne, LookAround
 from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .outside_work import OutsideWork
@@ -241,6 +243,10 @@ def create_app(
 
     app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan, dependencies=[Depends(check_permission)])
     app.add_middleware(HiddenFigures)
+    look_around = (
+        LookAround(files_dir.parent / LOOK_AROUND_FOLDER, create_app) if files_dir and not practice_copy else None
+    )
+    app.state.look_around = look_around
     app.state.session_factory = session_factory
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir
@@ -357,6 +363,9 @@ def create_app(
         add_error_answers(for_front_desk)
         app.mount("/front-desk", for_front_desk)
         app.add_middleware(CountSlowPages, troubles=app.state.troubles)
+
+    if look_around is not None:
+        app.add_middleware(AskTheRightOne, look_around=look_around)  # last, so it comes before everything else
 
     app.state.update_checker = update_checker or UpdateChecker()
 

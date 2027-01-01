@@ -21,6 +21,7 @@ import {
   useDraft,
   type FirstStart as Saved,
 } from "./firstStartApi";
+import { LookAround } from "./LookAround";
 import "./firstStart.css";
 
 const PAGES = 4;
@@ -43,6 +44,7 @@ export function FirstStart({ me, logOut }: { me: Me; logOut: (() => void) | null
   });
   return (
     <main className="first-start">
+      <LookAround />
       {loaded.data ? <Pages key="pages" {...loaded.data} me={me} /> : null}
       {loaded.error ? (
         <section className="card first-page">

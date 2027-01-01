@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isLookingAround } from "./lookingAround";
 import { getJson, onceServerIsUp } from "./apiClient";
 
 /** Whether this is the practice copy; false until the server has said so. The server decides (CARDLOT_PRACTICE_COPY),
@@ -13,5 +14,6 @@ export function usePracticeCopy(): boolean {
     );
   }, []);
 
-  return isPracticeCopy;
+  // The made-up business is one to the server too, but has a banner of its own (#441).
+  return isPracticeCopy && !isLookingAround();
 }

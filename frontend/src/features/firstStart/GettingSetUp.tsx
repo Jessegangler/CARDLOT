@@ -7,6 +7,7 @@ import { ADD_CARDS, BRING_IN_CARDS, ENTER_A_SALE, goTo, type AppLink } from "../
 import { ErrorNote } from "../bookkeeping/ui";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { closeList, loadFirstStart, putStep, type SetupStep, type StepKey } from "./firstStartApi";
+import { LookAround } from "./LookAround";
 import "./firstStart.css";
 
 interface StepWords {
@@ -190,6 +191,7 @@ export function GettingSetUp({ onHome = false }: { onHome?: boolean }) {
           );
         })}
       </ul>
+      <LookAround />
       <ErrorNote text={change.error || list.error} />
     </section>
   );

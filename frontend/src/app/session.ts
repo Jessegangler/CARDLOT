@@ -9,6 +9,7 @@ import { loadWorkerNames } from "../features/operations/workers/workersApi";
 import { ApiError, deleteJson, getJson, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
 import { setSignedInId } from "../lib/owners";
 import { loadTeam } from "../lib/team";
+import { isLookingAround } from "../lib/lookingAround";
 import { openRightVersion } from "../lib/version";
 
 const NOT_SIGNED_IN = 401;
@@ -54,7 +55,11 @@ export function openAgain(): void {
   window.location.reload();
 }
 
-export const loadMe = () => getJson<Me>("/api/auth/me");
+export async function loadMe(): Promise<Me> {
+  const me = await getJson<Me>("/api/auth/me");
+  // Nobody logs out of the made-up business: its banner leads back (#441).
+  return isLookingAround() ? { ...me, sign_in_on: false } : me;
+}
 
 /** Your own picture: the server crops it to a small square and drops the photo's hidden data. */
 export function uploadPicture(file: File): Promise<SignedInUser> {

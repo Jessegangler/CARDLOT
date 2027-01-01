@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..deps import CurrentUser, DbSession
+from ..errors import BookkeepingError
 from ..services import first_start
 
 router = APIRouter(prefix="/api/first-start", tags=["first start"])
@@ -80,6 +81,17 @@ def put_step(key: str, body: StepIn, session: DbSession, user: CurrentUser) -> F
     first_start.put_step(session, user, key, body.put)
     session.commit()
     return get_first_start(session, user)
+
+
+@router.post("/look-around")
+def look_around(request: Request, session: DbSession, _user: CurrentUser) -> dict[str, bool]:
+    """Makes the made-up business, or finds it ready. From then on the browser asks that one (look_around.py)."""
+    first_start.state(session)  # refused in a CARDLOT that was there already
+    made_up = request.app.state.look_around
+    if made_up is None:
+        raise BookkeepingError("This is a practice copy already, so there is nothing to look around in.")
+    made_up.open()
+    return {"ready": True}
 
 
 @router.post("/close")
