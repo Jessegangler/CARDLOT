@@ -55,6 +55,23 @@ def test_a_summary_that_could_not_be_sent_comes_later(session, owner, mailer):  
     assert [look(session, mailer, HOUR + 1), look(session, mailer, 2 * HOUR)] == [0, 1]
 
 
+def test_a_mail_service_that_keeps_failing_is_not_asked_all_day(session, owner, mailer, monkeypatch):  # noqa: F811
+    look(session, mailer, 0)
+    notice(session, notifications.EBAY_SOLD, minutes=1)
+    tries = []
+    monkeypatch.setattr(mailer, "send_or_log", lambda *mail: tries.append(mail))  # None: not sent
+    for minutes in range(0, 2 * DAY, 10):
+        look(session, mailer, minutes)
+    assert len(tries) == 2 * 4
+
+
+def test_what_waited_for_the_night_is_not_in_the_summary_of_the_same_minute(session, owner, mailer):  # noqa: F811
+    notice(session, notifications.BACKUP_FAILED, minutes=15 * HOUR)
+    for minutes in (0, HOUR, 15 * HOUR + 10, DAY + HOUR, DAY + HOUR + 1):
+        look(session, mailer, minutes)
+    assert subjects(mailer) == ["CARDLOT: A backup failed"]
+
+
 def test_at_night_only_a_card_that_sold_twice_comes_through(session, owner, mailer):  # noqa: F811
     at_night = 15 * HOUR  # 10 PM
     notice(session, notifications.BACKUP_FAILED, minutes=at_night)

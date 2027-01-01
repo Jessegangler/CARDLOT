@@ -10,7 +10,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import audit, us_time
@@ -22,6 +22,7 @@ from .alert_emails import Mail
 LAST_HOUR = 23
 LONGEST_BACK = timedelta(days=7)
 TRY_AGAIN = timedelta(hours=1)
+TRY_FOR = timedelta(hours=3)  # a mail service can send one and still say it failed, so not all day
 OTHER_NEWS = "Something else"
 MAIL = """New in CARDLOT for {business}, and not read yet:
 
@@ -78,8 +79,8 @@ def is_quiet(session: Session, user: User, now: datetime) -> bool:
 
 
 def take_due(session: Session, now: datetime, address: str) -> list[Mail]:
-    """Everyone's summary whose hour has come today. One that couldn't be sent is tried again an hour later. Save, send
-    them, and call ``sent`` for those that went out."""
+    """Everyone's summary whose hour has come today. One that couldn't be sent is tried again an hour later, for a few
+    hours. Save, send them, and call ``sent`` for those that went out."""
     clock = business.clock(session)
     today = us_time.local(clock, now).date()
     mails = []
@@ -89,8 +90,7 @@ def take_due(session: Session, now: datetime, address: str) -> list[Mail]:
             continue
         row = _row(session, user, now)
         hour_today = us_time.at(clock, today, time(chosen.summary_at))
-        is_told = as_utc(row.told_until) >= hour_today
-        if now < hour_today or is_told or (row.tried_at and as_utc(row.tried_at) > now - TRY_AGAIN):
+        if now < hour_today or as_utc(row.told_until) >= hour_today or not _may_try(row, hour_today, now):
             continue
         news = _news(session, user, as_utc(row.told_until), now)
         if not news:
@@ -106,6 +106,13 @@ def take_due(session: Session, now: datetime, address: str) -> list[Mail]:
         subject = f"CARDLOT: {count} new thing{'' if count == 1 else 's'} to read"
         mails.append(Mail(user.email, subject, text, summary_for=user.id))
     return mails
+
+
+def _may_try(row: AlertTimes, hour_today: datetime, now: datetime) -> bool:
+    """The first try of a day can be late, as when CARDLOT was off."""
+    if row.tried_at is None or as_utc(row.tried_at) < hour_today:
+        return True
+    return as_utc(row.tried_at) <= now - TRY_AGAIN and now <= hour_today + TRY_FOR
 
 
 def sent(session: Session, mail: Mail, now: datetime) -> None:
@@ -130,7 +137,8 @@ def _row(session: Session, user: User, now: datetime) -> AlertTimes:
 
 
 def _news(session: Session, user: User, since: datetime, now: datetime) -> dict[str, int]:
-    """How many of each kind, the kinds in the order of Settings. Without what went out by email already."""
+    """How many of each kind, the kinds in the order of Settings. Without what went out as an urgent email, or is about
+    to: what waited for the night goes out in the same minute."""
     read = select(NotificationRead.notification_id).where(NotificationRead.user_id == user.id)
     found = session.scalars(
         select(Notification).where(
@@ -143,7 +151,10 @@ def _news(session: Session, user: User, since: datetime, now: datetime) -> dict[
     emailed = {
         (row.notification_id, row.noticed_at)
         for row in session.scalars(
-            select(AlertEmail).where(AlertEmail.user_id == user.id, AlertEmail.sent_at.is_not(None))
+            select(AlertEmail).where(
+                AlertEmail.user_id == user.id,
+                or_(AlertEmail.sent_at.is_not(None), AlertEmail.tries < alert_emails.MOST_TRIES),
+            )
         )
     }
     hidden = notifications.hidden_kinds(session, user)
