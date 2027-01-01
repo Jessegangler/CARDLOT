@@ -145,8 +145,8 @@ function ConnectionRow({
         >
           <p>New transactions stop coming in. The ones already in CARDLOT stay.</p>
           <p className="bkMuted">
-            Plaid's free plan allows 10 connections in all, and connecting again uses another one. If the bank only
-            wants a new sign-in, use “Sign in again” instead.
+            If the bank only wants a new sign-in, use “Sign in again” instead. Connecting again counts as one more
+            connection.
           </p>
         </Modal>
       ) : null}

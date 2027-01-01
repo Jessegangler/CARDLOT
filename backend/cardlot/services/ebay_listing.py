@@ -342,7 +342,7 @@ def _missing(session: Session, ebay: EbayClient | None, card: Card, required: li
     except GradeNotClear as unclear:
         missing.append(str(unclear))
     if ebay is None:
-        missing.append("eBay is not set up yet: whoever runs this CARDLOT has to add the keys first.")
+        missing.append("eBay is not set up yet: whoever runs this CARDLOT has to get it ready first.")
     elif not ebay_account.is_ready(ebay_account.connection(session, ebay)):
         missing.append("Finish connecting eBay first.")
     if PhotoSide.FRONT not in card_photos.photos_of(session, card.id):

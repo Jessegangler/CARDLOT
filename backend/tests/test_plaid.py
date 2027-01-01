@@ -72,6 +72,14 @@ def test_refusals_carry_plaids_code_and_a_plain_reason(client, plaid_server):
         client.accounts("TEST-access")
 
 
+def test_someone_who_only_signs_in_never_hears_of_cardlots_keys(client, plaid_server):
+    words = "invalid client_id or secret provided"
+    plaid_server.answer = (400, json.dumps({"error_code": "INVALID_API_KEYS", "error_message": words}))
+    with pytest.raises(PlaidError) as refused:
+        client.accounts("TEST-access")
+    assert refused.value.code == "INVALID_API_KEYS" and "client_id" not in str(refused.value)
+
+
 def test_an_unreachable_plaid_is_explained():
     unreachable = PlaidClient("TEST-id", "TEST-secret", "sandbox", "http://127.0.0.1:1")
     with pytest.raises(PlaidError, match="Could not reach") as failed:

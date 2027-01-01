@@ -30,6 +30,10 @@ SIGN_IN_REQUIRED = "ITEM_LOGIN_REQUIRED"
 CHANGED_WHILE_READING = "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION"
 CONNECTION_FAILED = "CONNECTION_FAILED"
 
+# Plaid's own words for these speak of CARDLOT's keys, which a business that only signs in never hears of (#463). What
+# the one who types the keys reads is in services/plaid_keys.py.
+ABOUT_OUR_KEYS = ("INVALID_API_KEYS", "UNAUTHORIZED_ENVIRONMENT")
+
 
 class PlaidError(BookkeepingError):
     """Plaid refused a request or could not be reached. ``code`` is Plaid's error_code."""
@@ -133,5 +137,7 @@ def _refusal(error: urllib.error.HTTPError) -> PlaidError:
     code = details.get("error_code") or f"HTTP_{error.code}"
     if code == SIGN_IN_REQUIRED:
         return PlaidError(code, "The bank wants you to sign in again.")
+    if code in ABOUT_OUR_KEYS:
+        return PlaidError(code, "CARDLOT can't reach the banks now. Ask whoever runs this CARDLOT.")
     reason = details.get("display_message") or details.get("error_message") or "no reason given"
     return PlaidError(code, f"Plaid refused the request: {reason} ({code})")
