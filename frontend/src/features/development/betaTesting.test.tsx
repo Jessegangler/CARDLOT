@@ -21,6 +21,14 @@ const EMPTY: InHere = {
 };
 const FILLED = { ...EMPTY, cards: 12, cost_cents: 1500, sales: 2, journal_entries: 3 };
 
+const EMAILS = {
+  can_send: false,
+  address: "",
+  confirmed: false,
+  kinds: {},
+  times: { summary: false, summary_at: 8, quiet_from: 21, quiet_to: 8 },
+};
+
 let practiceCopy = true;
 let inHere = EMPTY;
 let clearAnswer = () => new Response(JSON.stringify({ backup: "TEST.zip", files_left: 0 }));
@@ -41,6 +49,7 @@ beforeEach(() => {
     if (path.endsWith("/health")) return new Response(JSON.stringify({ practice_copy: practiceCopy }));
     if (path.endsWith("/beta-testing")) return new Response(JSON.stringify(inHere));
     if (path.endsWith("/download")) return new Response("TEST");
+    if (path.endsWith("/alert-emails")) return new Response(JSON.stringify(EMAILS));
     if (path.endsWith("/notification-settings")) return new Response(JSON.stringify({ kinds: [] }));
     return new Response("[]");
   });
