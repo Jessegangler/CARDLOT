@@ -22,12 +22,12 @@ export function BusinessGoals() {
   return (
     <section className="card set-card" aria-label="Goals">
       <b>Goals</b>
-      <p className="lbl">
+      <p className="set-about">
         One set for the whole business, by the calendar. Performance › Goals shows how each is going. Net profit is from
         card sales, after card cost, fees and shipping; business expenses aren&apos;t taken out. Gross profit takes out
         only card cost. Days to sell and the fee rate are met at or under the number.
       </p>
-      <p className="lbl">
+      <p className="set-about">
         Pick roles under a goal to show it only to them. People who may change goals see every goal, and nobody sees one
         without permission to see profit.
       </p>
