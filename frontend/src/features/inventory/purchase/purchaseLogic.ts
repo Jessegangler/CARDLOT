@@ -8,6 +8,7 @@
  * Money is whole cents everywhere in this file.
  */
 
+import type { CardKind } from "../cards/kinds";
 import { usesChannel } from "../../../lib/features";
 import { accountsToPayWith, paymentName, type AccountPayment } from "../../../lib/moneyAccounts";
 import { allOwners, isWorker, OwnerWord } from "../../../lib/owners";
@@ -74,6 +75,8 @@ export interface PurchaseCardInput {
 
 /** In the server's names and units (`NewCardIn` in backend/cardlot/routes/events.py). */
 export interface PurchaseCardDetails extends CardFacts {
+  /** Left out: a sports card. */
+  kind?: CardKind;
   location: string;
   listed_price_cents: number | null;
   /** Set for a card that is already up for sale: it comes in as Listed instead of Hold. */

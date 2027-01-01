@@ -13,6 +13,7 @@ export type TextFact =
   | "insert_name"
   | "variation"
   | "team"
+  | "language"
   | "numbered_answer"
   | "print_run"
   | "graded_answer"
@@ -51,6 +52,7 @@ export const PRINTED_FIELDS: TextFactField[] = [
   { name: "insert_name", label: "Insert name", maxLength: 80 },
   { name: "variation", label: "Variation / parallel", maxLength: 80, placeholder: "Color or pattern" },
   TEAM_FIELD,
+  { name: "language", label: "Language", maxLength: 30, placeholder: "English, Japanese" },
   { name: "numbered_answer", label: "Serial numbered?", maxLength: 3, choices: ["", "Yes", "No"] },
   { name: "print_run", label: "Numbered", maxLength: 20, placeholder: "As printed, with the /" },
 ];
@@ -89,6 +91,7 @@ export const BLANK_FACTS: CardFacts = {
   insert_name: "",
   variation: "",
   team: "",
+  language: "",
   numbered_answer: "",
   print_run: "",
   is_rookie: false,

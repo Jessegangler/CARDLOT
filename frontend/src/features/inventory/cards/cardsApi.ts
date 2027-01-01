@@ -9,6 +9,7 @@ import { getJson, getPage, patchJson, postJson, putJson } from "../../../lib/api
 import type { BulkChanges, Conflict } from "./bulkEditLogic";
 import type { CardChanges, CardRecord } from "./cardEditLogic";
 import type { CardFacts, FlagFact, TextFact } from "./cardFacts";
+import type { CardKind } from "./kinds";
 import { NO_FILTERS } from "./cardTableLogic";
 
 export type CardStatus = "hold" | "listed" | "at_grader" | "with_seller" | "sold" | "lost" | "given_away";
@@ -40,6 +41,8 @@ export interface CardRow extends Partial<CardFacts> {
   /** What a person saw it last sell for, typed in for Sabo. */
   seen_sold_price_cents?: number | null;
   listed_date: string | null;
+  /** Left out: a sports card. */
+  kind?: CardKind;
   sport: string;
   assigned_to: string;
   location: string;
@@ -70,6 +73,7 @@ export type SortKey =
   | "description"
   | "status"
   | "cost_cents"
+  | "kind"
   | "sport"
   | "lot"
   | "assigned_to"
@@ -89,6 +93,7 @@ export interface Sort {
 
 /** Filters that take several values: any one may match, and "" means the cards where it isn't filled in. */
 export type ListFilter =
+  | "kind"
   | "sport"
   | "lot"
   | "assigned_to"
@@ -136,6 +141,8 @@ export interface CardQuery {
 
 /** What the filter panel offers: the values cards have now. */
 export interface FilterChoices {
+  kinds?: string[];
+  languages?: string[];
   sports: string[];
   lots: string[];
   assigned_to: string[];

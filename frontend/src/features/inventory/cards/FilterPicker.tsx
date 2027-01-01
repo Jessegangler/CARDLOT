@@ -12,17 +12,21 @@ interface FilterPickerProps {
   label: string;
   choices: string[];
   picked: string[];
+  /** A choice as people read it. */
+  words?: (choice: string) => string;
   change: (picked: string[]) => void;
 }
 
-export function FilterPicker({ label, choices, picked, change }: FilterPickerProps) {
+export function FilterPicker({ label, choices, picked, words = (choice) => choice, change }: FilterPickerProps) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const parts = useClickAway(open, () => setOpen(false));
   // A picked value stays on the list when no card has it any more, so it can be taken off.
   const all = [...new Set([...picked, ...choices])];
-  const matching = all.filter((choice) => (choice || NOT_FILLED_IN).toLowerCase().includes(typed.trim().toLowerCase()));
-  const summary = picked.length === 1 ? picked[0] || NOT_FILLED_IN : `${picked.length} picked`;
+  const matching = all.filter((choice) =>
+    (words(choice) || NOT_FILLED_IN).toLowerCase().includes(typed.trim().toLowerCase()),
+  );
+  const summary = picked.length === 1 ? words(picked[0]) || NOT_FILLED_IN : `${picked.length} picked`;
   return (
     <div className="inv-picker" ref={parts}>
       <button
@@ -56,7 +60,7 @@ export function FilterPicker({ label, choices, picked, change }: FilterPickerPro
                     change(picked.includes(choice) ? picked.filter((each) => each !== choice) : [...picked, choice])
                   }
                 />
-                {choice || NOT_FILLED_IN}
+                {words(choice) || NOT_FILLED_IN}
               </label>
             ))}
             {matching.length === 0 ? <div className="lbl">Nothing here</div> : null}

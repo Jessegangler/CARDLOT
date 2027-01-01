@@ -78,6 +78,7 @@ Values = Annotated[list[str] | None, Query()]
 def _card_filters(
     status: Annotated[list[CardStatus] | None, Query()] = None,
     search: str = "",
+    kind: Values = None,
     sport: Values = None,
     lot: Values = None,
     assigned_to: Values = None,
@@ -92,6 +93,7 @@ def _card_filters(
     variation: Values = None,
     grader: Values = None,
     grade: Values = None,
+    language: Values = None,
     came_in_with: Values = None,
     is_rookie: bool | None = None,
     is_autographed: bool | None = None,
@@ -111,6 +113,7 @@ def _card_filters(
     extra_contains: str = "",
 ) -> CardFilters:
     values = {
+        "kind": kind,
         "sport": sport,
         "lot": lot,
         "assigned_to": assigned_to,
@@ -125,6 +128,7 @@ def _card_filters(
         "variation": variation,
         "grader": grader,
         "grade": grade,
+        "language": language,
     }
     flags = {
         "is_rookie": is_rookie,

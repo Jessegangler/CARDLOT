@@ -98,6 +98,7 @@ APPROVER_ONLY = """
     GET /business/ebay-listing-text
     PUT /business/ebay-listing-text
     PUT /business/sports
+    PUT /business/kinds
     GET /business/folders
     POST /business/folders
     PATCH /business/folders
