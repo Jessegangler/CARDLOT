@@ -3,9 +3,9 @@
 CARDLOT runs a small sports card business: inventory, sales, bookkeeping, and Sabo, the AI helper. It is our own
 software, and a product that other small card businesses will subscribe to.
 
-You need no memory of earlier chats: everything is in this repo and its GitHub issues.
+No memory of earlier chats? Everything is in this repo and its GitHub issues.
 
-1. **Know who you work for** (the table below). Not clear? Ask.
+1. **Know who you work for.** Not clear? Ask.
 2. **Do what they ask.** Nothing asked? Take the issue with your label and `next up`.
 3. **Open the page for that job, and only that one.**
 
@@ -25,7 +25,7 @@ You need no memory of earlier chats: everything is in this repo and its GitHub i
 - **Never lose what people enter, and never book a wrong figure.** Money is whole cents.
 - **Never risk the eBay account.** Read the eBay rules first.
 - **Ours keeps working, and nothing new is written only for us.** Where businesses differ, it is a setting.
-- **Your job is the software.** Never ask Jesse to do bookkeeping, make backups or finish set-up steps. An issue waits only
+- **Your job is the software.** Never ask Jesse to test, do bookkeeping, make backups or finish set-up steps. An issue waits only
   for other code, never for those or for a date.
 - **Never start an issue that is `blocked` or `needs Jesse`,** and never build the part it waits for.
 - **The default branch is `claude/restructure-app`.** Nobody pushes to it directly. GitHub keeps the labels, not you.
@@ -37,7 +37,7 @@ You need no memory of earlier chats: everything is in this repo and its GitHub i
 
 ## Who you work for
 
-The three Claudes do the whole job: server, screens and checks. Nobody owns a folder. Jesse can give a second look too.
+The Claudes do the whole job, and nobody owns a folder. Jesse can give a second look too.
 
 | | Issue label | Their copy of CARDLOT | Merges | Gives a second look |
 | --- | --- | --- | --- | --- |

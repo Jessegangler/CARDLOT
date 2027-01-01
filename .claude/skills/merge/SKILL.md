@@ -5,7 +5,7 @@ description: How to merge a pull request in CARDLOT. Open it before you merge an
 
 # Merge a pull request
 
-**Start on Haiku.** It merges what goes through cleanly, and never changes a file. Anything else moves up (below).
+**Start on Haiku.** It merges what goes through cleanly, and never changes a file.
 
 1. **Codex wrote it?** Go to "Codex's pull requests".
 2. **Look at the list of changed files,** not the whole change. Real names, orders, bank lines or keys in it? Don't merge.
@@ -24,7 +24,7 @@ description: How to merge a pull request in CARDLOT. Open it before you merge an
 | --- | --- |
 | A conflict, a red check, or anything odd | Haiku stops, and hands over what it found |
 | A simple conflict or a small problem | Sonnet |
-| What Sonnet can't do comfortably, or isn't sure about | Opus. No need to ask first |
+| What Sonnet can't do comfortably, or isn't sure about | Opus. |
 | Nobody can tell what the author meant | The Claude who wrote it, with the question on the pull request |
 
 - **Red check:** read the log of the one that failed, fix that, and run only that test. GitHub runs the rest after the push.
