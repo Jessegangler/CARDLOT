@@ -64,6 +64,7 @@ MADE_BY_HAND = (
     "This listing was made on eBay by hand, so CARDLOT can't end it. On eBay: More actions, End listing. "
     "Then tick it here."
 )
+END_BY_HAND = "On eBay: More actions, End listing. Then change the card's status to Hold here."
 NOT_CONNECTED = "eBay is not connected. On eBay: More actions, End listing. Then tick it here."
 
 
@@ -131,6 +132,51 @@ def end_listing(session: Session, ebay: EbayClient | None, user: User, row_id: i
         raise BookkeepingError(NOT_CONNECTED)
     restore_pending.check_ebay_allowed(session)  # after a restore, nothing goes to eBay until the hold is lifted
     _end_or_lower(session, ebay, ebay_account.seller_token(session, ebay), user, row)
+
+
+def end_for_card(session: Session, ebay: EbayClient | None, user: User, card: Card) -> None:
+    """A person takes a card that is still here off eBay: all of a group, the whole lot, or only this card out of a
+    "pick your card" listing. Nothing changes here until eBay says that it is over."""
+    require(user, "end eBay listings", Permission.LIST_ON_EBAY)
+    if card.status != CardStatus.LISTED:
+        raise BookkeepingError(f"{card.serial} isn't listed.")
+    if ebay is None or ebay_account.connection(session, ebay) is None:
+        raise BookkeepingError(f"eBay is not connected. {END_BY_HAND}")
+    if not card.ebay_offer_id:
+        raise BookkeepingError(f"This listing was made on eBay by hand, so CARDLOT can't end it. {END_BY_HAND}")
+    restore_pending.check_ebay_allowed(session)
+    token = ebay_account.seller_token(session, ebay)
+    row = StillLiveOnEbay(
+        card_id=card.id,
+        card=card,
+        how=Channel.NONE.value,
+        ebay_item_id=card.ebay_item_id,
+        ebay_offer_id=card.ebay_offer_id,
+    )
+    listing = ebay_terms.of_item(session, card.ebay_item_id)
+    sold_known = _sold_known(session, row, ebay_quantities.listing_of_group(session, card))
+    is_last = not others_in(session, row)
+    session.commit()  # nothing may hold the database while eBay is slow
+    try:
+        if listing is not None and listing.kind == ebay_terms.Kind.CHOICES:
+            _take_out_on_ebay(ebay, token, row, listing.group_key, is_last=is_last)
+        else:
+            _end_on_ebay(ebay, token, row, sold_known)
+    except EbayError as problem:
+        if problem.code == SOLD_ON_EBAY:  # it is still here, so nothing sold twice
+            raise BookkeepingError(
+                f"eBay says {card.serial} has already sold there. CARDLOT marks it when its order comes in."
+            ) from problem
+        raise
+    start_transaction(session)
+    session.refresh(card)
+    waiting = session.scalars(_on_the_list(card)).first()  # it left while eBay was slow
+    if waiting is None:
+        session.add(row)
+    if card.status == CardStatus.LISTED and not card.ebay_order_id:
+        card.status, card.listed_date = CardStatus.HOLD, None
+        card.ebay_item_id = card.ebay_offer_id = ""  # so its page offers to sell it again
+    _mark_ended(session, user, waiting or row)
 
 
 def _end_or_lower(session: Session, ebay: EbayClient, token: str, user: User | None, row: StillLiveOnEbay) -> None:

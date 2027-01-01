@@ -703,6 +703,7 @@ def _cards(shop: Business) -> list[Call]:
         ),
         Call("POST /sabo/listing-fees", body={"card_id": cards[34], "price_cents": 9900}, fails=(NO_EBAY,)),
         Call("POST /sabo/cards/{card_id}/listed-by-hand", {"card_id": cards[34]}, body=listing),
+        Call("POST /sabo/cards/{card_id}/end-listing", {"card_id": cards[34]}, fails=(NO_EBAY,)),
         Call("POST /sabo/still-live/{row_id}/end", live, fails=(NO_EBAY,)),
         Call("POST /sabo/double-sales/{row_id}/keep", {"row_id": ids["double"]}, fails=(400,)),
         Call("POST /sabo/list-again/{row_id}", again, fails=(NO_EBAY,)),

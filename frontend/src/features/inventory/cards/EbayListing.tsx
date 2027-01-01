@@ -1,5 +1,5 @@
 /**
- * The card's eBay listing on its page (#228): a lasting "See it on eBay" link once it is listed; for a card on Hold,
+ * The card's eBay listing on its page (#228): a lasting "See it on eBay" link once it is listed, with a button to end the listing; for a card on Hold,
  * "Sell on eBay", which opens Sabo's assistant on this one card; or, for a card listed on eBay's own site without
  * CARDLOT, a box to paste the finished listing's link.
  */
@@ -11,6 +11,7 @@ import { can, canSellOnEbay } from "../../../lib/whoIsIn";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { CardRecord } from "./cardEditLogic";
 import { SaboSeller } from "../saboSeller/SaboSeller";
+import { takeOffEbay } from "../../sabo/stillLiveApi";
 import { markListedByHand, type CardRow } from "./cardsApi";
 
 interface Props {
@@ -25,7 +26,21 @@ export function EbayListing({ card, onListed }: Props) {
   const [price, setPrice] = useState(card.listed_price_cents === null ? "" : formatCents(card.listed_price_cents));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [isSure, setSure] = useState(false);
   const cents = parseDollarsToCents(price);
+
+  const takeOff = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await takeOffEbay(card.id);
+      onListed({ status: "hold", ebay_item_id: "", ebay_url: "", ebay_how: "", listed_date: null });
+    } catch (problem) {
+      setError(wentWrong(problem));
+    }
+    setSure(false);
+    setBusy(false);
+  };
 
   if (card.ebay_url) {
     return (
@@ -37,8 +52,30 @@ export function EbayListing({ card, onListed }: Props) {
           </a>
           {card.listed_price_cents === null ? "" : ` at ${formatCents(card.listed_price_cents)}`}
           {card.ebay_how ? ` · ${card.ebay_how}` : ""}
-          {card.listed_date ? `, listed ${card.listed_date}` : ""}
+          {card.listed_date ? `, listed ${card.listed_date}` : ""}{" "}
+          {card.status === "listed" && !card.sold_on_ebay && uses("ebay") && can("list_on_ebay") ? (
+            isSure ? (
+              <>
+                {card.ebay_how?.startsWith("In a lot") ? "This ends the whole lot. " : ""}
+                <button className="btn" disabled={busy} onClick={takeOff}>
+                  {busy ? "Ending…" : "Yes, end it"}
+                </button>{" "}
+                <button className="btn2" disabled={busy} onClick={() => setSure(false)}>
+                  Keep it
+                </button>
+              </>
+            ) : (
+              <button className="btn2" onClick={() => setSure(true)}>
+                End the listing
+              </button>
+            )
+          ) : null}
         </span>
+        {error ? (
+          <div role="alert" className="purchase-error">
+            {error}
+          </div>
+        ) : null}
       </div>
     );
   }

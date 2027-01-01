@@ -472,6 +472,14 @@ def list_still_live(request: Request, session: DbSession, _user: CurrentUser) ->
     return [StillLiveOut(**vars(row)) for row in still_live.still_live(session, connected)]
 
 
+@router.post("/cards/{card_id}/end-listing")
+def end_listing_of_card(card_id: int, request: Request, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    """A person takes a card that is still here off eBay. It goes back on Hold once eBay says the listing is over."""
+    ebay_ending.end_for_card(session, request.app.state.ebay, user, _card(session, card_id))
+    session.commit()
+    return {"ended": True}
+
+
 @router.post("/still-live/{row_id}/end")
 def end_still_live(row_id: int, request: Request, session: DbSession, user: CurrentUser) -> dict[str, bool]:
     """A person clicked "End the listing": CARDLOT ends it on eBay, checks that it ended, and takes it off the list.

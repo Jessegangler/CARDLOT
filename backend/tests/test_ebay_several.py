@@ -284,3 +284,22 @@ def test_what_cannot_go_together_is_refused_before_anything_is_sent(client, ebay
     assert (ebay.offers, ebay.items) == ([], {})
     up(list_lot(client, cards))
     assert "Only cards on Hold" in list_choices(client, cards).json()["detail"]
+
+
+def take_off(client, card_id):
+    return client.post(f"/api/sabo/cards/{card_id}/end-listing")
+
+
+def test_a_lot_taken_off_ebay_frees_every_card(client, ebay, cards):
+    up(list_lot(client, cards))
+    assert take_off(client, cards[0]).json() == {"ended": True}
+    assert len(ebay.ended) == 1
+    assert {status for status, _ in states(client, cards)} == {"hold"}
+    assert client.get(STILL_LIVE).json() == client.get("/api/sabo/list-again").json() == []
+
+
+def test_one_choice_taken_off_ebay_leaves_the_others(client, ebay, cards):
+    up(list_choices(client, cards))
+    assert take_off(client, cards[0]).status_code == 200
+    assert [status for status, _ in states(client, cards)] == ["hold", "listed", "listed"]
+    assert client.get(STILL_LIVE).json() == []

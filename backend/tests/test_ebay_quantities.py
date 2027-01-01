@@ -317,3 +317,25 @@ def test_sold_twice_is_only_said_when_ebay_sold_more_than_are_here(client, ebay,
     answer = lower_it(client)
     assert ("may have sold twice" in answer.text) == is_double
     assert len(client.get(STILL_LIVE).json()) == is_double
+
+
+def test_a_whole_group_that_is_still_here_comes_off_ebay(client, ebay, group):
+    put_up(client, group, 500, quantity=5)
+    assert client.post(f"/api/sabo/cards/{group}/end-listing").status_code == 200
+    assert (ebay.withdrawn, card_of(client, group)["status"]) == (["TEST-offer"], "hold")
+    assert client.get(STILL_LIVE).json() == []
+
+
+@pytest.mark.parametrize(
+    ("bids", "sold", "why"), [(True, 0, "has bids"), (None, 0, "didn't say"), (False, 1, "has already sold there")]
+)
+def test_what_ebay_will_not_end_stays_listed(client, ebay, bids, sold, why):
+    card_id = ready_card(client)
+    put_up(client, card_id, 999, sell_as="auction", days=7)
+    ebay.bids = bids
+    if sold:
+        ebay.over(sold=1)
+    answer = client.post(f"/api/sabo/cards/{card_id}/end-listing")
+    assert answer.status_code >= 400 and why in answer.json()["detail"]
+    assert (ebay.withdrawn, card_of(client, card_id)["status"]) == ([], "listed")
+    assert client.get(STILL_LIVE).json() == []

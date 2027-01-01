@@ -424,6 +424,7 @@ _ROUTES: dict[Permission, str] = {
         P /sabo/ebay/matches
         P /sabo/ebay/matches/confirm
         U /sabo/ebay/matches/skipped
+        P /sabo/cards/{card_id}/end-listing
         P /sabo/still-live/{row_id}/end
         P /sabo/double-sales/{row_id}/keep
         P /sabo/list-again/{row_id}

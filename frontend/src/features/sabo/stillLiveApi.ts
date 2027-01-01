@@ -57,6 +57,11 @@ export function tickEnded(rowId: number): Promise<{ ended: boolean }> {
   return postJson<{ ended: boolean }>(`/api/sabo/still-live/${rowId}/ended`, {});
 }
 
+/** Takes a card that is still here off eBay. It goes back on Hold. Throws eBay's answer when that didn't work. */
+export function takeOffEbay(cardId: number): Promise<{ ended: boolean }> {
+  return postJson<{ ended: boolean }>(`/api/sabo/cards/${cardId}/end-listing`, {});
+}
+
 /** CARDLOT ends the listing on eBay and checks that it ended; it comes off the list. Throws eBay's answer when not. */
 export function endListing(rowId: number): Promise<{ ended: boolean }> {
   return postJson<{ ended: boolean }>(`/api/sabo/still-live/${rowId}/end`, {});
