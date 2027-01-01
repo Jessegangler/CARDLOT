@@ -15,6 +15,9 @@ export function isLookingAround(): boolean {
   }
 }
 
+/** Where the browser keeps something: the made-up business never shows or clears what belongs to the real one. */
+export const keptApart = (key: string): string => (isLookingAround() ? `${key}@made-up` : key);
+
 /** Opens CARDLOT again at Home, so nothing of the one stays on the screen of the other. */
 function openOther(): void {
   window.history.replaceState(null, "", "#/");

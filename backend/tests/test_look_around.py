@@ -74,3 +74,20 @@ def test_a_folder_that_isnt_its_own_stays(client, owner, tmp_path):
     (tmp_path / FOLDER / "somebody's.txt").write_text("keep me")
     assert client.post(OPEN, headers=owner).status_code == 400
     assert (tmp_path / FOLDER / "somebody's.txt").exists()
+
+
+def test_one_that_could_not_be_thrown_away_whole_is_made_anew_later(client, owner, tmp_path, monkeypatch):
+    client.post(OPEN, headers=owner)
+    made_up = client.app.state.look_around
+    made_up._made_on = "yesterday"
+
+    def still_open(path, *_args, **_more):
+        raise PermissionError(f"{path} is open in another program")  # as on Windows
+
+    with monkeypatch.context() as patch, pytest.raises(PermissionError):
+        patch.setattr("pathlib.Path.unlink", still_open)
+        made_up.open()
+    assert (tmp_path / FOLDER / MARKER_FILE_NAME).exists()
+    assert client.get("/api/business", headers=owner | LOOKING).status_code == 410
+    assert client.post(OPEN, headers=owner).json() == {"ready": True}
+    assert client.get("/api/business", headers=owner | LOOKING).json()["legal_name"] == "Corner Card Co."

@@ -36,6 +36,9 @@ HEADER = "x-cardlot-look-around"
 FOLDER = "look-around"
 # Instead of a business's number, so no account of the real CARDLOT is one of this (deps.account_of).
 BUSINESS_ID = "look-around"
+NOT_FROM_THERE = (
+    "This is about your own login and account, and here everything is made up. Go to your own business first."
+)
 OVER = "Looking around is over. Load this page again."
 
 
@@ -85,6 +88,12 @@ class LookAround:
             return
         if not (self._folder / MARKER_FILE_NAME).exists():
             raise BookkeepingError("There is another folder where the made-up business goes. Nothing was changed.")
+        # The marker goes last. Windows deletes no file that is still open, and what is left then has to stay ours.
+        for each in self._folder.iterdir():
+            if each.is_dir():
+                shutil.rmtree(each)
+            elif each.name != MARKER_FILE_NAME:
+                each.unlink()
         shutil.rmtree(self._folder)
 
 
@@ -111,6 +120,13 @@ class AskTheRightOne:
             await JSONResponse({"detail": OVER}, 410)(scope, receive, send)
             return
         await made_up({**scope, "headers": _as_its_owner(scope["headers"])}, receive, send)
+
+
+def not_looking_around(request: Request) -> None:
+    """For what the front desk of a server answers itself, before a request gets to any business: logins, and closing
+    the account. Those are always the real ones."""
+    if HEADER in request.headers:
+        raise BookkeepingError(NOT_FROM_THERE)
 
 
 def _check(request: Request) -> None:

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect, Request
@@ -29,6 +29,7 @@ from ..deps import session_token
 from ..error_answers import add_error_answers
 from ..errors import NotFound
 from ..leaked_passwords import is_leaked
+from ..look_around import not_looking_around
 from ..models import as_utc
 from ..routes import papers
 from ..services import auth, second_step
@@ -260,8 +261,9 @@ def create_desk(
     app.add_api_route("/api/health", desk_health)
     app.add_api_route("/api/watch", watched)
     app.add_route("/api/auth/me", pass_on)  # what someone may do is for the business to say
-    app.include_router(sign_in.router)
-    app.include_router(closing.router)
+    its_own_business = [Depends(not_looking_around)]
+    app.include_router(sign_in.router, dependencies=its_own_business)
+    app.include_router(closing.router, dependencies=its_own_business)
     app.add_route("/api/auth/{path:path}", nothing_here, methods=METHODS)
     # Everyone may read these, also without signing in.
     app.add_api_route("/api/papers", papers.list_papers)
