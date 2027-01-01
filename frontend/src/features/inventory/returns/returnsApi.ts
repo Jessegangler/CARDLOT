@@ -19,6 +19,8 @@ export interface SaleRecordItem {
   price_cents: number;
   refunded_cents: number;
   cost_cents: number;
+  /** What its owner gets of the price, when it belongs to someone else. */
+  owner_share_cents: number;
   outcome: "sold" | "cancelled" | "returned" | "lost_or_refunded";
   /** The buyer has the whole price back, and nobody has said yet whether the card came back. */
   waiting: boolean;
@@ -32,6 +34,8 @@ export interface SaleRecordPileItem {
   price_cents: number;
   refunded_cents: number;
   cost_cents: number;
+  /** What its owner gets of the price, when it belongs to someone else. */
+  owner_share_cents: number;
   returned: number;
 }
 
