@@ -113,7 +113,7 @@ function LoadedCardTable({
     [openId],
   );
   // Selected cards: ids, plus the rows behind them (a "select all" may reach cards not loaded in the table yet).
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [ticked, setSelected] = useState<Set<number>>(new Set());
   const [known, setKnown] = useState<Map<number, CardRow>>(new Map());
   const [anchor, setAnchor] = useState<number | null>(null);
   const [cursor, setCursor] = useState(-1);
@@ -143,6 +143,10 @@ function LoadedCardTable({
   // Cards sold in the app stay when the inventory is emptied, and the sheet can still come in as new.
   const isEmpty = contents.data !== null && contents.data.cards === contents.data.sold_in_app;
   const filterCount = countFilters(filters);
+
+  // A card that left the list, such as one that was just sold, isn't selected any more.
+  const shown = rows.length === total ? new Set(rows.map((card) => card.id)) : null;
+  const selected = shown ? new Set([...ticked].filter((id) => shown.has(id))) : ticked;
 
   // A new search, view or filter clears the selection, so nobody changes cards they can't see.
   // Reset while rendering, as React suggests for state that follows a prop, not in an effect.

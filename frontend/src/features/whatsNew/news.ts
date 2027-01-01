@@ -21,6 +21,8 @@ export const NEWS: News[] = [
       "Tax time opens on the year that ended, and a year's profit can't be split before the year is over.",
       "Reconcile tells you when a draft for the same amount still waits, so nothing is booked twice.",
       "A refund on a card you sold for someone else shows what comes from its owner and what from your fee, before you save it.",
+      "Performance no longer counts some eBay and Whatnot fees twice under Fees, and your purchases show under the vendor you typed.",
+      "Deleting an event that repeats asks first, because every day of it goes.",
     ],
   },
   {

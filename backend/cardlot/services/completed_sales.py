@@ -6,7 +6,7 @@ inventory sheet. A cancelled, returned or fully refunded sale is left out, and s
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from sqlalchemy import Row, or_, select
@@ -86,6 +86,8 @@ class CompletedSale:
     # False for a card of ours with no cost in CARDLOT: what it brought in isn't all profit (#326). Someone else's card
     # really cost us nothing.
     cost_known: bool = True
+    # Came in with the inventory sheet, which has the fees while Bookkeeping may not. The app books the fees itself.
+    from_sheet: bool = False
 
 
 def completed_sales(session: Session, date_from: date, date_to: date) -> list[CompletedSale]:
@@ -198,7 +200,7 @@ def _trade_sale(out: TradedOut) -> CompletedSale:
 
 def _sheet_sale(card: Card | Row) -> CompletedSale:
     channel = card.sold_channel.value if card.sold_channel else UNKNOWN_CHANNEL
-    return _completed(
+    sale = _completed(
         card,
         channel,
         card.sheet_sold_date,
@@ -207,6 +209,7 @@ def _sheet_sale(card: Card | Row) -> CompletedSale:
         cost=card.cost_cents,
         fees_known=card.sheet_sold_net_cents is not None,
     )
+    return replace(sale, from_sheet=True)
 
 
 def _completed(

@@ -16,6 +16,7 @@ const sale = (sold_date: string, channel: string): Sale => ({
   cost_cents: 300,
   profit_cents: 100,
   days_to_sell: null,
+  from_sheet: true,
 });
 const booked = (code: string): ExpenseRow => ({
   month: "2026-12",
@@ -35,6 +36,10 @@ describe("fees that are not booked", () => {
       ["2026-12", "Whatnot fees and shipping (spreadsheet)"],
       ["2026-12", "eBay fees and shipping (spreadsheet)"],
     ]);
+  });
+
+  it("leaves out sales made in the app: their fees are in the books, whatever the account", () => {
+    expect(unbookedFees([{ ...sale("2026-12-01", "consignment"), from_sheet: false }], [])).toEqual([]);
   });
 
   it("leaves out a month once its selling fees are booked, and only then", () => {

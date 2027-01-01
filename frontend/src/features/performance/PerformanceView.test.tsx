@@ -24,6 +24,7 @@ const sale = (card_id: number, days_ago: number, lot: string) => ({
   price_cents: 1000,
   net_cents: 800,
   fees_known: true,
+  from_sheet: true,
   cost_cents: 300,
   profit_cents: 500,
   days_to_sell: 10,

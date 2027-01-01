@@ -18,7 +18,6 @@ import { NO_FILTERS, countFilters } from "../cards/cardTableLogic";
 import { costOfCard, loadCards, loadFilterChoices, type CardFilters, type CardRow } from "../cards/cardsApi";
 import "../inventory.css";
 import {
-  NOT_IN_THE_SHEET,
   NO_MARKET_VALUE,
   NO_SPORTS,
   PACE_DAYS,
@@ -114,6 +113,7 @@ function Analytics({ cards, sales, withoutSale, openBooks, openLots }: Analytics
   const lost = cards.filter((card) => card.status === "lost" && card.consignment?.direction !== "in");
   const old = olderThan90(stock);
   const hasSports = stock.some((card) => card.sport);
+  const missing = [...(hasSports ? [] : [NO_SPORTS]), ...(uses("ebay") ? [NO_MARKET_VALUE] : [])];
   return (
     <>
       <div className="perf-figure-row">
@@ -227,14 +227,14 @@ function Analytics({ cards, sales, withoutSale, openBooks, openLots }: Analytics
           <Bars bars={moneyBy(stock, "sport")} />
         </section>
       ) : null}
-      <section className="card">
-        <div className="lbl">What needs more information</div>
-        {[...(hasSports ? [] : [NO_SPORTS]), ...(uses("ebay") ? [NO_MARKET_VALUE] : []), ...NOT_IN_THE_SHEET].map(
-          (missing) => (
-            <MissingNote key={missing.short} missing={missing} openBooks={openBooks} />
-          ),
-        )}
-      </section>
+      {missing.length ? (
+        <section className="card">
+          <div className="lbl">What isn&apos;t here, and why</div>
+          {missing.map((each) => (
+            <MissingNote key={each.short} missing={each} openBooks={openBooks} />
+          ))}
+        </section>
+      ) : null}
     </>
   );
 }

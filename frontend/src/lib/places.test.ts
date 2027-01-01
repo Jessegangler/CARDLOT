@@ -65,7 +65,14 @@ it("sends the sale with its place and the account that pays into", () => {
 
 it("shows places by name beside the four, and one off the list only where it has sales", () => {
   const sold = (channel: string) =>
-    ({ channel, sold_date: "2026-12-01", price_cents: 1_000, net_cents: 900, cost_cents: 100 }) as Sale;
+    ({
+      channel,
+      sold_date: "2026-12-01",
+      price_cents: 1_000,
+      net_cents: 900,
+      cost_cents: 100,
+      from_sheet: true,
+    }) as Sale;
   const labels = (sales: Sale[]) => byChannel(sales).map((row) => row.label);
   expect(labels([])).toEqual(["eBay", "Whatnot", "In person", "TEST website", "TEST slabs"]);
   expect(labels([sold("place:5")])).toContain("TEST old shop");

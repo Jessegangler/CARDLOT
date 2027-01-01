@@ -122,6 +122,7 @@ export const calendarMethods = {
           bg: typ[r.type][1],
           fg: typ[r.type][2],
           repeatText: r.from ? "From " + r.from : repText(r),
+          isSeries: r.rep !== "none",
           delLabel: r.rep === "none" ? "Delete" : "Delete series",
           del: () => {
             this.setState({

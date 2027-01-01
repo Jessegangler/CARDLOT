@@ -33,7 +33,7 @@ export function BesideTheProfit({ months }: { months: MonthBeside[] }) {
     {
       label: "Income tax",
       amount: "",
-      why: "Not a cost of the business: the three owners each pay it themselves, on their share of the profit.",
+      why: "Not a cost of the business: each owner pays it on their own share of the profit.",
     },
   ];
   return (

@@ -102,8 +102,13 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
   );
 
   const sellCount = shownResults?.checks.filter((check) => check.sell).length ?? 0;
+  // Without a sale of our own to go by, Sabo can't say whether a card is worth selling (#265).
+  const knownCount = shownResults?.checks.filter((check) => check.basis !== "none").length ?? 0;
+  const verdict = knownCount
+    ? `${sellCount || "None"} ${sellCount === 1 ? "is" : "are"} worth selling now.`
+    : "I have no sale of ours to go by, so the price is up to you.";
   const greeting = shownResults
-    ? `I looked at ${shownResults.checks.length} card${shownResults.checks.length === 1 ? "" : "s"}. ${sellCount || "None"} ${sellCount === 1 ? "is" : "are"} worth selling now.`
+    ? `I looked at ${shownResults.checks.length} card${shownResults.checks.length === 1 ? "" : "s"}. ${verdict}`
     : only
       ? "Looking at your card now…"
       : "Howdy! Pick your cards and I'll check what we sold the same ones for.";

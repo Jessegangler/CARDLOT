@@ -1,7 +1,7 @@
 // Rolling calendar: week, month, quarter and year views; add and change events, with repeats.
 // The view only renders; every value and handler comes from the view model (v).
 
-import { Fragment, useEffect, useRef, type ReactNode, type RefCallback } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefCallback } from "react";
 import "./calendar.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
@@ -686,9 +686,7 @@ export function CalendarView({ v }: ViewProps) {
                       <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.edit}>
                         Edit
                       </button>
-                      <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.del}>
-                        {e.delLabel}
-                      </button>
+                      <DeleteButton label={e.delLabel} isSeries={e.isSeries} del={e.del} />
                     </div>
                   ) : null}
                 </div>
@@ -740,5 +738,19 @@ function EventWindow(props: { part: RefCallback<HTMLElement>; className: string;
     <div ref={box} className={props.className} role="dialog" aria-label={props.label} tabIndex={-1}>
       {props.children}
     </div>
+  );
+}
+
+/** A series goes in one click with all its days, so that one asks first. */
+function DeleteButton({ label, isSeries, del }: { label: string; isSeries: boolean; del: () => void }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <button
+      className="btn2"
+      style={{ padding: "6px 10px" }}
+      onClick={isSeries && !asking ? () => setAsking(true) : del}
+    >
+      {asking ? "Yes, delete every day of it" : label}
+    </button>
   );
 }

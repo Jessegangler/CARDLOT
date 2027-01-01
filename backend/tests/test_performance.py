@@ -5,10 +5,21 @@ from conftest import sign_in
 URL = "/api/performance/purchases"
 
 
-def buy(client, headers, entry_date, cards, channel="none", vendor_id=None, post=True, shipping=0, tax=0):
+def buy(
+    client,
+    headers,
+    entry_date,
+    cards,
+    channel="none",
+    vendor_id=None,
+    post=True,
+    shipping=0,
+    tax=0,
+    reference="TEST buy",
+):
     body = {
         "entry_date": entry_date,
-        "reference": "TEST buy",
+        "reference": reference,
         "cards": cards,
         "cards_total_cents": sum(card["price_cents"] for card in cards),
         "shipping_cents": shipping,
@@ -88,3 +99,11 @@ def test_bad_range_is_refused_and_the_accountant_can_read(client):
     assert client.get(URL, params={"date_from": "2026-12-01", "date_to": "2026-12-31"}, headers=headers).json() == []
     backwards = client.get(URL, params={"date_from": "2026-12-31", "date_to": "2026-12-01"}, headers=headers)
     assert backwards.status_code == 400
+
+
+def test_a_vendor_typed_on_the_purchase_screen_shows_by_name(client):
+    headers = sign_in(client, "test-approver")
+    for reference in ("Purchase from TEST Table 9", "Purchase from test table 9"):
+        buy(client, headers, "2026-12-01", [{"description": "TEST card", "price_cents": 100}], reference=reference)
+    rows = client.get(URL, params={"date_from": "2026-12-01", "date_to": "2026-12-31"}, headers=headers).json()
+    assert [(row["vendor"], row["purchases"]) for row in rows] == [("TEST Table 9", 2)]
