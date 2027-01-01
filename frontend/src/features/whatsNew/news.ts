@@ -20,6 +20,7 @@ export const NEWS: News[] = [
       "Drop any spreadsheet of cards on an empty inventory, not only CARDLOT's own.",
       "Tax time opens on the year that ended, and a year's profit can't be split before the year is over.",
       "Reconcile tells you when a draft for the same amount still waits, so nothing is booked twice.",
+      "When eBay gives a buyer part of the price back, that sale's profit goes down too, also for refunds from before.",
     ],
   },
   {

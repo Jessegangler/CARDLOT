@@ -26,7 +26,7 @@ import io
 import zipfile
 from collections.abc import Sequence
 from dataclasses import astuple, dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
@@ -87,7 +87,7 @@ FILE_GUIDE = {
     "trial-balance.csv": "Every account's balance on {last}.",
     "general-ledger.csv": "Every booked line of the year, to trace any number.",
     "cost-of-goods-by-card.csv": "Each card sold or traded away: price, cost and profit.",
-    "refunds-and-returns.csv": "Refunds, returns and cancelled sales by date, older sales included.",
+    "refunds-and-returns.csv": "Refunds, returns, cancelled sales and undone trades by date, older ones included.",
     "unsold-inventory.csv": "Cards in stock on {last}, at cost.",
     CONTRACTORS: "What each contractor was paid from Jan 1 to Dec 31, and who may need a 1099-NEC.",
     PAYROLL: "Each pay run of the year as the payroll company worked it out, next to the wages in the books.",
@@ -166,7 +166,9 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
         "general-ledger.csv": _general_ledger(session, first, last),
         "cost-of-goods-by-card.csv": _cost_of_goods_by_card(session, first, last, SalesOnDay(changes, last)),
         "refunds-and-returns.csv": _refunds_and_returns(
-            [c for c in changes if first <= c.day <= last], selling_places.names(session)
+            [c for c in changes if first <= c.day <= last],
+            selling_places.names(session),
+            _trades_undone(session, first, last),
         ),
         "unsold-inventory.csv": _unsold_inventory(session, last),
         **_sales_tax(session, first, last, changes),
@@ -315,7 +317,7 @@ def _cost_of_goods_by_card(session: Session, first: date, last: date, on_last_da
     return table
 
 
-def _refunds_and_returns(changes: Sequence[SaleChange], places: dict[str, str]) -> Table:
+def _refunds_and_returns(changes: Sequence[SaleChange], places: dict[str, str], trades_undone: Table) -> Table:
     table = [
         [
             "Date",
@@ -346,6 +348,29 @@ def _refunds_and_returns(changes: Sequence[SaleChange], places: dict[str, str]) 
                 fmt(change.cost_back_cents, blank_zero=True),
             ]
         )
+    return [table[0], *sorted([*table[1:], *trades_undone], key=lambda row: row[0])]
+
+
+def _trades_undone(session: Session, first: date, last: date) -> Table:
+    """Trades of an earlier year that were undone in this one (#722). One undone in its own year is in no list."""
+    table = []
+    for out in trades.traded_out(session, as_of=first - timedelta(days=1)):
+        undone = session.get(JournalEntry, out.undone_by_id) if out.undone_by_id is not None else None
+        if undone is not None and out.trade_date < first and undone.entry_date <= last:
+            table.append(
+                [
+                    undone.entry_date.isoformat(),
+                    undone.reference,
+                    out.trade_date.isoformat(),
+                    Channel.TRADE.value,
+                    "",
+                    out.card.serial,
+                    out.card.description,
+                    fmt(out.price_cents, blank_zero=True),
+                    "",
+                    fmt(out.cost_cents, blank_zero=True),
+                ]
+            )
     return table
 
 

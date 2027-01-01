@@ -111,8 +111,11 @@ def test_a_card_traded_away_is_on_the_list_of_cards_sold_also_when_the_trade_is_
     # 25.00 with its 6% sales tax in it is 23.58.
     assert december[SOLD_TABLE][-1][:2] == ["2026-12-10", "trade"]
     assert december[SOLD_TABLE][-1][4:] == ["TEST card", "traded away", "23.58", "", "7.50", ""]
-    entry_undo.reverse_entry(session, approver, trade, JANUARY)
+    undone = entry_undo.reverse_entry(session, approver, trade, JANUARY)
     assert package(session, 2026) == december
+    assert package(session, 2027)[REFUNDS][1:] == [
+        ["2027-01-02", undone.reference, "2026-12-10", "trade", "", card.serial, "TEST card", "23.58", "", "7.50"]
+    ]
 
 
 @pytest.mark.parametrize("how", ["cancelled", "undone", "one of two", "lost"])
