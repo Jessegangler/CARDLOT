@@ -10,6 +10,10 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    day: "2027-01-01",
+    lines: ["Connect Whatnot under Settings, Connections: four short steps, and a box for the key. Nothing to restart."],
+  },
+  {
     day: "2026-12-31",
     lines: [
       "A Seller can now ask for a yes to sell below a card's lowest price. Whoever may say yes sees it at the top of every page. Under Settings, Users and roles, you choose yes, asks or no for each person.",

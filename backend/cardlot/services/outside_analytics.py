@@ -80,6 +80,12 @@ class OutsideAnalytics:
             self._youtube = youtube
             self._kept.pop(Source.YOUTUBE, None)
 
+    def use_whatnot(self, whatnot: WhatnotClient | None) -> None:
+        """The same for Whatnot."""
+        with self._locks[Source.WHATNOT]:
+            self._whatnot = whatnot
+            self._kept.pop(Source.WHATNOT, None)
+
     def has_key(self, source: Source) -> bool:
         return {Source.EBAY: self._ebay, Source.WHATNOT: self._whatnot, Source.YOUTUBE: self._youtube}[
             source

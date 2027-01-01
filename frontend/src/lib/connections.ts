@@ -13,7 +13,7 @@ export const CONNECT = {
     link: { screen: "sabo", tab: "sell" },
   },
   whatnot: {
-    how: "a read-only Whatnot key goes on the PC that runs CARDLOT",
+    how: "The approver connects it under Settings › Connections, one step at a time",
     link: null,
   },
   youtube: {

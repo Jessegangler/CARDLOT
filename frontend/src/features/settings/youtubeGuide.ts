@@ -14,6 +14,14 @@ export const YOUTUBE_GUIDE: Guide = {
   can: "CARDLOT can read your channel's views and subscribers, which anyone can see. It can't post, change or delete anything.",
   need: ["A Google account. Any one will do.", "The name of your channel, the part that begins with @."],
   time: "It takes about 6 minutes. Nobody has to approve you, and it's free.",
+  done: (row) => `CARDLOT just read the figures of ${row.account}. They are on Home and Performance now.`,
+  change: "Change the key or channel",
+  ending: {
+    stops: "The views and subscribers go from Home and Performance",
+    where: "Google",
+    page: "Credentials",
+    url: "https://console.cloud.google.com/apis/credentials",
+  },
   steps: [
     {
       title: "Make a project at Google",

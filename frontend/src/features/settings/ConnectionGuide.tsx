@@ -35,6 +35,12 @@ export interface Guide {
   need: string[];
   time: string;
   steps: Step[];
+  /** What the finish says under "You're connected". */
+  done: (row: ConnectionState) => string;
+  /** The button that opens the guide again once it is connected. */
+  change: string;
+  /** What stops without it, and where the key itself is deleted. */
+  ending: { stops: string; where: string; page: string; url: string };
 }
 
 interface Props {
@@ -79,7 +85,7 @@ function GuideSteps({ guide, close, leftAt }: Props & { leftAt: number }) {
         <h2 className="h2" ref={heading} tabIndex={-1}>
           You&apos;re connected to {guide.name}
         </h2>
-        <p role="status">CARDLOT just read the figures of {connected.account}. They are on Home and Performance now.</p>
+        <p role="status">{guide.done(connected)}</p>
         <button className="btn" onClick={close}>
           Done
         </button>
