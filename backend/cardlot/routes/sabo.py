@@ -29,6 +29,7 @@ from ..services import (
     ebay_listing,
     ebay_listing_match,
     ebay_orders,
+    ebay_several,
     ebay_terms,
     listed_prices,
     price_check,
@@ -84,10 +85,9 @@ class SeenSoldIn(BaseModel):
     price_cents: int | None = Field(default=None, gt=0)
 
 
-class ListingIn(BaseModel):
+class HowIn(BaseModel):
     """``price_cents``: the fixed price, or what the auction starts at. See services/ebay_terms.py for the rest."""
 
-    card_id: int
     price_cents: int
     sell_as: ebay_terms.SellAs = ebay_terms.SellAs.FIXED_PRICE
     takes_offers: bool = False
@@ -96,10 +96,32 @@ class ListingIn(BaseModel):
     reserve_cents: int | None = None
     buy_now_cents: int | None = None
     starts_at: AwareDatetime | None = None
+    # One of the seller's other shipping policies, for this listing only; blank uses the usual one.
+    shipping_policy_id: str = Field(default="", max_length=40)
+
+
+class ListingIn(HowIn):
+    card_id: int
     quantity: int = 1  # of a group of the same card, each at ``price_cents``
     is_usual: bool = False  # the form starts this way from now on
     condition: ebay_listing.Condition = ebay_listing.Condition.NEAR_MINT
-    # One of the seller's other shipping policies, for this listing only; blank uses the usual one.
+
+
+class LotIn(HowIn):
+    card_ids: list[int] = Field(max_length=ebay_several.MOST_IN_A_LOT)
+    title: str = Field(max_length=200)
+
+
+class ChoiceIn(BaseModel):
+    card_id: int
+    price_cents: int
+
+
+class ChoicesIn(BaseModel):
+    cards: list[ChoiceIn] = Field(max_length=ebay_several.MOST_CHOICES)
+    title: str = Field(max_length=200)
+    condition: ebay_listing.Condition = ebay_listing.Condition.NEAR_MINT  # eBay wants one for all
+    starts_at: AwareDatetime | None = None
     shipping_policy_id: str = Field(default="", max_length=40)
 
 
@@ -287,8 +309,38 @@ def list_card(body: ListingIn, request: Request, session: DbSession, user: Curre
     return asdict(listed)
 
 
-def _terms(body: ListingIn) -> ebay_terms.Terms:
-    return ebay_terms.Terms(**{field.name: getattr(body, field.name) for field in fields(ebay_terms.Terms)})
+def _terms(body: HowIn) -> ebay_terms.Terms:
+    names = {field.name for field in fields(ebay_terms.Terms)}
+    return ebay_terms.Terms(**{name: value for name, value in body if name in names})
+
+
+@router.post("/lots", status_code=201)
+def list_lot(body: LotIn, request: Request, session: DbSession, user: CurrentUser) -> dict:
+    """Put several cards up as one lot, for one price or in one auction. Answers as for one card."""
+    cards = [_card(session, card_id) for card_id in body.card_ids]
+    files_dir = request.app.state.files_dir
+    listed = ebay_several.list_lot(
+        session, _ebay(request), user, cards, body.title, _terms(body), files_dir, body.shipping_policy_id
+    )
+    return asdict(listed)
+
+
+@router.post("/choices", status_code=201)
+def list_choices(body: ChoicesIn, request: Request, session: DbSession, user: CurrentUser) -> dict:
+    """Put several cards up in one listing where buyers pick theirs, each at its own price. ``price_cents`` in the
+    answer is the lowest."""
+    listed = ebay_several.list_choices(
+        session,
+        _ebay(request),
+        user,
+        [ebay_several.Choice(_card(session, each.card_id), each.price_cents) for each in body.cards],
+        body.title,
+        body.condition,
+        request.app.state.files_dir,
+        body.shipping_policy_id,
+        body.starts_at,
+    )
+    return asdict(listed)
 
 
 @router.post("/listing-fees")
@@ -407,6 +459,7 @@ class StillLiveOut(BaseModel):
     say: str
     can_end: bool
     end_problem: str
+    take_out: bool
     lower_to: int
 
 

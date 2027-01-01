@@ -53,7 +53,11 @@ export function StillLiveOnEbay() {
             {row.can_end && can("list_on_ebay") ? (
               <>
                 <button className="btn" disabled={busy === row.id} onClick={() => run(row.id, endListing)}>
-                  {row.lower_to ? `Lower it to ${row.lower_to} on eBay` : "End the listing"}
+                  {row.lower_to
+                    ? `Lower it to ${row.lower_to} on eBay`
+                    : row.take_out
+                      ? "Take it out of the listing"
+                      : "End the listing"}
                 </button>{" "}
               </>
             ) : null}

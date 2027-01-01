@@ -123,6 +123,9 @@ class FakeEbay:
     def offers_for(self, _token, sku):
         return [offer for offer in self.offers if offer["sku"] == sku]
 
+    def item_groups(self, _token, _sku):
+        return []
+
     def create_offer(self, _token, offer):
         self.offers.append({**offer, "offerId": "TEST-offer", "status": "UNPUBLISHED"})
         return "TEST-offer"

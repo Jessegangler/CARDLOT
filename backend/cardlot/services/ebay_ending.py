@@ -52,6 +52,7 @@ END_PROBLEM_LENGTH = StillLiveOnEbay.end_problem.type.length
 END_CODE_LENGTH = StillLiveOnEbay.end_code.type.length
 # eBay's answers that mean it refused this request itself (4xx), as opposed to not being reached or failing.
 HTTP_REFUSED_FIRST, HTTP_REFUSED_LAST = 400, 499
+HTTP_NOT_FOUND = 404
 SOLD_ON_EBAY = "SOLD_ON_EBAY"
 # An auction that someone bid on has eBay's own rules (#477): ending it takes a valid reason, can cost a fee, and isn't
 # possible in the last 12 hours. https://www.ebay.com/help/selling/listings/creating-managing-listings/ending-listing?id=4146
@@ -133,7 +134,13 @@ def end_listing(session: Session, ebay: EbayClient | None, user: User, row_id: i
 
 
 def _end_or_lower(session: Session, ebay: EbayClient, token: str, user: User | None, row: StillLiveOnEbay) -> None:
-    """Of a group with cards left, only the number on eBay goes down; anything else ends."""
+    """Of a group with cards left, only the number on eBay goes down, and out of a listing with a choice only this card
+    goes; anything else ends."""
+    several = ebay_terms.of_item(session, row.ebay_item_id) if row.ebay_item_id else None
+    if several is not None and several.kind == ebay_terms.Kind.CHOICES:
+        _take_out_on_ebay(ebay, token, row, several.group_key, is_last=not others_in(session, row))
+        _mark_ended(session, user, row)
+        return
     listing = group_going_on(session, row.card)
     if listing is not None:
         session.commit()  # nothing may hold the database while eBay is slow
@@ -149,6 +156,42 @@ def _end_or_lower(session: Session, ebay: EbayClient, token: str, user: User | N
         row = now
     _end_on_ebay(ebay, token, row, _sold_known(session, row, listing))
     _mark_ended(session, user, row)
+
+
+def others_in(session: Session, row: StillLiveOnEbay) -> list[Card]:
+    """The other cards in the same listing that are still for sale."""
+    if not row.ebay_item_id:
+        return []
+    query = select(Card).where(
+        Card.ebay_item_id == row.ebay_item_id,
+        Card.id != row.card_id,
+        Card.status == CardStatus.LISTED,
+        Card.ebay_order_id == "",
+    )
+    return list(session.scalars(query.order_by(Card.serial)))
+
+
+def _take_out_on_ebay(ebay: EbayClient, token: str, row: StillLiveOnEbay, group_key: str, is_last: bool) -> None:
+    """Take a card out of its "pick your card" listing, or end that when it was the last. Then check that it is gone."""
+    before = _offer_if_there(ebay, token, row)
+    _check_not_sold(before, row, 0)
+    if not is_live_offer(before):
+        return
+    if is_last:
+        ebay.withdraw_item_group(token, group_key)
+    else:
+        ebay.delete_offer(token, row.ebay_offer_id)  # eBay refuses when it just sold
+    _check_ended(_offer_if_there(ebay, token, row), row, 0)
+
+
+def _offer_if_there(ebay: EbayClient, token: str, row: StillLiveOnEbay) -> dict[str, Any]:
+    """Empty when eBay has no such offer any more."""
+    try:
+        return ebay.offer(token, row.ebay_offer_id)
+    except EbayError as refused:
+        if refused.status == HTTP_NOT_FOUND:
+            return {}
+        raise
 
 
 def _on_the_list(card: Card):
@@ -295,16 +338,20 @@ def _check_no_bids(ebay: EbayClient, offer: dict[str, Any], row: StillLiveOnEbay
 def _check_ended(
     offer: dict[str, Any], row: StillLiveOnEbay, sold_known: int, refused: EbayError | None = None
 ) -> None:
+    _check_not_sold(offer, row, sold_known)
+    if is_live_offer(offer):
+        if refused is not None:
+            raise refused
+        raise EbayError(NOT_ENDED, f"eBay still shows the listing for {row.card.serial} for sale. End it on eBay.")
+
+
+def _check_not_sold(offer: dict[str, Any], row: StillLiveOnEbay, sold_known: int) -> None:
     if ebay_terms.sold_count(offer) > sold_known:
         raise EbayError(
             SOLD_ON_EBAY,
             f"eBay says the listing for {row.card.serial} has already sold there, so the card may have sold twice. "
             "Check its eBay orders now.",
         )
-    if is_live_offer(offer):
-        if refused is not None:
-            raise refused
-        raise EbayError(NOT_ENDED, f"eBay still shows the listing for {row.card.serial} for sale. End it on eBay.")
 
 
 def _mark_ended(session: Session, user: User | None, row: StillLiveOnEbay) -> None:
@@ -313,7 +360,19 @@ def _mark_ended(session: Session, user: User | None, row: StillLiveOnEbay) -> No
     row.end_problem, row.end_code, row.end_failing_since = "", "", None
     detail = f"{row.card.serial}, item {row.ebay_item_id}" if row.ebay_item_id else row.card.serial
     audit.log(session, user, "ebay.listing_ended", "card", row.card_id, detail)
+    free_the_rest(session, row)
     ebay_health.keep_notice(session)
+
+
+def free_the_rest(session: Session, row: StillLiveOnEbay) -> None:
+    """A lot ended because one of its cards left: the others aren't for sale on eBay any more, so they are on Hold."""
+    listing = ebay_terms.of_item(session, row.ebay_item_id) if row.ebay_item_id else None
+    if listing is None or listing.kind != ebay_terms.Kind.LOT:
+        return
+    for card in others_in(session, row):
+        card.status, card.listed_date = CardStatus.HOLD, None
+        card.ebay_item_id = card.ebay_offer_id = ""
+        audit.log(session, None, "ebay.lot_ended", "card", card.id, f"{card.serial}, item {row.ebay_item_id}")
 
 
 # Ending by itself, behind the switch

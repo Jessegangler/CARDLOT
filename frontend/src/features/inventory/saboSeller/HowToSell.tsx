@@ -9,7 +9,8 @@ interface HowToSellProps {
   way: SellingWay;
   /** How many of the same card are here. */
   groupCount: number;
-  usual: UsualWay | undefined;
+  /** Null when the form never starts this way again, as for a lot. */
+  usual: UsualWay | undefined | null;
   change: (changes: Partial<SellingWay>) => void;
 }
 
@@ -91,7 +92,7 @@ export function HowToSell({ serial, way, groupCount, usual, change }: HowToSellP
           onChange={(event) => change({ startsAt: event.target.value })}
         />
       </label>
-      {differsFromUsual(way, usual) ? (
+      {usual !== null && differsFromUsual(way, usual) ? (
         <label className="saboSeller-tick">
           <input
             type="checkbox"
@@ -113,8 +114,8 @@ export function HowToSell({ serial, way, groupCount, usual, change }: HowToSellP
 function auctionNotes(way: SellingWay): string {
   return [
     "Once someone bids, the auction runs to its end.",
-    "If nobody wins it, eBay may keep the card up at a fixed price, and CARDLOT tells you.",
-    way.reserve.trim() ? "eBay charges extra for a reserve, also when the card doesn't sell." : "",
+    "If nobody wins it, eBay may keep it up at a fixed price, and CARDLOT tells you.",
+    way.reserve.trim() ? "eBay charges extra for a reserve, also when it doesn't sell." : "",
     way.days <= 3 ? "eBay may charge extra for an auction this short." : "",
   ]
     .filter(Boolean)

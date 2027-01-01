@@ -13,10 +13,10 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import Card, CardStatus, StillLiveOnEbay, User, utcnow
+from ..models import Card, CardStatus, EbayListing, StillLiveOnEbay, User, utcnow
 from ..permissions import Permission, require
 from . import ebay_health, ebay_quantities, ebay_terms, selling_places
-from .ebay_ending import can_end, group_going_on, on_open_whatnot_show
+from .ebay_ending import can_end, free_the_rest, group_going_on, on_open_whatnot_show, others_in
 
 EBAY_ITEM_PAGE = "https://www.ebay.com/itm/"
 # The seller's own active listings on eBay, for a card CARDLOT has no item number for.
@@ -46,13 +46,22 @@ class StillLive:
     say: str
     can_end: bool  # "End the listing" is offered: eBay is connected and CARDLOT made the listing
     end_problem: str  # why CARDLOT's last try to end it by itself failed, or ""
+    take_out: bool = False  # its listing has other cards to pick from and goes on without this one
     lower_to: int = 0  # of a group with cards left: how many eBay may still sell. Its listing goes on.
 
 
 def _shown(session: Session, row: StillLiveOnEbay, connected: bool) -> StillLive | None:
     """None for a group that still has every card its listing offers."""
     link, say = _link(row.ebay_item_id)
-    lower_to = 0
+    lower_to, take_out = 0, False
+    several = ebay_terms.of_item(session, row.ebay_item_id) if row.ebay_item_id else None
+    if several is not None and several.kind and (others := len(others_in(session, row))):
+        take_out = several.kind == ebay_terms.Kind.CHOICES
+        say = (
+            f"A buyer can still pick this card in a listing with {others} more. Take it out now."
+            if take_out
+            else f"This card is in a lot with {others} more. End that listing now. The others go back on Hold."
+        )
     listing = group_going_on(session, row.card)
     if listing is not None:
         lower_to, for_sale = ebay_quantities.copies_left(session, row.card), ebay_terms.for_sale(listing)
@@ -72,6 +81,7 @@ def _shown(session: Session, row: StillLiveOnEbay, connected: bool) -> StillLive
         say=say,
         can_end=can_end(row, connected),
         end_problem=row.end_problem,
+        take_out=take_out,
         lower_to=lower_to,
     )
 
@@ -107,6 +117,7 @@ def mark_ended(session: Session, user: User, row_id: int) -> None:
         raise BookkeepingError(f"The listing for {row.card.serial} is already ticked off as ended.")
     row.ended_at, row.ended_by_id = utcnow(), user.id
     audit.log(session, user, "ebay.listing_ended_by_hand", "card", row.card_id, row.card.serial)
+    free_the_rest(session, row)
     ebay_health.keep_notice(session)
 
 
@@ -141,10 +152,12 @@ def to_list_again(session: Session) -> list[StillLiveOnEbay]:
     latest: dict[int, StillLiveOnEbay] = {}
     for row in session.scalars(select(StillLiveOnEbay).order_by(StillLiveOnEbay.id)):
         latest[row.card_id] = row
+    several = set(session.scalars(select(EbayListing.ebay_item_id).where(EbayListing.kind != "")))
     return [
         row
         for row in latest.values()
         if row.ended_at is not None
+        and row.ebay_item_id not in several  # its offer was for the other cards too
         and row.ebay_offer_id
         and row.how != TAKEN_OFF
         and not row.stays_off

@@ -2223,6 +2223,9 @@ class EbayListing(Base):
     # Of a group: how many went up, and how many of them CARDLOT knows eBay sold (services/ebay_quantities.py).
     quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     sold_seen: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # With several different cards (services/ebay_several.py): "lot" or "choices", and then eBay's key of the choices.
+    kind: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    group_key: Mapped[str] = mapped_column(String(50), default="", server_default="")
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # When CARDLOT saw how the auction ended, so it doesn't ask again.

@@ -210,6 +210,30 @@
   margin: 6px 0;
   color: var(--text);
 }
+.saboSeller-several {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+}
+.saboSeller-several-cards {
+  display: grid;
+  gap: 6px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.saboSeller-several-cards li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.saboSeller-several-cards .in {
+  width: 110px;
+}
 /* Stays in sight while going down the cards. */
 .saboSeller-many {
   position: sticky;

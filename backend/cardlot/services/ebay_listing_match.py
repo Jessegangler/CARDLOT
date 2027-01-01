@@ -25,6 +25,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import (
     Card,
     CardStatus,
+    EbayListing,
     EbaySkippedListing,
     ShowStatus,
     StillLiveOnEbay,
@@ -157,6 +158,8 @@ class _Matching:
             for row in session.scalars(select(StillLiveOnEbay).where(StillLiveOnEbay.ended_at.is_(None)))
         }
         self._new: set[str] = set()
+        # CARDLOT put these up with several cards, so they have theirs already.
+        self._several = set(session.scalars(select(EbayListing.ebay_item_id).where(EbayListing.kind != "")))
 
     def take_picks(self, picks: dict[str, int]) -> None:
         """All are checked before one is saved, by how things stand after all of them: so two cards can swap."""
@@ -181,6 +184,8 @@ class _Matching:
         found = Matches(listings=len(self._listings))
         left: list[OwnListing] = []
         for listing in self._listings.values():
+            if listing.item_id in self._several:
+                continue
             card = self._certain_card(listing)
             if card is None:
                 left.append(listing)
@@ -269,7 +274,7 @@ class _Matching:
     def _refusal(self, listing: OwnListing, card: Card, also_picked: Collection[str] = ()) -> str:
         """Why this card can't be the one in this listing, or "". ``also_picked``: the listings that get a card in the
         same save."""
-        if listing.has_choices:
+        if listing.has_choices or listing.item_id in self._several:
             return "That listing sells several cards, so it can't be matched to one."
         problem = self._problem(card)
         if problem:

@@ -38,6 +38,13 @@ READ_ONLY_OFFER_FIELDS = ("offerId", "status", "statusReason", "listing")
 USUAL_WAY = "ebay_usual_way"
 
 
+class Kind(enum.StrEnum):
+    """A listing with several different cards (ebay_several.py)."""
+
+    LOT = "lot"
+    CHOICES = "choices"
+
+
 class SellAs(enum.StrEnum):
     FIXED_PRICE = "fixed_price"
     AUCTION = "auction"
@@ -178,7 +185,16 @@ def price_of(offer: dict[str, Any]) -> int:
 # What CARDLOT keeps
 
 
-def keep(session: Session, listing_id: str, offer: dict[str, Any], *, is_new: bool, is_group: bool) -> None:
+def keep(
+    session: Session,
+    listing_id: str,
+    offer: dict[str, Any],
+    *,
+    is_new: bool,
+    is_group: bool,
+    kind: str = "",
+    group_key: str = "",
+) -> None:
     """Remember how this listing sells, from its offer. ``is_group``: of several of the same card. ``is_new``: it
     went up just now, or will at its start. For one that was live already, nobody knows when its auction ends."""
     is_auction = is_auction_offer(offer)
@@ -188,11 +204,12 @@ def keep(session: Session, listing_id: str, offer: dict[str, Any], *, is_new: bo
     starts_at = datetime.fromisoformat(start.replace("Z", "+00:00")) if start else None
     row = of_item(session, listing_id)
     if row is None:
-        if not (is_auction or takes_offers or starts_at or is_group):
+        if not (is_auction or takes_offers or starts_at or is_group or kind):
             return
         row = EbayListing(ebay_item_id=listing_id, sold_seen=0)
         session.add(row)
     row.is_auction, row.takes_offers, row.starts_at, row.ends_at = is_auction, takes_offers, starts_at, None
+    row.kind, row.group_key = kind or row.kind or "", group_key or row.group_key or ""
     row.sold_seen = row.sold_seen if is_new else sold_count(offer)
     row.quantity = offer.get("availableQuantity", 1) + row.sold_seen
     if is_auction and (is_new or starts_at):
@@ -221,9 +238,12 @@ def auction_cards(session: Session) -> set[int]:
     return set(session.scalars(query.where(Card.status == CardStatus.LISTED, EbayListing.is_auction)))
 
 
-def is_auction(session: Session, card: Card) -> bool:
+def own_price_in(session: Session, card: Card) -> str:
+    """ "an auction" or "a lot": its listing has a price of its own, which a new asking price never changes. Or ""."""
     row = of_item(session, card.ebay_item_id) if card.ebay_item_id else None
-    return row is not None and row.is_auction
+    if row is None:
+        return ""
+    return "a lot" if row.kind == Kind.LOT else "an auction" if row.is_auction else ""
 
 
 def words_by_card(session: Session, card_ids: Iterable[int]) -> dict[int, str]:
@@ -241,6 +261,8 @@ def words_by_card(session: Session, card_ids: Iterable[int]) -> dict[int, str]:
 def words(row: EbayListing, zone: int) -> str:
     now = utcnow()
     parts = ["Auction" if row.is_auction else "Takes offers" if row.takes_offers else "Fixed price"]
+    if row.kind:
+        parts.insert(0, "In a lot" if row.kind == Kind.LOT else "Pick your card")
     if row.quantity > 1:
         parts.append(f"{for_sale(row)} for sale")
     if row.starts_at is not None and as_utc(row.starts_at) > now:
@@ -248,6 +270,8 @@ def words(row: EbayListing, zone: int) -> str:
     elif row.ends_at is not None:
         ends = as_utc(row.ends_at)
         parts.append(f"ends {_when(ends, zone, now)}" if ends > now else "over")
+    if (row.kind or row.quantity > 1) and "Fixed price" in parts:
+        parts.remove("Fixed price")  # the usual way, so it needs no words next to others
     return ", ".join(parts)
 
 

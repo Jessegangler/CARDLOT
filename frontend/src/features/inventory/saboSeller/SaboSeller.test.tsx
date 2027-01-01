@@ -99,6 +99,7 @@ async function fakeServer(path: string, init: RequestInit = {}): Promise<Respons
     return json({ sold_state: "not_used", listed_state: "not_used", error: "", checks });
   }
   if (path === "/api/sabo/listings") return listAnswer();
+  if (path === "/api/sabo/choices") return listAnswer();
   if (path.endsWith("/listed-by-hand")) return json({ status: "listed" });
   if (path === "/api/inventory/cards/1" && method === "PUT") toFill = [];
   const preview = path.match(/^\/api\/sabo\/cards\/(\d+)\/listing-preview$/);
@@ -225,6 +226,30 @@ describe("Sabo's eBay seller assistant", () => {
     expect(screen.getByText("1 card is listed.")).toBeTruthy();
     expect(within(rowOf("CL-000001")).getByText(/Listed on eBay/)).toBeTruthy();
     expect(sent.filter((each) => each.path === "/api/sabo/listings")).toHaveLength(2);
+  });
+
+  it("puts ticked cards up as a lot, or to pick from with a price each", async () => {
+    await openSabo();
+    fireEvent.click(screen.getByRole("button", { name: "Sell several cards in one listing" }));
+    const form = within(screen.getByRole("region", { name: "Several cards in one listing" }));
+    const button = form.getByRole("button", { name: /^List these/ }) as HTMLButtonElement;
+    for (const box of form.getAllByRole("checkbox", { name: /CL-/ })) fireEvent.click(box);
+    fireEvent.change(form.getByLabelText("Title of the listing"), { target: { value: "2 TEST cards" } });
+    expect(button.disabled).toBe(true);
+    fireEvent.change(form.getByLabelText("How do you want to sell them?"), { target: { value: "choices" } });
+    fireEvent.change(form.getByLabelText("Price of CL-000001 in the listing"), { target: { value: "5" } });
+    expect(form.getByText("Each card needs a price of $0.99 or more.")).toBeTruthy();
+    fireEvent.change(form.getByLabelText("Price of CL-000002 in the listing"), { target: { value: "7.50" } });
+    fireEvent.click(button);
+    await waitFor(() => expect(sent[sent.length - 1].path).toBe("/api/sabo/choices"));
+    expect(sent[sent.length - 1].body).toEqual({
+      cards: [
+        { card_id: 2, price_cents: 750 },
+        { card_id: 1, price_cents: 500 },
+      ],
+      title: "2 TEST cards",
+      condition: "near_mint_or_better",
+    });
   });
 
   it("takes a sold price typed in by hand", async () => {
