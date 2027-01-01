@@ -2,6 +2,7 @@
 // leads to a page the person can't open. app/menusFollowPermissions.test.tsx opens every page as every role.
 
 import { uses, type Feature } from "./features";
+import { firstStart } from "./firstStart";
 import { can, type Permission } from "./whoIsIn";
 
 /** What every page of a screen needs, and what single pages need on top of it. One that isn't here is for everyone. */
@@ -22,7 +23,7 @@ const NEEDS: Record<string, { all?: Permission; pages?: Record<string, Permissio
   },
   sabo: { all: "see_cards" },
   notifs: { pages: { history: "see_books" } },
-  settings: { pages: { connections: "see_books" } },
+  settings: { pages: { connections: "see_books", setup: "business" } },
 };
 
 /** The parts of the business a page is about (#492). It is out of the menus once every one of them is turned off. */
@@ -43,6 +44,8 @@ export function isTurnedOff(screen: string, page?: string): boolean {
 export const inMenu = (screen: string, page?: string): boolean => mayOpen(screen, page) && !isTurnedOff(screen, page);
 
 export function mayOpen(screen: string, page?: string): boolean {
+  // Only a business that started with it has that list (#441).
+  if (screen === "settings" && page === "setup" && !firstStart()) return false;
   const { all, pages = {} } = NEEDS[screen] ?? {};
   const needed = page === undefined ? undefined : pages[page];
   return (!all || can(all)) && (!needed || can(needed));

@@ -7,7 +7,8 @@ import { loadTeam } from "../../lib/team";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { shortDate } from "../bookkeeping/format";
 import { editOwner, loadOwners, loadShares, removeShares, saveShares, type OwnerShares } from "./ownersApi";
-import { emptyRow, equalShares, readRows, rowsFrom, type ShareRow } from "./ownersLogic";
+import { MoreOwners, OwnerRows } from "./OwnerRows";
+import { readRows, rowsFrom, type ShareRow } from "./ownersLogic";
 import { loadUsers, type Login } from "./usersApi";
 
 const dayWords = (day: string | null) => (day ? `From ${shortDate(day)}` : "Since the start");
@@ -146,8 +147,6 @@ function ChangeForm(props: { data: OwnerShares; saved: (text: string) => void; c
   const save = useAction();
   const first = changes.length === 0;
   const { shares, problem } = readRows(rows, whole);
-  const change = (at: number, changed: Partial<ShareRow>) =>
-    setRows(rows.map((row, index) => (index === at ? { ...row, ...changed } : row)));
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void save.run(
@@ -170,45 +169,9 @@ function ChangeForm(props: { data: OwnerShares; saved: (text: string) => void; c
             : " Profit from before this day keeps the shares it had. Leave out who is no owner from this day."}
         </span>
       </p>
-      {rows.map((row, at) => (
-        <p key={at}>
-          <input
-            className="in set-select"
-            aria-label={`Owner ${at + 1}`}
-            placeholder="Name"
-            value={row.name}
-            maxLength={60}
-            disabled={row.owner_id !== null}
-            onChange={(event) => change(at, { name: event.target.value })}
-          />{" "}
-          {rows.length > 1 ? (
-            <>
-              <input
-                className="in set-select"
-                aria-label={`Percentage of owner ${at + 1}`}
-                placeholder="%"
-                inputMode="decimal"
-                value={row.percent}
-                onChange={(event) => change(at, { percent: event.target.value, exact: null })}
-              />{" "}
-              <button type="button" className="btn2" onClick={() => setRows(rows.filter((_, index) => index !== at))}>
-                Leave out
-              </button>
-            </>
-          ) : (
-            "owns 100%"
-          )}
-        </p>
-      ))}
+      <OwnerRows rows={rows} change={setRows} />
       <div className="set-row-buttons">
-        <button type="button" className="btn2" onClick={() => setRows([...rows, emptyRow()])}>
-          Add an owner
-        </button>
-        {rows.length > 1 && whole % rows.length === 0 ? (
-          <button type="button" className="btn2" onClick={() => setRows(equalShares(rows, whole))}>
-            Equal shares
-          </button>
-        ) : null}
+        <MoreOwners rows={rows} whole={whole} change={setRows} />
         <button className="btn" disabled={Boolean(problem) || save.busy || (!first && !day)}>
           Save the owners
         </button>

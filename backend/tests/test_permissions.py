@@ -80,6 +80,12 @@ APPROVER_ONLY = """
     POST /papers/agree
     GET /papers/agreements
     PATCH /users/{user_id}
+    GET /first-start
+    PUT /first-start/page
+    PUT /first-start/what-we-do
+    PUT /first-start/came-from
+    PUT /first-start/steps/{key}
+    POST /first-start/close
     PUT /business
     GET /home/roles
     PUT /home/roles/{role_key}

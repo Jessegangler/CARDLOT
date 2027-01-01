@@ -42,6 +42,8 @@ import { UpNext } from "./UpNext";
 import { CalendarShowButtons } from "../calendar/CalendarShowButtons";
 import "../calendar/calendar.css";
 import { useScreenSize } from "../../lib/useScreenSize";
+import { firstStart } from "../../lib/firstStart";
+import { GettingSetUp } from "../firstStart/GettingSetUp";
 import { can } from "../../lib/whoIsIn";
 import { useOutsideNow } from "./useOutsideNow";
 import { WeekReel } from "./WeekReel";
@@ -62,6 +64,7 @@ export function HomeView({ v }: ViewProps) {
   const myFigures = pickedFigures(layout.figures, can);
   const greeting = <Greeting v={v} />;
   const dates = !can("see_cost") ? null : <DateRangePicker range={range} today={today} change={setRange} />;
+  const setup = firstStart() === "list" && can("business") ? <GettingSetUp onHome /> : null;
   const figures = (
     <>
       <HomeStatsRow
@@ -85,7 +88,7 @@ export function HomeView({ v }: ViewProps) {
     />
   );
   if (size !== "desktop") {
-    const parts = { greeting, dates, figures, sabo, headlines };
+    const parts = { greeting, setup, dates, figures, sabo, headlines };
     return <HomeCompact {...{ v, size, members, recaps, lost, parts, shows, places }} />;
   }
   const next = v.upcoming?.[0];
@@ -156,6 +159,7 @@ export function HomeView({ v }: ViewProps) {
           </div>
           <ShowsToWrapUp v={v} />
           {uses("mileage") && can("see_mileage") ? <ShowsWithoutDrive /> : null}
+          {setup}
           {figures}
           <Problem error={recaps.error} />
           {/* The boxes beside the boards stay when the boards are off. */}

@@ -60,6 +60,7 @@ from .routes import (
     events,
     expense_kinds,
     feeds,
+    first_start,
     front_desk,
     grading,
     help,
@@ -284,6 +285,7 @@ def create_app(
     app.include_router(see_as.router)
     app.include_router(business.router)
     app.include_router(owners.router)
+    app.include_router(first_start.router)
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
     app.include_router(tasks.router)

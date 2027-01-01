@@ -14,6 +14,7 @@ import { BackupsTab } from "./BackupsTab";
 import { BusinessTab } from "./BusinessTab";
 import { CardlotVersion } from "./CardlotVersion";
 import { ConnectionsTab } from "./ConnectionsTab";
+import { GettingSetUp } from "../firstStart/GettingSetUp";
 import { HomeByRole } from "./HomeByRole";
 import { NotificationsTab } from "./NotificationsTab";
 import "./settings.css";
@@ -27,6 +28,7 @@ export const SETTINGS_TABS = [
   ["business", "My business"],
   ["backups", "Backups"],
   ["connections", "Connections"],
+  ["setup", "Getting set up"],
 ] as const;
 /** What the Backups page is called for someone who only sees the version on it. */
 const VERSION_ONLY = "CARDLOT version";
@@ -79,6 +81,7 @@ export function SettingsView({ v }: ViewProps) {
           goBack={v.leaveGuide as () => void}
         />
       ) : null}
+      {tab === "setup" && mayOpen("settings", "setup") ? <GettingSetUp /> : null}
       {/* DEVELOPMENT TOOLS */}
       {betaTesting ? <BetaTestingTab v={v} /> : null}
     </main>

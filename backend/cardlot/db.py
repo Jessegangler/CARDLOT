@@ -119,6 +119,8 @@ def init_db(engine: Engine) -> None:
     elif "show_jobs.needs" in added:
         _mark_first_job_needs(engine)
     _fill_expense_kinds(engine)
+    if brand_new:
+        _open_first_start(engine)
     db_steps.take(engine, brand_new)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
     _add_missing_indexes(engine, Base.metadata.sorted_tables)  # last: building a table again leaves its indexes behind
@@ -146,10 +148,23 @@ def _shipping_watch_from_today(session: Session) -> ShippingWatchStart:
     return ShippingWatchStart(started_on=business.today(session))
 
 
+def _open_first_start(engine: Engine) -> None:
+    with Session(engine) as session:
+        session.add(_first_start())
+        session.commit()
+
+
+def _first_start() -> BusinessChoice:
+    from .services import first_start  # imported here: the services import this module
+
+    return first_start.new()
+
+
 def add_first_rows(session: Session) -> None:
     """What a new, empty CARDLOT starts with, for one that was cleared while it runs (development/clear_everything.py).
     ``init_db`` adds the same to a new database."""
-    session.add_all([_shipping_watch_from_today(session), *_first_show_jobs(), *_first_expense_kinds()])
+    first = (_shipping_watch_from_today(session), _first_start(), *_first_show_jobs(), *_first_expense_kinds())
+    session.add_all(first)
 
 
 def _add_missing_columns(engine: Engine, tables: Sequence[Table]) -> set[str]:

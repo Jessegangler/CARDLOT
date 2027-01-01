@@ -6,6 +6,7 @@ import { setMainColor } from "../../lib/mainColor";
 import { setPlaces, type SellingPlace } from "../../lib/places";
 import { setPriceGroups } from "../../lib/priceGroups";
 import { setFeaturesOff } from "../../lib/features";
+import { setFirstStart, type FirstStartShown } from "../../lib/firstStart";
 import { setFilesAsCorporation } from "../../lib/filesTaxes";
 import { setCollectsSalesTax } from "../../lib/salesTax";
 import { setUsualFees, type UsualFee } from "../../lib/usualFees";
@@ -55,6 +56,8 @@ export interface Business {
   files_as_corporation?: boolean;
   /** Changes with every new logo; "" for none. */
   logo_name?: string;
+  /** Whether a new business is still being set up (#441). */
+  first_start?: FirstStartShown;
   /** What the business doesn't use (#492). */
   features_off?: string[];
   /** False: it collects no sales tax anywhere, so no screen mentions it (#431). */
@@ -76,6 +79,7 @@ function keep(business: Business): Business {
   setPriceGroups(business.price_group_tops);
   setMainColor(business.main_color);
   setFeaturesOff(business.features_off);
+  setFirstStart(business.first_start);
   setSportChoices(business.sports);
   setCollectsSalesTax(business.collects_sales_tax);
   setPaymentAccounts(business.payment_accounts);

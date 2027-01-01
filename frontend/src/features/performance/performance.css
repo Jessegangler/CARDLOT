@@ -804,3 +804,8 @@ div.perf-sale[data-open-card]:hover,
     overflow-wrap: normal;
   }
 }
+.perf-fix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
