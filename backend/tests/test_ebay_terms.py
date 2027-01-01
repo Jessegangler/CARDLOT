@@ -226,6 +226,59 @@ def test_an_auction_that_ebay_keeps_up_at_a_fixed_price_says_so(client, ebay):
     assert (card["status"], card["listed_price_cents"], card["ebay_how"]) == ("listed", 1200, "Fixed price")
 
 
+def test_an_auction_that_ebay_keeps_up_without_a_price_or_a_new_format_is_understood(client, ebay):
+    """eBay's createOffer: unsold, "the listing duration will be GTC". It doesn't say what becomes of the rest."""
+    card_id = ready_card(client)
+    put_up(client, card_id, **AUCTION)
+    time_is_over(client)
+    ebay.offers[0].update(listingDuration="GTC")
+    assert look(client, ebay) == ["Nobody won the auction of CL-000001"]
+    card = card_of(client, card_id)
+    assert (card["status"], card["listed_price_cents"], card["ebay_how"]) == ("listed", 999, "Fixed price")
+
+
+def test_one_auction_that_ebay_refuses_to_say_anything_about_holds_up_nothing(client, ebay, monkeypatch):
+    gone, other = ready_card(client), ready_card(client)
+    with session_scope(client.app.state.session_factory) as session:
+        for card_id, item in ((gone, "TEST-1"), (other, "TEST-2")):
+            card = session.get(Card, card_id)
+            card.status, card.ebay_item_id, card.ebay_offer_id = CardStatus.LISTED, item, item
+            over = datetime.now(UTC) - timedelta(hours=1)
+            session.add(EbayListing(ebay_item_id=item, is_auction=True, ends_at=over))
+
+    def offer(_token, offer_id):
+        if offer_id == "TEST-1":
+            raise EbayError("25713", "This Offer is not available.", 404)
+        return {"status": "UNPUBLISHED", "format": "AUCTION"}
+
+    monkeypatch.setattr(ebay, "offer", offer)
+    assert look(client, ebay) == ["Nobody won the auction of CL-000002"]
+    assert card_of(client, gone)["status"] == "listed"
+
+
+@pytest.mark.parametrize(("days", "stays"), [(2, True), (-2, False)])
+def test_listed_again_it_keeps_a_start_that_is_still_to_come(client, ebay, days, stays):
+    card_id = ready_card(client)
+    put_up(client, card_id, 5000, starts_at=(datetime.now(UTC) + timedelta(days=2)).isoformat())
+    start = (datetime.now(UTC) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    ebay.over()
+    ebay.offers[0]["listingStartDate"] = start
+    sent = []
+    ebay.update_offer = lambda _token, _offer_id, offer: sent.append(offer)
+    with session_scope(client.app.state.session_factory) as session:
+        card = session.get(Card, card_id)
+        row = StillLiveOnEbay(
+            card_id=card_id, ebay_item_id=ITEM, ebay_offer_id="TEST-offer", how="whatnot", ended_at=datetime.now(UTC)
+        )
+        session.add(row)
+        card.status, card.ebay_item_id, card.ebay_offer_id = CardStatus.HOLD, "", ""
+        session.flush()
+        row_id = row.id
+    assert client.post(f"/api/sabo/list-again/{row_id}").status_code == 200
+    assert (sent == []) is stays
+    assert card_of(client, card_id)["ebay_how"].startswith("Fixed price, starts") is stays
+
+
 def test_a_sold_auction_stays_listed_until_its_order_comes(client, ebay):
     card_id = ready_card(client)
     put_up(client, card_id, **AUCTION)

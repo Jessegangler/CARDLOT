@@ -204,7 +204,8 @@ def list_again(session: Session, ebay: EbayClient | None, user: User, row_id: in
         card, token = row.card, ebay_account.seller_token(session, ebay)
         offer = ebay.offer(token, row.ebay_offer_id)
         is_new = not is_live_offer(offer)
-        if is_new and offer.pop("listingStartDate", None):  # that time is over: it starts now
+        if is_new and offer.get("listingStartDate") and not ebay_terms.is_to_come(offer["listingStartDate"]):
+            del offer["listingStartDate"]  # that time is over: it starts now
             ebay.update_offer(token, row.ebay_offer_id, _to_send_back(offer))
         listing_id = ebay.publish_offer(token, row.ebay_offer_id) if is_new else offer["listing"]["listingId"]
         price_cents = ebay_terms.price_of(offer)

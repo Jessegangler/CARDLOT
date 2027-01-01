@@ -143,13 +143,21 @@ def amount(cents: int) -> dict[str, str]:
 
 
 def is_auction_offer(offer: dict[str, Any]) -> bool:
-    return offer.get("format") == FORMATS[SellAs.AUCTION]
+    """eBay gives an auction that nobody won the duration GTC and sells it at a fixed price from then on (createOffer,
+    ``listingDuration``). It doesn't say whether the format changes too."""
+    return offer.get("format") == FORMATS[SellAs.AUCTION] and offer.get("listingDuration") != "GTC"
+
+
+def is_to_come(start: str | None) -> bool:
+    """Whether a start that eBay gives is far enough ahead to publish the offer before it."""
+    return bool(start) and datetime.fromisoformat(start.replace("Z", "+00:00")) - utcnow() > SOONEST_START
 
 
 def price_of(offer: dict[str, Any]) -> int:
     """The price in cents of an offer as eBay has it: what an auction starts at, or the fixed price."""
     prices = offer["pricingSummary"]
-    return to_cents((prices["auctionStartPrice"] if is_auction_offer(offer) else prices["price"])["value"])
+    starts_at_it = is_auction_offer(offer) or "price" not in prices
+    return to_cents((prices["auctionStartPrice"] if starts_at_it else prices["price"])["value"])
 
 
 # What CARDLOT keeps
