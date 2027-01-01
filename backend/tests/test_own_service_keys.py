@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 from conftest import TEST_PASSWORD, THIS_PC, THIS_PC_ADDRESS, account_id, sign_in
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from test_password_again import ten_minutes_later
 
 from cardlot.api import create_app
@@ -15,9 +16,10 @@ from cardlot.db import session_scope
 from cardlot.ebay import CONNECTION_FAILED, EbayClient, EbayError
 from cardlot.ebay_notices import NoticeReceiver
 from cardlot.errors import BookkeepingError
-from cardlot.models import BankConnection, EbayConnection, Role
+from cardlot.models import BankConnection, EbayConnection, Notification, Role
 from cardlot.own_keys import OwnKeys
 from cardlot.plaid import LinkPage, PlaidError
+from cardlot.services import ebay_health
 from cardlot.services.auth import create_user
 from cardlot.services.chart import add_recommended_accounts
 
@@ -225,6 +227,28 @@ def test_where_the_notices_wait_is_tried_first(client, monkeypatch):
     saved = client.post("/api/connections/ebay-notices", json=NOTICES).json()
     assert saved == client.get("/api/connections/ebay-notices").json() and waiting == [0]
     assert saved["address"] == "https://notices.test/ebay-closed-accounts"
+
+
+def test_another_website_is_not_where_the_notices_wait(client, monkeypatch):
+    monkeypatch.setattr(NoticeReceiver, "_ask", lambda *_: b"<html>TEST</html>")
+    refused = client.post("/api/connections/ebay-notices", json=NOTICES)
+    assert refused.status_code == 400 and "isn't where" in refused.json()["detail"]
+    assert client.app.state.notice_receiver is None
+
+
+def test_after_a_disconnect_the_orders_since_the_last_look_still_come_in(client):
+    type_ebay_keys(client)
+    sign_in_to_ebay(client)
+    with session_scope(client.app.state.session_factory) as session:
+        ebay_health.worked(session)
+        looked = ebay_health.last_looked(session)
+        ebay_health.failed(session, EbayError("invalid_client", "TEST"))
+        ebay_health.keep_notice(session)
+    assert row_of(client, "ebay")["state"] == "broken"
+    assert client.delete("/api/connections/ebay").json()["state"] == "not_connected"
+    with session_scope(client.app.state.session_factory) as session:
+        assert ebay_health.last_looked(session) == looked
+        assert session.scalars(select(Notification.id)).all() == []
 
 
 PATHS = ("ebay/app-id", "ebay/cert-id", "ebay/redirect-name", "bank/client-id", "bank/secret")

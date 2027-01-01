@@ -148,7 +148,12 @@ class EbayNotices(TypedKeys):
             raise BookkeepingError("The address starts with https://. Copy the whole address.")
         if len(password) < SHORTEST_PASSWORD:
             raise BookkeepingError(f"The password has {SHORTEST_PASSWORD} characters or more. Copy the whole password.")
-        NoticeReceiver(address, password).waiting(0)
+        try:
+            NoticeReceiver(address, password).waiting(0)
+        except (ValueError, KeyError, TypeError) as error:  # another website answered, or a character no address has
+            raise BookkeepingError(
+                "That isn't where eBay's notices wait. Copy the whole address and the whole password again."
+            ) from error
         with self._lock:
             own_keys.replace(self.service, {"address": address, "password": password})
             self._use_saved()

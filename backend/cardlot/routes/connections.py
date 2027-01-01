@@ -159,7 +159,7 @@ def disconnect_ebay(request: Request, session: DbSession, user: CurrentUser) -> 
     says how (https://developer.ebay.com/support/knowledge-base/566)."""
     _may_connect(request, user)
     ebay_account.forget_sign_in(session, user)
-    ebay_health.forget(session)  # never connected isn't a failure
+    ebay_health.disconnected(session)
     session.commit()
     request.app.state.outside_analytics.forget_ebay()
     return _ebay(request, session)

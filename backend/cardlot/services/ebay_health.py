@@ -164,6 +164,17 @@ def forget(session: Session) -> None:
     _drop_notices(session)
 
 
+def disconnected(session: Session) -> None:
+    """A person ended the sign-in, which is no failure. When eBay last answered stays: after the next sign-in, the first
+    check looks that far back for orders. A listing that wouldn't end is still a problem."""
+    row = _the_row(session)
+    if row is None:
+        return
+    row.failing_since, row.kind, row.reason = None, "", ""
+    row.payouts_failing_since, row.payouts_reason, row.not_received_problem = None, "", ""
+    keep_notice(session)
+
+
 def keys_gone(session: Session) -> None:
     """The server started without eBay keys, though eBay was connected before."""
     if session.scalars(select(EbayConnection.id)).first() is not None:
