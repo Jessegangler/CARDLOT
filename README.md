@@ -10,7 +10,7 @@ which job. A programmer reads this page, then [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Where this is going
 
-Jesse, December 23: CARDLOT started as our own software, and it still is. From now on it is also **a product that other
+CARDLOT started as our own software, and it still is. It is also **a product that other
 small card businesses can subscribe to**. Build every change for both:
 
 - **Ours keeps working.** Our figures, screens and history don't change unless an issue says so.
@@ -24,19 +24,7 @@ It comes in two parts, in this order:
 2. [Beta 2](https://github.com/Jessegangler/CARDLOT/milestone/2): works for a business we sell it to.
 
 [Issue #427](https://github.com/Jessegangler/CARDLOT/issues/427) has the whole plan, and
-[issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465), what everyone does next.
-
-### Where it stands (December 25, 2026)
-
-- **It works on one computer, for one business.** Inventory, sales, card shows, the whole bookkeeping engine and its
-  screens, reports, backups and the eBay connection are built. It isn't online yet.
-- **There is no deadline.** The job is software that works, not our own move out of Xero, and no issue waits for an owner's
-  bookkeeping or set-up (Jesse, December 25). Issues labelled `1 now` come before everything else.
-- **The business doesn't rely on it yet.** What is in Jesse's CARDLOT is test data, and the sign-in screen is switched off.
-  It comes on when CARDLOT is used for real.
-- **Not built yet:** the owner's own permissions per person, and subscriptions. They are in Beta 2 or later.
-
-This part ages fastest. If it disagrees with #465, the issue is right: correct this in your next pull request.
+[issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465), where it stands and what everyone does next.
 
 ## Layout
 
@@ -129,22 +117,3 @@ default while we are testing: nobody sees the sign-in screen, and the browser on
 approver. `CARDLOT_SIGN_IN=on` brings the sign-in screen back (do this before go-live; see
 [docs/GO_LIVE.md](docs/GO_LIVE.md)). `CARDLOT_KEY_DIR` is where CARDLOT keeps the key it makes for the saved eBay and
 bank sign-ins ([why there](docs/GO_LIVE.md#cardlots-own-key)). There is no secret key to set.
-
-## Rules for this repo
-
-How we branch, name, test and review is in [CONTRIBUTING.md](CONTRIBUTING.md). What to do next is on
-[issue #465](https://github.com/Jessegangler/CARDLOT/issues/465). The data and money rules:
-
-- **No real data in git.** Never commit real account, card, payout, order or ID numbers, buyer names, bank lines
-  or exports. Fixtures and mock data are synthetic (IDs start with `MOCK-` or `TEST-`). The `data/` folder is
-  ignored because it holds the live database and uploads.
-- **Money is integer cents** everywhere in the backend. Never use floats.
-- **Roles are enforced on the server** (flowchart B0): only the approver, Jesse in our business, approves, reverses and
-  locks the books. `backend/cardlot/permissions.py` says what each role may do and what each route needs. A new route is
-  added there, or it is refused.
-- **Business rules come from Jesse's flowcharts** (CARDLOT Future App Blueprint v5, pages B0 to B11). They aren't in this
-  repo. The code that follows one names its page in a comment, and the tests hold the figures. When those and the issue
-  don't settle a rule, ask the person you work for; if they aren't sure, it goes to Jesse. Cite the page when code
-  implements one.
-- **Keep these notes true.** When a change makes a line here or in CONTRIBUTING.md wrong, fix the line in the same pull
-  request. The next agent may have nothing else to go on.

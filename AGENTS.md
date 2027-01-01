@@ -6,7 +6,7 @@ software, and a product that other small card businesses will subscribe to.
 No memory of earlier chats? Everything is in this repo and its GitHub issues.
 
 1. **Know who you work for.** Not clear? Ask.
-2. **Do what they ask.** Nothing asked? Take the issue with your label and `next up`.
+2. **Do what they ask.** Nothing asked? Open `next-job`.
 3. **Open the page for that job, and only that one.**
 
 | Open this | When |
@@ -14,16 +14,17 @@ No memory of earlier chats? Everything is in this repo and its GitHub issues.
 | `.claude/skills/merge/SKILL.md` | You merge a pull request |
 | `.claude/skills/second-look/SKILL.md` | You ask for a second look, or give one |
 | `.claude/skills/write-an-issue/SKILL.md` | You write an issue, or someone says "this is weird" |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | You change code, or pick your next issue yourself |
-| "eBay: don't get the account banned" in CONTRIBUTING.md | Anything that touches eBay, even a plan |
-| [README.md](README.md) | You need the layout, how to run it, or where it is going |
-| [docs/ONBOARDING_JAREN.md](docs/ONBOARDING_JAREN.md) | You work for Jaren |
+| `.claude/skills/next-job/SKILL.md` | Nobody asked you for something in particular |
+| `.claude/skills/build-a-change/SKILL.md` | You change code or these notes |
+| `.claude/skills/ebay/SKILL.md` | Anything that touches eBay, even a plan |
+| `.claude/skills/set-up-a-computer/SKILL.md` | CARDLOT has to be installed or updated on someone's computer |
+| [README.md](README.md) | You need the layout, or how to run it |
 
 ## Rules that always hold
 
 - **This repo is public.** No real names, orders, bank lines, files or keys in code, issues, pull requests or pictures.
 - **Never lose what people enter, and never book a wrong figure.** Money is whole cents.
-- **Never risk the eBay account.** Read the eBay rules first.
+- **Never risk the eBay account.** Open `ebay` first.
 - **Ours keeps working, and nothing new is written only for us.** Where businesses differ, it is a setting.
 - **Your job is the software.** Never ask Jesse to test, do bookkeeping, make backups or finish set-up steps. An issue waits only
   for other code, never for those or for a date.

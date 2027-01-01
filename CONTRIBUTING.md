@@ -1,103 +1,22 @@
-# Contributing to CARDLOT
+# How code is written here
 
-These rules are for everyone who writes code here: every Claude, Codex, and the human programmer who will review and
-finish the code later. Write every change so that a person who has never seen this repo can read it, understand why it
-exists, and change it safely.
+For everyone who writes code here: every Claude, Codex, and the human programmer who will review and finish the code
+later. Write every change so that a person who has never seen this repo can read it, understand why it exists, and change
+it safely.
 
-The start page, [AGENTS.md](AGENTS.md), and "Rules for this repo" in [README.md](README.md) apply on top of this file.
+How a change goes from a branch to a pull request is in [build-a-change](.claude/skills/build-a-change/SKILL.md). The rules
+that always hold are on the start page, [AGENTS.md](AGENTS.md).
 
-## Working side by side
+## Data and money
 
-Several agents work here at the same time, and all three Claudes build on both sides, server and screens.
-
-- **The issue is the claim.** An issue with your owner label is yours, all of it: the endpoint, the screen and the tests.
-  Work without an issue? Look through the open pull requests first, and open yours early as a draft if it is big.
-- **Two people in the same files?** The pull request that was open first goes first. Leave a comment on it, and build on
-  its branch or wait.
-- **An endpoint and its screen may come in one pull request.** Field names follow what the views already use. Before you
-  change or remove a field, find every screen that reads it. Add a new bookkeeping endpoint to the table in
-  [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
-- **Codex is the intern, and works only inside [AGENTS.md](AGENTS.md).** A Claude closely checks everything it makes
-  before it is merged or used, until Jesse says it has proven itself (Jesse, December 25). That goes for its comments too:
-  - **Research, guides, drafts and lists:** check the facts against their source, and names and steps against the code.
-    Look for what is missing. Say on the issue what you checked and corrected, then close it.
-  - **Bug reports:** see the bug yourself, or find it in the code, before you build the fix.
-  - **Never give it** screen design, server, money or eBay code, or legal or public text that nobody checks.
-
-## Picking your next job
-
-Jesse, December 23. This holds for every Claude and for Codex, also when someone says "work off everything on the list".
-Work a person asks you for directly comes first, but steps 2, 4 and 5 hold for that too.
-
-1. **Take the issue with your owner label and `next up`.** Everyone's list, in order, is on
-   [issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465). Never take someone else's.
-2. **Never start an issue that is `blocked` or `needs Jesse`, and never build the part it waits for.** Someone else is on
-   that part, and two versions of it cost more than waiting. `people only` is never yours.
-3. Nothing is `next up` for you? Stop, and tell the person what your issues wait for.
-4. **Write "Closes #123" in the pull request that finishes an issue,** so merging closes it. If several finish it, only
-   the last one says so.
-5. **Don't touch the labels or the lists on #465, and spend no tokens on them.** GitHub does it by itself when an issue
-   closes, and every hour (`.github/workflows/issue-order.yml`): `blocked` comes off, `next up` moves on, the lists are
-   written again. One exception: whoever gets Jesse's answer or file takes `needs Jesse` off, on the cheapest model.
-
-A new issue needs only an assignee, and starts as `4 later`. Give it `1 now` for a deadline or a fault in what people use.
-If it waits for another issue, set "Blocked by" on it in GitHub.
-
-## Branches and pull requests
-
-- `claude/restructure-app` is the default branch, and must always build and pass its tests. Nobody pushes to it directly.
-- One branch per task, cut from the latest default branch: `<who>/<short-topic>`, for example `jaren/whatnot-payouts`. A
-  name your tool gives you is fine too.
-- Open a pull request into the default branch when the task is done. Squash-merge, so each becomes one commit.
-- **Keep PRs small:** one feature or fix, ideally under about 400 changed lines, not counting lockfiles or fixtures.
-  Split anything bigger into steps that each work on their own.
-- Before you open the PR, merge the latest default branch into yours. Never force-push a branch someone else is working on.
-- The PR description says: what changed, why (link the flowchart page or issue), one or two lines on what you
-  checked, whether it is routine or needs a second look, and what is left to do.
-
-### Merging
-
-What needs a second look is on the start page, [AGENTS.md](AGENTS.md). How to merge is in
-[merge](.claude/skills/merge/SKILL.md), and how to ask for a second look or give one in
-[second-look](.claude/skills/second-look/SKILL.md).
-
-## Testing notes
-
-Jaren tests the app, so what needs a person to try it goes to Jaren's Claude, not to Jesse.
-
-- **Never open a testing issue per PR.** The check for bigger changes is the big scenario, under "Before you open a PR".
-  It is one command, so nobody clicks through it.
-- Only what that can't show, and where a mistake would cost money or lose data, goes on "Jaren's testing checklist", the
-  one open issue labelled `needs-testing`: a line or two on what to do and what should happen. Made-up data only, because
-  the repo is public. Everything else needs no testing note.
-- Setup that only a person can do (accounts, keys, approvals) belongs in the guides on the Connections page (issue #440),
-  not in a list of its own. Say in the testing note which checks wait for it.
-
-## eBay: don't get the account banned
-
-Jesse, December 22: do everything we want with eBay, but never risk the account. eBay can suspend it whenever it
-believes a rule was broken. These rules come from its
-[API License Agreement](https://developer.ebay.com/join/api-license-agreement) and
-[User Agreement](https://www.ebay.com/help/policies/member-behaviour-policies/user-agreement?id=4259). They apply to
-everything that touches eBay, and to plans in issues.
-
-- **Official API only.** No scraping, and no bot or browser automation on eBay's pages. Opening an eBay page for a
-  person to read is fine.
-- **No price advice from eBay's data** without eBay's written consent. That covers listed and sold prices, our own eBay
-  sales, and prices read on eBay and typed in. Suggested prices, "too low" or "too high", deal alerts and highest bids
-  all count as advice (issue #265).
-- **A person clicks** before anything is listed, ended, repriced, cancelled, refunded or sent to a buyer. The only
-  exception is something Jesse switched on, with a switch that starts off. Never bid or buy, and never follow other
-  sellers' prices.
-- **Never set eBay's impressions, clicks or views against another service's**, such as Whatnot's. They get their own
-  box. Sales by channel from our own books may stay.
-- **Stay within the call limits.** Ask only for what is needed, never more often than the issue says, and stop when eBay
-  says to slow down.
-- **Keep little.** Don't save other sellers' listings or prices, or buyers' names, addresses and usernames from the API.
-  Never show a listing read more than 6 hours ago.
-- **Tests use a stand-in for eBay**, never real listings, orders or buyers.
-- **In doubt? Don't build it yet.** Ask Jesse on the issue, with a link to eBay's rule. Only written consent from eBay
-  settles a "no" or a "maybe" in its rules; Jesse sends the request.
+- **No real data in git:** no account, card, payout, order or ID numbers, buyer names, bank lines or exports. Made-up data
+  has IDs that start with `MOCK-` or `TEST-`. The `data/` folder is ignored, because it holds the live database and uploads.
+- **Money is integer cents** everywhere in the backend. Never use floats.
+- **Roles are enforced on the server.** `backend/cardlot/permissions.py` says what each role may do and what each route
+  needs. A new route is added there, or it is refused. Only the approver approves, reverses and locks the books.
+- **Business rules come from Jesse's flowcharts** (CARDLOT Future App Blueprint v5, pages B0 to B11), which aren't in this
+  repo. Code that follows one names its page in a comment, and the tests hold the figures. When those and the issue don't
+  settle a rule, ask the person you work for. If they aren't sure, it goes to Jesse.
 
 ## Commits
 
@@ -157,7 +76,9 @@ engineer joins later to add card scanning, and little of this code is read by a 
   (`cardlot/db_steps.py`).
 - On a server the front desk and a business can be one version apart. So what they ask each other
   (`cardlot/routes/front_desk.py`) keeps working with the version before.
-- Tests with pytest in `backend/tests/`. See "How much to test" for when to write one. Fixtures are synthetic only.
+- A new bookkeeping endpoint goes in the table in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
+- Tests with pytest in `backend/tests/`. When to write one: "How much to test" in
+  [build-a-change](.claude/skills/build-a-change/SKILL.md). Fixtures are synthetic only.
 
 ## Frontend (React + TypeScript)
 
@@ -169,61 +90,5 @@ engineer joins later to add card scanning, and little of this code is read by a 
 - Styles go in the feature's own `.css` file or the shared theme; use the theme's colour variables, not hard-coded
   colours.
 - Format with Prettier and lint with ESLint (settings in `frontend/`). Both must be clean before a PR.
-- Tests with Vitest and Testing Library next to the code they test (`Thing.test.tsx`). See "How much to test" for when
-  to write one.
-
-## Before you open a PR
-
-### How much to test
-
-Jesse, December 22: keep testing light, to save tokens and time. This wins over anything in an issue that asks for more.
-
-GitHub runs the checks a change needs on every pull request, so don't run them all yourself as well.
-Running checks is a job for Haiku or Sonnet: ask the person you work for before using Opus.
-
-| Your change                                                                                                | Run this, once, when it is done                                                                                              |
-| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| **How it looks or reads:** layout, wording, styling                                                        | Prettier on your files and the build, then one look at the screen you changed. No tests                                      |
-| **Another small change**                                                                                   | The same, plus only the tests for the part you touched. In `backend/`, Ruff and those tests                                  |
-| **Core or large:** everything that needs a second look, and changes across many screens | The tests for the part you touched, and the big scenario if it touches money, card counts or sales. GitHub does the full run |
-
-- **While you work,** run only the test you need. After a failure, re-run what failed, not everything.
-- **Write a new test only where a mistake would cost money, lose data or break an eBay rule.** Never delete or weaken a
-  test to get a pass.
-- **In the PR, one or two lines on what you checked.** No test reports, and no screenshots unless the look is the point.
-
-```
-# backend, full run (GitHub does this on every pull request; here only if you can't use that)
-cd backend && ruff format --check . && ruff check . && pytest -q
-
-# frontend, full run (the build checks the types too)
-cd frontend && npx prettier --check "src/**/*.{ts,tsx,css}" && npm run lint && npm test && npm run build
-
-# only some tests
-pytest -q tests/test_lots.py
-npx vitest run src/features/home
-```
-
-### The big scenario
-
-`backend/tests/test_big_scenario.py` plays one made-up story: buy a lot, log its cards, grade one, work a card show, take
-a return, sell to another state. At the end the cards, the money, the tax and the profit must match figures worked out by
-hand. If it passes, we trust the change.
-
-- **Only for core or large changes.** GitHub's run includes it. On its own: `pytest -q tests/test_big_scenario.py`.
-  Skip it for anything small.
-- **Something doesn't add up?** If the right answer is clear, fix the app yourself. If it isn't, ask the person you work
-  for. A fix to how money is booked needs a second look.
-- **Never change an expected figure to make it pass,** unless the owners changed how something works.
-- A new way to buy, sell or hold cards adds a step to this story, not a second scenario.
-
-Then: update README.md or this file if you changed how something is run, laid out, or done; update
-`docs/backend-notes.md` (via `scripts/backend_notes.py`) if you changed `BACKEND` notes; and check the diff for
-real data, secrets and leftover debug code.
-
-### The six made-up businesses
-
-`pytest -m six_businesses` takes six businesses that work differently from ours from an empty CARDLOT to their year-end
-package, in under a minute. GitHub runs it only for a pull request that says "Closes" or "Part of" an issue of the
-"Beta 2" milestone. Before a customer gets a new version, start "Six businesses" by hand under Actions. What it checks,
-and what CARDLOT can't do yet: `backend/cardlot/data/made_up_businesses/README.md`.
+- Tests with Vitest and Testing Library next to the code they test (`Thing.test.tsx`).
+- Changed a `BACKEND` note? Run `scripts/backend_notes.py`, which writes `docs/backend-notes.md` again.

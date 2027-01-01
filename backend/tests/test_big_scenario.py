@@ -2,7 +2,7 @@
 screens use. If the cards, the money, the tax and the profit all come out as worked out by hand, we trust it.
 
 Every full run includes it. On its own: ``pytest -q tests/test_big_scenario.py``. When it fails, fix the app. Change an
-expected figure only when the owners changed how something works. See "The big scenario" in CONTRIBUTING.md.
+expected figure only when the owners changed how something works. See "The big scenario" in .claude/skills/build-a-change.
 
 The figures, worked out by hand in dollars. Michigan sales tax is 6%, inside the price at a show:
 

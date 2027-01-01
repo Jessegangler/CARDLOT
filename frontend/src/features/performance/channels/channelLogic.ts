@@ -1,5 +1,5 @@
 /** The Channels page's graphs and comparison, worked out from the list of sales. They only report what happened: no
- * advice on prices or on where to sell, which eBay's rules don't allow from its data (CONTRIBUTING.md). Pure functions,
+ * advice on prices or on where to sell, which eBay's rules don't allow from its data (.claude/skills/ebay). Pure functions,
  * whole cents. */
 
 import { allPlaces } from "../../../lib/places";
