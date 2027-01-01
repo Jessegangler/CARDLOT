@@ -14,6 +14,8 @@ export const NEWS: News[] = [
     lines: [
       "Sell a card on eBay in an auction, or at a fixed price with offers. Start it now or at a time you pick. Your cards say when their auction ends.",
       "Connect Whatnot under Settings, Connections: four short steps, and a box for the key. Nothing to restart.",
+      "List several of the same card in one eBay listing. When one sells somewhere else, CARDLOT lowers the number on eBay.",
+      "Tick the cards that are ready and list them all on eBay with one click. And ask what eBay charges before you list.",
     ],
   },
   {

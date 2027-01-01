@@ -96,6 +96,7 @@ class ListingIn(BaseModel):
     reserve_cents: int | None = None
     buy_now_cents: int | None = None
     starts_at: AwareDatetime | None = None
+    quantity: int = 1  # of a group of the same card, each at ``price_cents``
     is_usual: bool = False  # the form starts this way from now on
     condition: ebay_listing.Condition = ebay_listing.Condition.NEAR_MINT
     # One of the seller's other shipping policies, for this listing only; blank uses the usual one.
@@ -272,19 +273,33 @@ def list_card(body: ListingIn, request: Request, session: DbSession, user: Curre
     """Put the card up for sale on eBay: ``{listing_id, url, price_cents, is_test, how}``. The card becomes Listed."""
     card = _card(session, body.card_id)
     files_dir = request.app.state.files_dir
-    terms = ebay_terms.Terms(**{field.name: getattr(body, field.name) for field in fields(ebay_terms.Terms)})
     listed = ebay_listing.list_card(
         session,
         _ebay(request),
         user,
         card,
-        terms,
+        _terms(body),
         body.condition,
         files_dir,
         body.shipping_policy_id,
         is_usual=body.is_usual,
     )
     return asdict(listed)
+
+
+def _terms(body: ListingIn) -> ebay_terms.Terms:
+    return ebay_terms.Terms(**{field.name: getattr(body, field.name) for field in fields(ebay_terms.Terms)})
+
+
+@router.post("/listing-fees")
+def listing_fees(
+    body: ListingIn, request: Request, session: DbSession, user: CurrentUser
+) -> list[ebay_listing.ListingFee]:
+    """What eBay will charge for putting this up, besides its share of the sale. Nothing goes up for sale."""
+    card, files_dir = _card(session, body.card_id), request.app.state.files_dir
+    return ebay_listing.listing_fees(
+        session, _ebay(request), user, card, _terms(body), body.condition, files_dir, body.shipping_policy_id
+    )
 
 
 @router.get("/cards/{card_id}/listing-preview")
@@ -392,6 +407,7 @@ class StillLiveOut(BaseModel):
     say: str
     can_end: bool
     end_problem: str
+    lower_to: int
 
 
 @router.get("/still-live")

@@ -417,6 +417,7 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.LIST_ON_EBAY: """
         P /sabo/listings
+        P /sabo/listing-fees
         P /sabo/cards/{card_id}/listed-by-hand
         P /sabo/ebay/matches
         P /sabo/ebay/matches/confirm

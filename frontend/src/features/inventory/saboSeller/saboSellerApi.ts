@@ -97,6 +97,8 @@ export interface ListingTerms {
   takes_offers?: boolean;
   lowest_offer_cents?: number;
   days?: number;
+  /** Of a group of the same card, each at the price. */
+  quantity?: number;
   reserve_cents?: number;
   buy_now_cents?: number;
   /** In UTC. Left out, it starts now. */
@@ -162,14 +164,25 @@ export const listOnEbay = (
   condition: Condition,
   shippingId = "",
   terms: ListingTerms = {},
-) =>
-  postJson<NewListing>("/api/sabo/listings", {
-    card_id: cardId,
-    price_cents: priceCents,
-    condition,
-    ...(shippingId ? { shipping_policy_id: shippingId } : {}),
-    ...terms,
-  });
+) => postJson<NewListing>("/api/sabo/listings", asked(cardId, priceCents, condition, shippingId, terms));
+
+export interface ListingFee {
+  /** eBay's own word for it, such as "ReservePriceFee". */
+  name: string;
+  amount_cents: number;
+}
+
+/** What eBay charges for putting this up. Takes the same as `listOnEbay`, and puts nothing up. */
+export const loadListingFees = (...listing: Parameters<typeof asked>) =>
+  postJson<ListingFee[]>("/api/sabo/listing-fees", asked(...listing));
+
+const asked = (cardId: number, priceCents: number, condition: Condition, shippingId: string, terms: ListingTerms) => ({
+  card_id: cardId,
+  price_cents: priceCents,
+  condition,
+  ...(shippingId ? { shipping_policy_id: shippingId } : {}),
+  ...terms,
+});
 
 const photoPath = (cardId: number, side: PhotoSide) => `/api/sabo/cards/${cardId}/photos/${side}`;
 export const loadPhoto = (cardId: number, side: PhotoSide) => fetchBlob(photoPath(cardId, side));

@@ -368,6 +368,13 @@ class EbayClient:
         """Make the listing live and return its eBay item number."""
         return self._seller_call("POST", f"/sell/inventory/v1/offer/{offer_id}/publish", token)["listingId"]
 
+    def listing_fees(self, token: str, offer_id: str) -> list[dict[str, Any]]:
+        """What eBay will charge for putting up an offer that isn't live yet (getListingFees): each ``feeType`` with its
+        ``amount``. Not what it takes of a sale."""
+        body = {"offers": [{"offerId": offer_id}]}
+        answer = self._seller_call("POST", "/sell/inventory/v1/offer/get_listing_fees", token, body)
+        return [fee for summary in answer.get("feeSummaries") or [] for fee in summary.get("fees") or []]
+
     def offer(self, token: str, offer_id: str) -> dict[str, Any]:
         """One offer as eBay has it now: its ``status`` and, once published, its ``listing``."""
         return self._seller_call("GET", f"/sell/inventory/v1/offer/{urllib.parse.quote(offer_id)}", token)

@@ -112,6 +112,8 @@ _FIELDS: dict[Permission, str] = {
         achievements.AchievementOut: target
         achievements.ProgressOut: done target
         below_lowest.RequestOut: price_cents lowest_price_cents
+        ebay_listing.ListingFee: amount_cents
+        sabo.StillLiveOut: lower_to
         business.BundleBox: after_showings
         business.BusinessOut: first_month price_group_tops
         business.SalesTaxRuleOut: percent
@@ -224,6 +226,7 @@ WHOLE = {
     ("PUT", "/api/sabo/cards/{card_id}/seen-sold"),  # the price they typed
     ("PUT", "/api/sabo/cards/{card_id}/photos/{side}"),
     ("POST", "/api/sabo/listings"),  # the asking price they typed
+    ("POST", "/api/sabo/listing-fees"),  # what eBay charges for that
     ("POST", "/api/sabo/list-again/{row_id}"),
     ("DELETE", "/api/mileage/legs/{leg_id}"),
     # Costs, profit and goals: only for who may see those, and without anything of the bank.

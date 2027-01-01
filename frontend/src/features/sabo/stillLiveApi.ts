@@ -19,6 +19,8 @@ export interface StillLive {
   can_end: boolean;
   /** Why CARDLOT's last try to end it by itself failed, or "". */
   end_problem: string;
+  /** Of a group with cards left: how many eBay may still sell. 0 when the whole listing has to end. */
+  lower_to?: number;
 }
 
 /** A card eBay may be selling now, with the way to its listing. */

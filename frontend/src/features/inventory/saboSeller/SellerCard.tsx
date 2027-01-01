@@ -1,6 +1,6 @@
 // One card in Sabo's list: what we paid, both eBay prices, Sabo's advice, and the button that puts it on eBay.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { can } from "../../../lib/whoIsIn";
 import { cardLink } from "../cards/cardLink";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
@@ -10,12 +10,15 @@ import type { CardRow } from "../cards/cardsApi";
 import { SeeOnEbay } from "../cards/SeeOnEbay";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { CardPhotoSlot } from "./CardPhotoSlot";
+import { ExtraFees } from "./ExtraFees";
 import { FillDetails } from "./FillDetails";
 import { HowToSell } from "./HowToSell";
 import { ListByHand } from "./ListByHand";
+import type { Listers } from "./ListMany";
 import { ListingPreview } from "./ListingPreview";
 import {
   listOnEbay,
+  loadListingFees,
   loadListingPreview,
   saveSeenSold,
   type Condition,
@@ -38,11 +41,19 @@ interface SellerCardProps {
   startPriceCents: number | null;
   /** Asks the server for this card's check again, after a photo or a sold price was added. */
   recheck: () => void;
+  many: Many;
+}
+
+/** For listing several at once (ListMany.tsx). */
+interface Many {
+  ticked: boolean;
+  tick: (on: boolean) => void;
+  listers: Listers;
 }
 
 const asPrice = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2));
 
-export function SellerCard({ card, check, status, choices, startPriceCents, recheck }: SellerCardProps) {
+export function SellerCard({ card, check, status, choices, startPriceCents, recheck, many }: SellerCardProps) {
   return (
     <li className={check?.sell ? "card saboSeller-card sell" : "card saboSeller-card"}>
       <div className="saboSeller-title">
@@ -74,6 +85,7 @@ export function SellerCard({ card, check, status, choices, startPriceCents, rech
             choices={choices}
             startPriceCents={startPriceCents}
             onPhotoAdded={recheck}
+            many={many}
           />
         </>
       ) : null}
@@ -139,6 +151,7 @@ interface ListingFormProps {
   choices: ListingChoices | null;
   startPriceCents: number | null;
   onPhotoAdded: () => void;
+  many: Many;
 }
 
 /** The card's saved condition when it matches one of eBay's words, else the first choice. */
@@ -146,7 +159,7 @@ function savedCondition(saved: string | undefined): Condition {
   return CONDITIONS.find((each) => each.value === saved)?.value ?? CONDITIONS[0].value;
 }
 
-function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdded }: ListingFormProps) {
+function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdded, many }: ListingFormProps) {
   const [price, setPrice] = useState(asPrice(startPriceCents ?? check.suggested_price_cents));
   // null until a person picks one: until then the card's saved condition is used.
   const [pickedCondition, setPickedCondition] = useState<Condition | null>(null);
@@ -162,16 +175,37 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
   const graded = preview.data ? preview.data.graded : isGraded(card.description);
   const priceCents = parseDollarsToCents(price);
   const usual = preview.data?.usual_way;
-  const way = changedWay ?? startingWay(usual);
+  const way = changedWay ?? startingWay(usual, card.group_count);
   const auction = isAuction(way);
-  const priceLabel = auction ? "Starting price" : "Price";
-  const block = listingBlock(card, check, status, price) || wayBlock(way, priceCents);
+  const priceLabel = auction ? "Starting price" : card.group_count > 1 ? "Price each" : "Price";
+  const block = listingBlock(check, status, price) || wayBlock(way, priceCents, card.group_count);
   const policies = choices?.shipping ?? [];
   const shipping = policies.find((policy) => policy.id === (shippingId || choices?.usual_shipping_id))?.name;
   const conditionLabel = CONDITIONS.find((each) => each.value === condition)?.label ?? "";
   // Not connected, or eBay just refused or didn't answer: then the way by hand is there at once.
   const byHand =
     card.group_count === 1 && (wantsByHand || Boolean(error) || (status !== null && !status.ready_to_list));
+
+  const asked = [card.id, priceCents ?? 0, condition, shippingId, listingTerms(way, card.group_count)] as const;
+  const list = () => run(async () => setListing(await listOnEbay(...asked)));
+  const { listers } = many;
+  useEffect(() => {
+    const all = listers.current;
+    all.set(card.id, async () => {
+      if (block) return block;
+      let why = "";
+      await run(async () => {
+        try {
+          setListing(await listOnEbay(...asked));
+        } catch (problem) {
+          why = problem instanceof Error ? problem.message : "That did not work.";
+          throw problem;
+        }
+      });
+      return why;
+    });
+    return () => void all.delete(card.id);
+  });
 
   if (listing) {
     return (
@@ -184,8 +218,6 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
       </p>
     );
   }
-  const list = () =>
-    run(async () => setListing(await listOnEbay(card.id, priceCents ?? 0, condition, shippingId, listingTerms(way))));
   const photoSlots = (["front", "back"] as const).map((side) => (
     <CardPhotoSlot
       key={side}
@@ -245,6 +277,7 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
       <HowToSell
         serial={card.serial}
         way={way}
+        groupCount={card.group_count}
         usual={usual}
         change={(changes) => setChangedWay({ ...way, ...changes })}
       />
@@ -262,7 +295,17 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
         <button className={check.sell ? "btn" : "btn2"} disabled={busy || block !== ""} onClick={list}>
           {busy ? "Listing…" : listLabel(priceCents, auction, way.startsAt !== "")}
         </button>
-        {block ? <div className="saboSeller-block">{block}</div> : null}
+        {block ? (
+          <div className="saboSeller-block">{block}</div>
+        ) : (
+          <>
+            <label className="saboSeller-tick">
+              <input type="checkbox" checked={many.ticked} onChange={(event) => many.tick(event.target.checked)} />
+              List {card.serial} together with others
+            </label>
+            <ExtraFees key={JSON.stringify(asked)} ask={() => loadListingFees(...asked)} disabled={busy} />
+          </>
+        )}
       </div>
       <Problem text={error} />
       {byHand && preview.data ? (

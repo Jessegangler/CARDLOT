@@ -72,6 +72,7 @@ function previewOf(cardId: number) {
 
 let status = { environment: "production", connected: true, ready_to_list: true };
 let photos: string[] = [];
+let frontOnAll = false;
 let toFill: { field: string; label: string; says: string }[] = [];
 let listAnswer: () => Response;
 let cardQueries: URLSearchParams[] = [];
@@ -91,7 +92,7 @@ async function fakeServer(path: string, init: RequestInit = {}): Promise<Respons
   if (path === "/api/sabo/ebay") return json(status);
   if (path === "/api/sabo/price-checks") {
     const answers = [
-      { ...NO_PRICE, card_id: 2 },
+      { ...NO_PRICE, card_id: 2, photos: frontOnAll ? ["front"] : [] },
       { ...ASKING, card_id: 1, photos },
     ];
     const checks = answers.filter((each) => body.card_ids.includes(each.card_id));
@@ -124,6 +125,7 @@ describe("Sabo's eBay seller assistant", () => {
   beforeEach(() => {
     status = { environment: "production", connected: true, ready_to_list: true };
     photos = [];
+    frontOnAll = false;
     toFill = [];
     cardQueries = [];
     sent = [];
@@ -202,6 +204,27 @@ describe("Sabo's eBay seller assistant", () => {
     fireEvent.click(row.getByRole("button", { name: "List it for $19.99" }));
     expect(await row.findByRole("alert")).toHaveTextContent("Sport is missing");
     expect(row.getByRole("button", { name: "List it for $19.99" })).toBeEnabled();
+  });
+
+  it("lists every ticked card with one click, and names the one eBay refused", async () => {
+    frontOnAll = true;
+    photos = ["front"];
+    await checkCards();
+    fireEvent.change(within(rowOf("CL-000002")).getByLabelText("Price for CL-000002"), { target: { value: "5" } });
+    for (const serial of ["CL-000001", "CL-000002"]) {
+      fireEvent.click(screen.getByLabelText(`List ${serial} together with others`));
+    }
+    listAnswer = () => {
+      const { card_id } = sent[sent.length - 1].body as { card_id: number };
+      return card_id === 2
+        ? json({ detail: "TEST eBay says no" }, 400)
+        : json({ listing_id: "1", url: "https://ebay.test/itm/1", price_cents: 1999, is_test: false }, 201);
+    };
+    fireEvent.click(screen.getByRole("button", { name: "List the 2 ticked cards" }));
+    expect(await screen.findByText("CL-000002: TEST eBay says no")).toBeTruthy();
+    expect(screen.getByText("1 card is listed.")).toBeTruthy();
+    expect(within(rowOf("CL-000001")).getByText(/Listed on eBay/)).toBeTruthy();
+    expect(sent.filter((each) => each.path === "/api/sabo/listings")).toHaveLength(2);
   });
 
   it("takes a sold price typed in by hand", async () => {

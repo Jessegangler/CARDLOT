@@ -74,8 +74,7 @@ export function sourceNotes(results: CheckResults): string[] {
 }
 
 /** Why the List button is off, or "" when the card can go. */
-export function listingBlock(card: CardRow, check: PriceCheck, status: EbayStatus | null, price: string): string {
-  if (card.group_count > 1) return "A group of cards can't be listed as one.";
+export function listingBlock(check: PriceCheck, status: EbayStatus | null, price: string): string {
   if (!status?.ready_to_list) return "Connect eBay first.";
   if (!check.photos.includes("front")) return "Add a front photo.";
   const cents = parseDollarsToCents(price);

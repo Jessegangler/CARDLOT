@@ -7,11 +7,13 @@ import { AUCTION_DAYS, differsFromUsual, isAuction, type SellingWay } from "./se
 interface HowToSellProps {
   serial: string;
   way: SellingWay;
+  /** How many of the same card are here. */
+  groupCount: number;
   usual: UsualWay | undefined;
   change: (changes: Partial<SellingWay>) => void;
 }
 
-export function HowToSell({ serial, way, usual, change }: HowToSellProps) {
+export function HowToSell({ serial, way, groupCount, usual, change }: HowToSellProps) {
   const auction = isAuction(way);
   const money = (label: string, value: string, set: (typed: string) => void) => (
     <label>
@@ -56,6 +58,18 @@ export function HowToSell({ serial, way, usual, change }: HowToSellProps) {
         </>
       ) : (
         <>
+          {groupCount > 1 ? (
+            <label>
+              <span className="lbl">How many of the {groupCount}</span>
+              <input
+                className="in"
+                inputMode="numeric"
+                aria-label={`How many to list of ${serial}`}
+                value={way.quantity}
+                onChange={(event) => change({ quantity: event.target.value })}
+              />
+            </label>
+          ) : null}
           <label className="saboSeller-tick">
             <input
               type="checkbox"
@@ -89,6 +103,7 @@ export function HowToSell({ serial, way, usual, change }: HowToSellProps) {
       ) : null}
       <div className="saboSeller-block">
         {way.startsAt ? "" : "It starts right away when you leave the time empty. "}
+        {auction && groupCount > 1 ? "An auction sells one of them. " : ""}
         {auction ? auctionNotes(way) : null}
       </div>
     </>

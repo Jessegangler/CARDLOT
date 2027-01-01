@@ -466,7 +466,7 @@ def test_what_cannot_be_listed(client):
     assert "Finish connecting" in list_it(client, single).json()["detail"]
     connect(client)
     assert "photo of the front" in list_it(client, single).json()["detail"]
-    assert "group of 3" in list_it(client, group).json()["detail"]
+    assert "photo of the front" in list_it(client, group).json()["detail"]
     assert "lowest price" in list_it(client, single, 50).json()["detail"]
     assert "JPEG" in add_photo(client, single, data=b"not a picture").json()["detail"]
     accountant = sign_in(client, "test-accountant")

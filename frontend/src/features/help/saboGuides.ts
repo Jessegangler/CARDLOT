@@ -31,7 +31,8 @@ export const SABO_GUIDES: HelpGuide[] = [
     title: "List cards on eBay with Sabo",
     pages: ["sabo/sell"],
     offered: canSellOnEbay,
-    alsoFoundBy: "sell on ebay list listing photo price condition shipping connect auction offer bid reserve",
+    alsoFoundBy:
+      "sell on ebay list listing photo price condition shipping connect auction offer bid reserve quantity several bulk fee",
     before:
       "Start with cards that are on Hold and assigned to eBay. A card you list here goes up for sale on eBay, so check it first.",
     steps: [
@@ -48,7 +49,7 @@ export const SABO_GUIDES: HelpGuide[] = [
         text: "Under **How do you want to sell it?**, keep **Fixed price** or choose **Auction**. Tick **Accept offers** if buyers may offer less. Fill in **When it starts** only when it should go up later.",
       },
       {
-        text: "Check the **Price**, and the **Condition** if it asks. Then choose **List it for** and the price. Each card is listed by its own click.",
+        text: "Check the **Price**, and the **Condition** if it asks. Then choose **List it for** and the price. For several of the same card, say how many go up. To list many cards with one click, tick **together with others** on each card you checked, then choose **List the ticked cards** at the bottom.",
         picture: { page: "Sabo's eBay seller assistant", rows: ["Condition", "Price"], button: "List it for $12.00" },
       },
     ],

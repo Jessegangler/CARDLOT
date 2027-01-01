@@ -5,7 +5,8 @@ from __future__ import annotations
 import enum
 import re
 import threading
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, timedelta
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,16 @@ from ..errors import BookkeepingError, Figures
 from ..models import Card, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, to_cents
 from ..permissions import Permission, require
-from . import business, card_photos, ebay_account, ebay_listing_text, ebay_terms, restore_pending, still_live
+from . import (
+    business,
+    card_photos,
+    ebay_account,
+    ebay_listing_text,
+    ebay_quantities,
+    ebay_terms,
+    restore_pending,
+    still_live,
+)
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
 from .cards import card_leaving
@@ -159,25 +169,16 @@ def list_card(
     ebay_terms.check(terms)
     with _one_at_a_time:
         session.refresh(card)
-        missing = what_is_missing(session, ebay, card)
-        if missing:
-            raise BookkeepingError(" ".join(missing))
+        ready = _get_ready(session, ebay, card, terms, condition, files_dir, shipping_policy_id)
         if is_usual:
             ebay_terms.save_usual_way(session, user, terms)
         session.commit()  # nothing may hold the database while eBay is slow: a sale at the booth must still save
-        connected = ebay_account.connection(session, ebay)
-        assert connected is not None  # what_is_missing checked it
-        photos = _photo_files(session, card, files_dir)
-        token = ebay_account.seller_token(session, ebay)
-        shipping = _shipping_policy(ebay, token, connected, shipping_policy_id)
-        text = ebay_listing_text.listing_text(session)
-        published = _publish(ebay, token, connected, card, terms, condition, photos, shipping, text)
+        published = _publish(ebay, ready)
         listing_id, live_price_cents = published.listing_id, ebay_terms.price_of(published.offer)
         is_test = ebay.environment != REAL_SITE
         left = False
         if not is_test:
-            left = _save_listing(session, card, listing_id, live_price_cents, published.offer_id)
-            ebay_terms.keep(session, listing_id, published.offer, is_new=published.is_new)
+            left = _save_listing(session, card, listing_id, live_price_cents, published)
         how = ebay_terms.words_by_card(session, [card.id]).get(card.id, "")
         detail = f"{card.serial} at {dollars(live_price_cents)}, {ebay.environment} item {listing_id}"
         if ebay_terms.is_auction_offer(published.offer):
@@ -188,6 +189,38 @@ def list_card(
     if left:
         raise BookkeepingError(_left_words(card))
     return Listed(listing_id, ebay.listing_url(listing_id), live_price_cents, is_test, how)
+
+
+@dataclass(frozen=True)
+class ListingFee:
+    name: str  # eBay's own word for it, such as "ReservePriceFee"
+    amount_cents: int
+
+
+def listing_fees(
+    session: Session,
+    ebay: EbayClient,
+    user: User,
+    card: Card,
+    terms: Terms,
+    condition: Condition,
+    files_dir: Path | None,
+    shipping_policy_id: str = "",
+) -> list[ListingFee]:
+    """A person asked what eBay charges for putting this up. eBay only says so about an offer it has, so the offer is
+    made there but not put up; listing the card carries on from it."""
+    require(user, "list cards on eBay", Permission.LIST_ON_EBAY)
+    restore_pending.check_ebay_allowed(session)
+    ebay_terms.check(terms)
+    with _one_at_a_time:
+        ready = _get_ready(session, ebay, card, terms, condition, files_dir, shipping_policy_id)
+        session.commit()  # as above
+        begun = _prepare(ebay, ready)
+        if begun.listing_id:
+            raise BookkeepingError(f"{card.serial} is live on eBay already.")
+        fees = ebay.listing_fees(ready.token, begun.offer_id)
+    found = [ListingFee(fee["feeType"], to_cents((fee.get("amount") or {}).get("value") or "0")) for fee in fees]
+    return [fee for fee in found if fee.amount_cents > 0]
 
 
 def list_again(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> Listed:
@@ -204,13 +237,23 @@ def list_again(session: Session, ebay: EbayClient | None, user: User, row_id: in
         card, token = row.card, ebay_account.seller_token(session, ebay)
         offer = ebay.offer(token, row.ebay_offer_id)
         is_new = not is_live_offer(offer)
-        if is_new and offer.get("listingStartDate") and not ebay_terms.is_to_come(offer["listingStartDate"]):
-            del offer["listingStartDate"]  # that time is over: it starts now
-            ebay.update_offer(token, row.ebay_offer_id, _to_send_back(offer))
+        here = ebay_quantities.copies_left(session, card)
+        if is_new:
+            if not here:
+                raise BookkeepingError(f"eBay's buyers wait for every {card.serial} that is here.")
+            changed = ebay_terms.to_send_back(offer)
+            if not ebay_terms.is_to_come(offer.get("listingStartDate") or ""):
+                changed.pop("listingStartDate", None)  # that time is over: it starts now
+            if not 1 <= offer.get("availableQuantity", 1) <= here:
+                changed["availableQuantity"] = here  # cards of the group left since
+            if changed != ebay_terms.to_send_back(offer):
+                ebay.update_offer(token, row.ebay_offer_id, changed)
+                offer = offer | changed
         listing_id = ebay.publish_offer(token, row.ebay_offer_id) if is_new else offer["listing"]["listingId"]
         price_cents = ebay_terms.price_of(offer)
-        left = _save_listing(session, card, listing_id, price_cents, row.ebay_offer_id)
-        ebay_terms.keep(session, listing_id, offer, is_new=is_new)
+        left = _save_listing(
+            session, card, listing_id, price_cents, _Published(row.ebay_offer_id, listing_id, offer, is_new)
+        )
         how = ebay_terms.words_by_card(session, [card.id]).get(card.id, "")
         detail = f"{card.serial} at {dollars(price_cents)}, again, item {listing_id}"
         audit.log(session, user, "card.list_ebay", "card", card.id, detail)
@@ -293,8 +336,6 @@ def _missing(session: Session, ebay: EbayClient | None, card: Card, required: li
         missing.append(f"{card.serial} already sold on eBay and waits for the payout.")
     if on_open_whatnot_show(session, card):
         missing.append(f"{card.serial} is in a Whatnot show that isn't finished, so it could sell twice.")
-    if card.group_count > 1:
-        missing.append(f"{card.serial} is a group of {card.group_count} cards. Sabo lists single cards.")
     try:
         listing_facts(card)
     except GradeNotClear as unclear:
@@ -356,49 +397,78 @@ def _shipping_policy(ebay: EbayClient, token: str, connected: EbayConnection, as
 
 
 @dataclass(frozen=True)
+class _Ready:
+    """Everything a listing needs, read from the database before eBay is asked."""
+
+    token: str
+    serial: str
+    item: Callable[[list[str]], dict[str, Any]]  # takes where eBay put the photos
+    offer: dict[str, Any]
+    photos: list[card_photos.PhotoFile]
+
+
+def _get_ready(
+    session: Session,
+    ebay: EbayClient,
+    card: Card,
+    terms: Terms,
+    condition: Condition,
+    files_dir: Path | None,
+    shipping_policy_id: str,
+) -> _Ready:
+    session.refresh(card)
+    missing = what_is_missing(session, ebay, card)
+    if missing:
+        raise BookkeepingError(" ".join(missing))
+    ebay_terms.check_quantity(terms, card.serial, ebay_quantities.copies_left(session, card))
+    connected = ebay_account.connection(session, ebay)
+    assert connected is not None  # what_is_missing checked it
+    text = ebay_listing_text.listing_text(session)
+    photos = _photo_files(session, card, files_dir)
+    session.commit()  # eBay is asked from here on
+    token = ebay_account.seller_token(session, ebay)
+    shipping = _shipping_policy(ebay, token, connected, shipping_policy_id)
+    return _Ready(
+        token=token,
+        serial=card.serial,
+        item=lambda image_urls: item_details(card, condition, image_urls, text, terms.quantity),
+        offer=offer_details(connected, card, terms, shipping),
+        photos=photos,
+    )
+
+
+@dataclass(frozen=True)
 class _Published:
+    """``listing_id`` is empty until it is up."""
+
     offer_id: str
     listing_id: str
     offer: dict[str, Any]
     is_new: bool  # not one that was live already
 
 
-def _publish(
-    ebay: EbayClient,
-    token: str,
-    connected: EbayConnection,
-    card: Card,
-    terms: Terms,
-    condition: Condition,
-    photos: list[card_photos.PhotoFile],
-    shipping_policy_id: str,
-    text: str,
-) -> _Published:
-    """The listing's offer and eBay item number. When an earlier try stopped halfway, this carries on from where
-    it got to; a listing that did go live is taken over as it is, instead of made twice."""
-    offers = ebay.offers_for(token, card.serial)
+def _prepare(ebay: EbayClient, ready: _Ready) -> _Published:
+    """The item and its offer on eBay, not up for sale yet. When an earlier try stopped halfway, this carries on from
+    where it got to; a listing that did go live is taken over as it is, instead of made twice."""
+    offers = ebay.offers_for(ready.token, ready.serial)
     live = next((offer for offer in offers if is_live_offer(offer)), None)
     if live:
         return _Published(live["offerId"], live["listing"]["listingId"], live, is_new=False)
-    image_urls = [ebay.upload_image(token, photo.data, photo.content_type) for photo in photos]
-    ebay.save_item(token, card.serial, item_details(card, condition, image_urls, text))
-    offer = offer_details(connected, card, terms, shipping_policy_id)
+    image_urls = [ebay.upload_image(ready.token, photo.data, photo.content_type) for photo in ready.photos]
+    ebay.save_item(ready.token, ready.serial, ready.item(image_urls))
     # eBay never changes the format of an offer, so an auction doesn't carry on from a fixed price.
-    begun = next((each for each in offers if each.get("format") == offer["format"]), None)
+    begun = next((each for each in offers if each.get("format") == ready.offer["format"]), None)
     if begun:
         offer_id = begun["offerId"]
-        ebay.update_offer(token, offer_id, offer)
+        ebay.update_offer(ready.token, offer_id, ready.offer)
     else:
-        offer_id = ebay.create_offer(token, offer)
-    return _Published(offer_id, ebay.publish_offer(token, offer_id), offer, is_new=True)
+        offer_id = ebay.create_offer(ready.token, ready.offer)
+    return _Published(offer_id, "", ready.offer, is_new=True)
 
 
-# Fields eBay answers with that an offer sent back must not carry.
-READ_ONLY_OFFER_FIELDS = ("offerId", "status", "statusReason", "listing")
-
-
-def _to_send_back(offer: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in offer.items() if key not in READ_ONLY_OFFER_FIELDS}
+def _publish(ebay: EbayClient, ready: _Ready) -> _Published:
+    begun = _prepare(ebay, ready)
+    return replace(begun, listing_id=begun.listing_id or ebay.publish_offer(ready.token, begun.offer_id))
 
 
 def follow_price(
@@ -450,7 +520,12 @@ def follow_price(
             if ebay_terms.is_auction_offer(live):
                 still_old(card, old, "It is in an auction.")
                 continue
-            ebay.update_offer(token, live["offerId"], _at_price(live, price))
+            changed = _at_price(live, price)
+            group = ebay_quantities.listing_of_group(session, card)
+            if group is not None:
+                # Sent back as it was, eBay would offer the sold ones again.
+                changed["availableQuantity"] = ebay_quantities.still_to_sell(session, card, group, live)
+            ebay.update_offer(token, live["offerId"], changed)
         except EbayError as refused:
             still_old(card, old, str(refused))
             continue
@@ -460,7 +535,7 @@ def follow_price(
 
 
 def _at_price(live: dict[str, Any], price_cents: int) -> dict[str, Any]:
-    offer = _to_send_back(live)
+    offer = ebay_terms.to_send_back(live)
     offer["pricingSummary"] = {**(live.get("pricingSummary") or {}), "price": ebay_terms.amount(price_cents)}
     policies = live.get("listingPolicies") or {}
     lowest = (policies.get("bestOfferTerms") or {}).get("autoDeclinePrice")
@@ -471,14 +546,21 @@ def _at_price(live: dict[str, Any], price_cents: int) -> dict[str, Any]:
     return offer
 
 
-def _save_listing(session: Session, card: Card, listing_id: str, price_cents: int, offer_id: str) -> bool:
+def _save_listing(session: Session, card: Card, listing_id: str, price_cents: int, published: _Published) -> bool:
     """Note the live listing on the card. eBay can be slow, so the card may have left meanwhile (sold at the booth, or
-    put in a Whatnot show): it must not come back as Listed, and goes on "Still live on eBay". Says whether it did."""
+    put in a Whatnot show): it must not come back as Listed, and goes on "Still live on eBay". Says whether it did. So
+    does a group with fewer cards left than just went up."""
     session.refresh(card)
     status = card.status
     on_show = on_open_whatnot_show(session, card)
     left = on_show or status not in (CardStatus.HOLD, CardStatus.LISTED)
-    _mark_listed(session, card, listing_id, price_cents, offer_id)
+    _mark_listed(session, card, listing_id, price_cents, published.offer_id)
+    is_group = card.group_count > 1 or published.offer.get("availableQuantity", 1) > 1
+    ebay_terms.keep(session, listing_id, published.offer, is_new=published.is_new, is_group=is_group)
+    group = ebay_quantities.listing_of_group(session, card)
+    if not left and group is not None and ebay_terms.for_sale(group) > ebay_quantities.copies_left(session, card):
+        card_leaving(session, [card], Channel.NONE)
+        return True
     if left:
         card_leaving(session, [card], Channel.WHATNOT if on_show else card.sold_channel or Channel.NONE)
         if not on_show:  # one on a show stays Listed, as any listed card there does
@@ -506,7 +588,6 @@ def offer_details(connected: EbayConnection, card: Card, terms: Terms, shipping_
     return {
         "sku": card.serial,
         "marketplaceId": MARKETPLACE,
-        "availableQuantity": 1,
         "categoryId": SPORTS_CARD_SINGLES_CATEGORY,
         "listingPolicies": {
             "paymentPolicyId": connected.payment_policy_id,
@@ -519,12 +600,12 @@ def offer_details(connected: EbayConnection, card: Card, terms: Terms, shipping_
     }
 
 
-def item_details(card: Card, condition: Condition, image_urls: list[str], text: str) -> dict[str, Any]:
+def item_details(card: Card, condition: Condition, image_urls: list[str], text: str, quantity: int) -> dict[str, Any]:
     """``text``: what stands under the title (ebay_listing_text.py)."""
     title = listing_title(card.description)
     facts = listing_facts(card)
     return {
-        "availability": {"shipToLocationAvailability": {"quantity": 1}},
+        "availability": {"shipToLocationAvailability": {"quantity": quantity}},
         # In the card category eBay reads these two as Graded and Ungraded.
         "condition": "LIKE_NEW" if facts.grade else "USED_VERY_GOOD",
         "conditionDescriptors": _condition_descriptors(facts.grade, facts.cert_number, condition),

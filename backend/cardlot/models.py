@@ -2218,6 +2218,9 @@ class EbayListing(Base):
     ebay_item_id: Mapped[str] = mapped_column(String(30), unique=True)
     is_auction: Mapped[bool] = mapped_column(Boolean, default=False)
     takes_offers: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Of a group: how many went up, and how many of them CARDLOT knows eBay sold (services/ebay_quantities.py).
+    quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    sold_seen: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # When CARDLOT saw how the auction ended, so it doesn't ask again.

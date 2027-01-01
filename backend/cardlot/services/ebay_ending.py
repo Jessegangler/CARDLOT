@@ -29,6 +29,7 @@ from ..models import (
     Card,
     CardStatus,
     EbayAutoEnd,
+    EbayListing,
     ShowStatus,
     StillLiveOnEbay,
     User,
@@ -37,7 +38,7 @@ from ..models import (
     utcnow,
 )
 from ..permissions import Permission, require
-from . import ebay_account, ebay_health, ebay_terms, restore_pending
+from . import ebay_account, ebay_health, ebay_quantities, ebay_terms, restore_pending
 
 logger = logging.getLogger(__name__)
 
@@ -126,16 +127,53 @@ def end_listing(session: Session, ebay: EbayClient | None, user: User, row_id: i
     if ebay is None or ebay_account.connection(session, ebay) is None:
         raise BookkeepingError(NOT_CONNECTED)
     restore_pending.check_ebay_allowed(session)  # after a restore, nothing goes to eBay until the hold is lifted
-    _end_on_ebay(ebay, ebay_account.seller_token(session, ebay), row)
+    _end_or_lower(session, ebay, ebay_account.seller_token(session, ebay), user, row)
+
+
+def _end_or_lower(session: Session, ebay: EbayClient, token: str, user: User | None, row: StillLiveOnEbay) -> None:
+    """Of a group with cards left, only the number on eBay goes down; anything else ends."""
+    if _lower_on_ebay(session, ebay, token, row):
+        audit.log(session, user, "ebay.quantity_checked", "card", row.card_id, row.card.serial)
+        session.delete(row)  # its listing goes on, so nothing waits to be ended
+        ebay_health.keep_notice(session)
+        return
+    _end_on_ebay(ebay, token, row, _sold_known(session, row))
     _mark_ended(session, user, row)
 
 
-def _end_on_ebay(ebay: EbayClient, token: str, row: StillLiveOnEbay) -> None:
+def _lower_on_ebay(session: Session, ebay: EbayClient, token: str, row: StillLiveOnEbay) -> bool:
+    """False when there is nothing left to sell, or this isn't a group CARDLOT listed."""
+    listing = group_going_on(session, row.card)
+    if listing is None:
+        return False
+    offer = ebay.offer(token, row.ebay_offer_id)
+    left = ebay_quantities.still_to_sell(session, row.card, listing, offer) if is_live_offer(offer) else 0
+    if not left:
+        return False
+    if left < offer["availableQuantity"]:
+        changed = {**ebay_terms.to_send_back(offer), "availableQuantity": left}
+        ebay.update_offer(token, row.ebay_offer_id, changed)
+        listing.quantity = left + max(listing.sold_seen, ebay_terms.sold_count(offer))
+    return True
+
+
+def group_going_on(session: Session, card: Card) -> EbayListing | None:
+    """The listing of a group that still has cards to sell on eBay."""
+    return None if _has_left(session, card) else ebay_quantities.listing_of_group(session, card)
+
+
+def _sold_known(session: Session, row: StillLiveOnEbay) -> int:
+    """How many of this listing eBay sold before, as CARDLOT knows. More than that is a sale it hasn't heard of."""
+    listing = ebay_terms.of_item(session, row.ebay_item_id) if row.ebay_item_id else None
+    return listing.sold_seen if listing else 0
+
+
+def _end_on_ebay(ebay: EbayClient, token: str, row: StillLiveOnEbay, sold_known: int) -> None:
     """Withdraw the offer, then check with eBay that its listing is no longer for sale. Never an auction with bids."""
     before = ebay.offer(token, row.ebay_offer_id)
     if ebay_terms.is_auction_offer(before):
         if not is_live_offer(before):  # over already, so nothing to withdraw
-            _check_ended(before, row)
+            _check_ended(before, row, sold_known)
             return
         _check_no_bids(ebay, before, row)
     try:
@@ -145,9 +183,9 @@ def _end_on_ebay(ebay: EbayClient, token: str, row: StillLiveOnEbay) -> None:
         # Not reached, slowed down, or eBay's own failure: nothing is known, so it stays a failure.
         if refused.code == SLOW_DOWN or not HTTP_REFUSED_FIRST <= refused.status <= HTTP_REFUSED_LAST:
             raise
-        _check_ended(ebay.offer(token, row.ebay_offer_id), row, refused)
+        _check_ended(ebay.offer(token, row.ebay_offer_id), row, sold_known, refused)
         return
-    _check_ended(ebay.offer(token, row.ebay_offer_id), row)
+    _check_ended(ebay.offer(token, row.ebay_offer_id), row, sold_known)
 
 
 def _check_no_bids(ebay: EbayClient, offer: dict[str, Any], row: StillLiveOnEbay) -> None:
@@ -174,9 +212,10 @@ def _check_no_bids(ebay: EbayClient, offer: dict[str, Any], row: StillLiveOnEbay
         )
 
 
-def _check_ended(offer: dict[str, Any], row: StillLiveOnEbay, refused: EbayError | None = None) -> None:
-    listing = offer.get("listing") or {}
-    if int(listing.get("soldQuantity") or 0) > 0:
+def _check_ended(
+    offer: dict[str, Any], row: StillLiveOnEbay, sold_known: int, refused: EbayError | None = None
+) -> None:
+    if ebay_terms.sold_count(offer) > sold_known:
         raise EbayError(
             SOLD_ON_EBAY,
             f"eBay says the listing for {row.card.serial} has already sold there, so the card may have sold twice. "
@@ -234,8 +273,8 @@ def end_after_saving(factory: sessionmaker[Session], ebay: EbayClient) -> None:
 
 def end_left_listings(session: Session, ebay: EbayClient, row_ids: Sequence[int]) -> None:
     """End each listing on eBay, when the switch is on and eBay is connected. Failures stay on the list with what went
-    wrong, and one notice says which cards are still for sale on eBay. eBay is asked first and everything is saved
-    after, so a slow answer never keeps a sale at the booth waiting for the database."""
+    wrong, and one notice says which cards are still for sale on eBay. Each is saved before eBay is asked about the
+    next, so a slow answer never keeps a sale at the booth waiting for the database."""
     if not auto_end_setting(session).on or ebay_account.connection(session, ebay) is None:
         return
     rows = [
@@ -247,11 +286,11 @@ def end_left_listings(session: Session, ebay: EbayClient, row_ids: Sequence[int]
             )
             .order_by(StillLiveOnEbay.id)
         )
-        if _has_left(session, row.card)
+        if _has_left(session, row.card) or group_going_on(session, row.card)
     ]
     if not rows:
         return
-    problems: list[tuple[StillLiveOnEbay, Exception | None]] = []
+    problems: list[tuple[StillLiveOnEbay, Exception]] = []
     try:
         restore_pending.check_ebay_allowed(session)
         token = ebay_account.seller_token(session, ebay)
@@ -260,22 +299,19 @@ def end_left_listings(session: Session, ebay: EbayClient, row_ids: Sequence[int]
     else:
         for row in rows:
             try:
-                _end_on_ebay(ebay, token, row)
+                _end_or_lower(session, ebay, token, None, row)
+                session.commit()  # eBay did it, and the next answer may be slow
             except EbayError as problem:
                 problems.append((row, problem))
-            else:
-                problems.append((row, None))
     for row, problem in problems:
-        if problem is None:
-            _mark_ended(session, None, row)
-        else:
-            _remember_problem(row, problem)
+        _remember_problem(row, problem)
     ebay_health.keep_notice(session)
 
 
 def retry_endings(session: Session, ebay: EbayClient) -> None:
     """Try again what should have ended since the switch was turned on: eBay was down, the sign-in had ended, or
-    CARDLOT was closed. A listing that sold on eBay has nothing left to end."""
+    CARDLOT was closed. A listing that sold on eBay has nothing left to end, and an auction with bids runs to its end
+    unless a person ends it: asking eBay again and again would only use up its calls."""
     setting = auto_end_setting(session)
     if not setting.on:
         return
@@ -283,7 +319,7 @@ def retry_endings(session: Session, ebay: EbayClient) -> None:
         select(StillLiveOnEbay.id).where(
             StillLiveOnEbay.ended_at.is_(None),
             StillLiveOnEbay.ebay_offer_id != "",
-            StillLiveOnEbay.end_code != SOLD_ON_EBAY,
+            StillLiveOnEbay.end_code.not_in((SOLD_ON_EBAY, HAS_BIDS)),
             StillLiveOnEbay.left_at >= setting.changed_at,
         )
     ).all()

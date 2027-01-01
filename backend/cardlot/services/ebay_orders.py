@@ -48,6 +48,7 @@ from . import (
     ebay_group_orders,
     ebay_health,
     ebay_matching,
+    ebay_quantities,
     not_received,
     notifications,
     payout_fetch,
@@ -102,7 +103,8 @@ def _take(session: Session, order: dict[str, Any], sold: list[str], twice: list[
         for card in session.scalars(select(Card).where(Card.ebay_order_id == order_id)):
             card.ebay_order_id, card.ebay_order_by_hand = "", False
             audit.log(session, None, "card.ebay_order_cancelled", "card", card.id, card.serial)
-        for card in ebay_group_orders.cancelled(session, order_id):
+        for card, count in ebay_group_orders.cancelled(session, order_id):
+            ebay_quantities.order_cancelled(session, card, count)
             audit.log(session, None, "card.ebay_order_cancelled", "card", card.id, card.serial)
         return
     cards = _cards_in(session, order)
@@ -163,6 +165,7 @@ def _take_from_group(session: Session, card: Card, order_id: str, count: int, so
     if double_sales.already_booked(session, order_id):
         return
     missing = ebay_group_orders.keep(session, card, order_id, count)
+    ebay_quantities.sold(session, card, count)
     if missing:
         notifications.sold_on_ebay_too_many(session, card.serial, count, missing)
     else:
