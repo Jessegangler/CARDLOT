@@ -129,6 +129,7 @@ from .services.download_everything import DownloadMaker
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker, UpdateNews, running_version
+from .services.whatnot_connection import WhatnotConnection
 from .services.youtube_connection import YouTubeConnection
 from .sign_in_keys import KeyFileProblem, SignInKeys
 from .troubles import CountSlowPages, Troubles
@@ -269,9 +270,9 @@ def create_app(
     app.state.notice_receiver = notice_receiver
     app.state.card_reader = card_reader
     app.state.outside_analytics = OutsideAnalytics(ebay, whatnot_api, youtube_api)
-    app.state.youtube_connection = YouTubeConnection(
-        OwnKeys(key_dir) if key_dir else None, app.state.outside_analytics, youtube_api
-    )
+    own_keys = OwnKeys(key_dir) if key_dir else None
+    app.state.whatnot_connection = WhatnotConnection(own_keys, app.state.outside_analytics, whatnot_api)
+    app.state.youtube_connection = YouTubeConnection(own_keys, app.state.outside_analytics, youtube_api)
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)

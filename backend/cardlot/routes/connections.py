@@ -56,7 +56,7 @@ def _youtube(request: Request) -> ConnectionOut:
 
 def _whatnot(request: Request) -> ConnectionOut:
     found = connections.figures(request.app.state.outside_analytics, Source.WHATNOT)
-    return _out(Source.WHATNOT, found, from_settings=found.state != connections.State.NOT_CONNECTED)
+    return _out(Source.WHATNOT, found, request.app.state.whatnot_connection.is_from_settings())
 
 
 @router.get("")
@@ -91,8 +91,37 @@ def _may_connect(request: Request, user: User) -> None:
         raise BookkeepingError("This is a practice copy. It doesn't connect to real accounts.")
 
 
+def _only_in_private(request: Request) -> None:
+    if not (from_this_pc(request) or request.url.scheme == "https"):
+        raise BookkeepingError(
+            "This connection isn't private, so the key wasn't used. Open CARDLOT on the computer it runs on, or at "
+            "an address that starts with https."
+        )
+
+
 class KeyIn(BaseModel):
     key: str
+
+
+@router.post("/whatnot/key")
+def save_whatnot_key(body: KeyIn, request: Request, session: DbSession, user: CurrentUser) -> ConnectionOut:
+    """Tried at Whatnot first, and connected at once. Asks for the password again, as for YouTube."""
+    _may_connect(request, user)
+    _only_in_private(request)
+    request.app.state.whatnot_connection.save_key(session, user, body.key)
+    session.commit()
+    connections.keep_notice(session, Source.WHATNOT, request.app.state.outside_analytics.last_look(Source.WHATNOT))
+    return _whatnot(request)
+
+
+@router.delete("/whatnot")
+def disconnect_whatnot(request: Request, session: DbSession, user: CurrentUser) -> ConnectionOut:
+    """Removes the saved key. The key itself can only be deleted at Whatnot, so the page says how."""
+    _may_connect(request, user)
+    request.app.state.whatnot_connection.disconnect(session, user)
+    session.commit()
+    connections.keep_notice(session, Source.WHATNOT, None)
+    return _whatnot(request)
 
 
 @router.post("/youtube/key")
@@ -100,11 +129,7 @@ def save_youtube_key(body: KeyIn, request: Request, session: DbSession, user: Cu
     """Tried at YouTube first. Not connected yet: the channel's name comes next. While sign-in is on, the password is
     asked for again before this (deps.ASKS_PASSWORD_AGAIN)."""
     _may_connect(request, user)
-    if not (from_this_pc(request) or request.url.scheme == "https"):
-        raise BookkeepingError(
-            "This connection isn't private, so the key wasn't used. Open CARDLOT on the computer it runs on, or at "
-            "an address that starts with https."
-        )
+    _only_in_private(request)
     request.app.state.youtube_connection.save_key(session, user, body.key)
     session.commit()
     return _youtube(request)

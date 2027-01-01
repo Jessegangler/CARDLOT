@@ -13,13 +13,13 @@ import { ErrorNote } from "../bookkeeping/ui";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { ConnectionGuide, type Guide } from "./ConnectionGuide";
 import "./connections.css";
-import { canCheck, checkConnection, disconnectYouTube, loadConnections, type ConnectionState } from "./connectionsApi";
+import { canCheck, checkConnection, disconnect, loadConnections, type ConnectionState } from "./connectionsApi";
+import { WHATNOT_GUIDE } from "./whatnotGuide";
 import { YOUTUBE_GUIDE } from "./youtubeGuide";
 
 /** The services whose guide is here. The others are still connected on a page of their own (CONNECT). */
-const GUIDES: Partial<Record<Connection, Guide>> = { youtube: YOUTUBE_GUIDE };
+const GUIDES: Partial<Record<Connection, Guide>> = { whatnot: WHATNOT_GUIDE, youtube: YOUTUBE_GUIDE };
 const SIGNS = { connected: "✓", not_connected: "○", not_checked: "…", broken: "!" };
-const GOOGLE_KEYS = "https://console.cloud.google.com/apis/credentials";
 
 export function ConnectionsTab() {
   const loaded = useLoad(loadConnections);
@@ -208,7 +208,7 @@ const STATE_WORDS = {
   broken: "Needs you",
 };
 
-/** Someone stopped after the key. Only YouTube has a guide so far, so this speaks of YouTube. */
+/** Someone stopped after the key. Only YouTube asks for more than a key, so this speaks of YouTube. */
 function UnfinishedKey({ reload }: { reload: () => void }) {
   const { busy, error, run } = useAction();
   return (
@@ -216,7 +216,7 @@ function UnfinishedKey({ reload }: { reload: () => void }) {
       <p className="set-about">Your key is saved, but the channel isn&apos;t yet.</p>
       <ErrorNote text={error} />
       <div className="guide-buttons">
-        <button className="btn2" disabled={busy} onClick={() => void run(disconnectYouTube, reload)}>
+        <button className="btn2" disabled={busy} onClick={() => void run(() => disconnect("youtube"), reload)}>
           Remove the key
         </button>
       </div>
@@ -224,19 +224,19 @@ function UnfinishedKey({ reload }: { reload: () => void }) {
   );
 }
 
-/** Another key, or none. Only YouTube has a guide so far, so this speaks of YouTube. */
+/** Another key, or none. */
 function ChangeConnection({ row, guide, reload, openGuide }: Omit<CardProps, "button"> & { guide: Guide }) {
   const [asking, setAsking] = useState(false);
   const { busy, error, run } = useAction();
+  const { ending, name } = guide;
   if (asking) {
     return (
-      <div className="connection-ask" role="group" aria-label="Disconnect YouTube?">
-        <b>Disconnect YouTube?</b>
+      <div className="connection-ask" role="group" aria-label={`Disconnect ${name}?`}>
+        <b>Disconnect {name}?</b>
         <p className="set-about">
-          The views and subscribers go from Home and Performance, and CARDLOT removes the saved key. To end the key at
-          Google too, delete it under{" "}
-          <a href={GOOGLE_KEYS} target="_blank" rel="noreferrer">
-            Credentials
+          {ending.stops}, and CARDLOT removes the saved key. To end the key at {ending.where} too, delete it under{" "}
+          <a href={ending.url} target="_blank" rel="noreferrer">
+            {ending.page}
           </a>
           .
         </p>
@@ -245,7 +245,7 @@ function ChangeConnection({ row, guide, reload, openGuide }: Omit<CardProps, "bu
           <button className="btn2" onClick={() => setAsking(false)}>
             Keep it
           </button>
-          <button className="btn" disabled={busy} onClick={() => void run(disconnectYouTube, reload)}>
+          <button className="btn" disabled={busy} onClick={() => void run(() => disconnect(row.key), reload)}>
             Disconnect
           </button>
         </div>
@@ -255,7 +255,7 @@ function ChangeConnection({ row, guide, reload, openGuide }: Omit<CardProps, "bu
   return (
     <div className="guide-buttons">
       <button className="btn2" onClick={() => openGuide(guide)}>
-        Change the key or channel
+        {guide.change}
       </button>
       {row.from_settings ? null : (
         <button className="btn2" onClick={() => setAsking(true)}>

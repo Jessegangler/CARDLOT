@@ -5,9 +5,7 @@ What a person enters wins over YOUTUBE_API_KEY and YOUTUBE_CHANNEL from the comp
 
 from __future__ import annotations
 
-import logging
 import re
-import threading
 from collections.abc import Callable
 
 from sqlalchemy.orm import Session
@@ -18,17 +16,16 @@ from ..marketing_sources import YouTubeClient
 from ..models import User
 from ..own_keys import OwnKeys
 from .outside_analytics import OutsideAnalytics, Source
+from .typed_keys import TypedKeys
 
-SERVICE = "youtube"
-logger = logging.getLogger(__name__)
 KEY_CHARACTERS = re.compile(r"[A-Za-z0-9_.\-]+")
 CHANNEL_NAME = re.compile(r"@[^\s/?#&@]+")
 CHANNEL_ID = re.compile(r"UC[A-Za-z0-9_\-]{22}")
 
 
-class YouTubeConnection:
-    """One per app. ``own_keys`` is None where CARDLOT has no place to keep a key: the practice copy, and most
-    tests."""
+class YouTubeConnection(TypedKeys):
+    service = "youtube"
+    name = "YouTube"
 
     def __init__(
         self,
@@ -37,19 +34,11 @@ class YouTubeConnection:
         from_settings: YouTubeClient | None,
         make_client: Callable[[str, str], YouTubeClient] = YouTubeClient,
     ) -> None:
-        self._own_keys = own_keys
+        super().__init__(own_keys)
         self._analytics = analytics
         self._from_settings = from_settings
-        self._lock = threading.Lock()  # two people connecting at once would mix one's key with the other's channel
         self.make_client = make_client
-        self._saved: dict[str, str] = {}
-        try:
-            self._use_saved()
-        except BookkeepingError:  # a problem with the file must not keep CARDLOT closed
-            logger.exception("YouTube starts without the key typed on the Connections page.")
-
-    def saved(self) -> dict[str, str]:
-        return self._saved
+        self._start()
 
     def is_from_settings(self) -> bool:
         saved = self.saved()
@@ -61,9 +50,9 @@ class YouTubeConnection:
         key = _checked_key(typed)
         with self._lock:
             self.make_client(key, "").check_key()
-            own_keys.save(SERVICE, key=key)
+            own_keys.save(self.service, key=key)
             self._use_saved()
-            audit.log(session, user, "connection.key", "connection", SERVICE, "YouTube")
+            audit.log(session, user, "connection.key", "connection", self.service, self.name)
 
     def save_channel(self, session: Session, user: User, typed: str) -> None:
         """Connected from here on, because YouTube just answered with the channel's figures."""
@@ -74,28 +63,14 @@ class YouTubeConnection:
             if not key:
                 raise BookkeepingError("The YouTube key isn't saved yet. Go one step back and paste it first.")
             self.make_client(key, channel).channel_statistics()
-            own_keys.save(SERVICE, channel=channel)
+            own_keys.save(self.service, channel=channel)
             self._use_saved()
-            audit.log(session, user, "connection.connect", "connection", SERVICE, f"YouTube, {channel}")
+            audit.log(session, user, "connection.connect", "connection", self.service, f"YouTube, {channel}")
         self._analytics.figures(session, Source.YOUTUBE)
 
-    def disconnect(self, session: Session, user: User) -> None:
-        own_keys = self._ready_to_save()
-        with self._lock:
-            own_keys.forget(SERVICE)
-            self._use_saved()
-            audit.log(session, user, "connection.disconnect", "connection", SERVICE, "YouTube")
-
-    def _ready_to_save(self) -> OwnKeys:
-        if self._own_keys is None:
-            raise BookkeepingError("This CARDLOT has no place to keep a key, so nothing was saved.")
-        return self._own_keys
-
-    def _use_saved(self) -> None:
-        self._saved = self._own_keys.of(SERVICE) if self._own_keys else {}
-        key, channel = self._saved.get("key"), self._saved.get("channel")
-        client = self.make_client(key, channel) if key and channel else self._from_settings
-        self._analytics.use_youtube(client)
+    def _use(self, saved: dict[str, str]) -> None:
+        key, channel = saved.get("key"), saved.get("channel")
+        self._analytics.use_youtube(self.make_client(key, channel) if key and channel else self._from_settings)
 
 
 def _checked_key(typed: str) -> str:

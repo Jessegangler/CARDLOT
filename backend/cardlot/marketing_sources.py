@@ -25,6 +25,8 @@ WHATNOT_PAUSE_SECONDS = 0.1
 WHATNOT_PAGE_SIZE = 50
 
 
+HTTP_UNAUTHORIZED = 401
+HTTP_FORBIDDEN = 403
 HTTP_TOO_MANY_REQUESTS = 429
 HTTP_SERVER_ERROR = 500
 LIMIT_USED_UP = {"RATE_LIMIT_EXCEEDED", "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"}
@@ -65,13 +67,25 @@ YOUTUBE_PROBLEMS: tuple[tuple[set[str], str], ...] = (
     ),
 )
 
+# What to do when Whatnot refuses, by the HTTP status. Whatnot's own words come before it.
+WHATNOT_PROBLEMS = {
+    HTTP_UNAUTHORIZED: "The key is wrong, was deleted or has run out. Make a new one at Whatnot and paste it under "
+    "Settings › Connections.",
+    HTTP_FORBIDDEN: "The key needs the permissions “read:shows” and “read:reports”. Open it at Whatnot, press “Edit” "
+    "and tick both.",
+}
+
 
 class SourceError(BookkeepingError):
     """YouTube or Whatnot refused a request or could not be reached. ``reasons`` are Google's names for why.
-    ``passes_by_itself``: nobody has to do anything, such as when the service is down for a while."""
+    ``passes_by_itself``: nobody has to do anything, such as when the service is down for a while. ``status`` is the
+    HTTP status of a refusal."""
 
-    def __init__(self, message: str, reasons: frozenset[str] = frozenset(), passes_by_itself: bool = False) -> None:
+    def __init__(
+        self, message: str, reasons: frozenset[str] = frozenset(), passes_by_itself: bool = False, status: int = 0
+    ) -> None:
         super().__init__(message)
+        self.status = status
         self.reasons = reasons
         self.passes_by_itself = passes_by_itself or bool(reasons & LIMIT_USED_UP)
 
@@ -127,9 +141,21 @@ class WhatnotClient:
         """The figures are null until Whatnot has worked them out, and stay null for private and rehearsal shows."""
         return self._get(f"/analytics/shows/{urllib.parse.quote(show_id, safe='')}")
 
+    def check_key(self) -> None:
+        """Raises SourceError unless the key may read shows and, once there is a finished show, its figures."""
+        show = next(self.ended_shows(), None)
+        if show is not None:
+            self.show_analytics(show["id"])
+
     def _get(self, path: str) -> dict[str, Any]:
         time.sleep(WHATNOT_PAUSE_SECONDS)
-        return _get_json("Whatnot", self._api + path, {"Authorization": f"Bearer {self._token}"}, self._token)
+        try:
+            return _get_json("Whatnot", self._api + path, {"Authorization": f"Bearer {self._token}"}, self._token)
+        except SourceError as error:
+            if error.status not in WHATNOT_PROBLEMS:
+                raise
+            said = str(error).rstrip(".")
+            raise SourceError(f"{said}. {WHATNOT_PROBLEMS[error.status]}", status=error.status) from error
 
 
 def _get_json(source: str, url: str, headers: dict[str, str], key: str) -> dict[str, Any]:
@@ -150,7 +176,7 @@ def _get_json(source: str, url: str, headers: dict[str, str], key: str) -> dict[
         if key:
             message = message.replace(key, "(your key)")
         too_many = error.code == HTTP_TOO_MANY_REQUESTS
-        raise SourceError(f"{source} refused: {message}", reasons, passes_by_itself=too_many) from error
+        raise SourceError(f"{source} refused: {message}", reasons, too_many, error.code) from error
     except (OSError, ValueError) as error:
         raise SourceError(
             f"Could not reach {source}. Check the internet and try again.", passes_by_itself=True

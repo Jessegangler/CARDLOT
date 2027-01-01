@@ -606,6 +606,8 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.CONNECT: """
         G /connections/ebay-notices
+        P /connections/whatnot/key
+        D /connections/whatnot
         P /connections/youtube/key
         P /connections/youtube/channel
         D /connections/youtube
