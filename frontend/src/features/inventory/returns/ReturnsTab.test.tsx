@@ -26,6 +26,7 @@ const SALE: SaleRecord = {
       price_cents: 4000,
       refunded_cents: 0,
       cost_cents: 1500,
+      owner_share_cents: 0,
       outcome: "sold",
       waiting: false,
     },
@@ -62,6 +63,24 @@ describe("refund preview", () => {
       ["4110 eBay Shipping Income", 500],
       ["2230 Sales Tax", 240],
       ["PayPal", -4740],
+    ]);
+  });
+
+  it("takes a refund on someone else's card from its owner and our fee, not from our sales", () => {
+    const sale: SaleRecord = { ...SALE, items: [{ ...SALE.items[0], cost_cents: 0, owner_share_cents: 3200 }] };
+    const booked = (refundCase: RefundInput["refundCase"]) =>
+      buildRefundPreview(sale, { ...INPUT, refundCase, shipping: "" })
+        .lines.map((line) => [line.account, line.debitCents - line.creditCents])
+        .filter(([account]) => account !== "PayPal" && account !== "2230 Sales Tax");
+    const givenBack = [
+      ["2240 Owed to Consignors", 3200],
+      ["4010 Consignment Fees Earned", 800],
+    ];
+    expect(booked("coming_back")).toEqual(givenBack);
+    expect(booked("not_coming_back")).toEqual([
+      ...givenBack,
+      ["5000 Cost of Goods Sold", 3200],
+      ["2240 Owed to Consignors", -3200],
     ]);
   });
 
@@ -111,11 +130,32 @@ describe("refund preview", () => {
         price_cents: 1000,
         refunded_cents: 0,
         cost_cents: 52,
+        owner_share_cents: 0,
         returned: 0,
       },
     ],
     tax_cents: 300,
   };
+
+  it("still owes the owner for the cards from a pile that don't come back, until they do", () => {
+    const pile = { ...MIXED.pile_items[0], cost_cents: 0, owner_share_cents: 800 };
+    const booked = (item: typeof pile, amount: string, back: string) =>
+      buildRefundPreview(
+        { ...SALE, items: [], pile_items: [item], tax_cents: 0 },
+        { ...INPUT, amounts: {}, pile: { 9: { amount, back } }, shipping: "" },
+      ).lines.map((line) => [line.account, line.debitCents - line.creditCents]);
+    expect(booked(pile, "10", "2")).toEqual([
+      ["2240 Owed to Consignors", 800],
+      ["4010 Consignment Fees Earned", 200],
+      ["5000 Cost of Goods Sold", 480],
+      ["2240 Owed to Consignors", -480],
+      ["PayPal", -1000],
+    ]);
+    expect(booked({ ...pile, refunded_cents: 1000, returned: 2 }, "", "3")).toEqual([
+      ["2240 Owed to Consignors", 480],
+      ["5000 Cost of Goods Sold", -480],
+    ]);
+  });
 
   it("leaves the tax on low-value cards of the same sale", () => {
     expect(buildRefundPreview(MIXED, { ...INPUT, shipping: "" }).taxCents).toBe(240);

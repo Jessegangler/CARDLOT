@@ -130,7 +130,7 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
         ) : null}
       </div>
 
-      {status.data ? <EbaySetup status={status.data} onChanged={status.reload} /> : null}
+      {status.data ? <EbaySetup status={status.data} /> : null}
 
       {only ? null : (
         <div className="saboSeller-pick">

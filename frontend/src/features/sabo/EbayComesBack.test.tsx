@@ -1,13 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SignIn } from "../inventory/saboSeller/EbaySetup";
+import { EbaySignIn } from "../settings/EbaySteps";
 
+let comesBack: boolean;
 const asked: { url: string; body: unknown }[] = [];
 
 beforeEach(() => {
   vi.resetModules(); // the page finishes a sign-in only once
   asked.length = 0;
+  comesBack = true;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/sabo/ebay") return new Response(JSON.stringify({ comes_back: comesBack }));
     asked.push({ url, body: JSON.parse(String(init?.body ?? "null")) });
     return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
   });
@@ -28,8 +31,9 @@ async function open(query: string) {
 
 it("finishes the sign-in and tells the tab it started in", async () => {
   const onDone = vi.fn();
-  render(<SignIn comesBack onDone={onDone} />);
-  expect(screen.queryByText(/copy the whole address/)).toBeNull();
+  render(<EbaySignIn right={onDone} />);
+  await new Promise((done) => setTimeout(done));
+  expect(screen.queryByRole("textbox")).toBeNull();
   await open("state=TEST-state&code=TEST-code");
   await screen.findByText(/eBay is connected/);
   expect(asked).toHaveLength(1);
@@ -43,8 +47,9 @@ it("connects nothing when they say no at eBay", async () => {
   expect(asked).toEqual([]);
 });
 
-it("asks for the address on a computer of your own", () => {
-  render(<SignIn onDone={() => {}} />);
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://ebay.test/?code=TEST" } });
+it("asks for the address on a computer of your own", async () => {
+  comesBack = false;
+  render(<EbaySignIn right={() => {}} />);
+  fireEvent.change(await screen.findByRole("textbox"), { target: { value: "https://ebay.test/?code=TEST" } });
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Connect" }).disabled).toBe(false);
 });

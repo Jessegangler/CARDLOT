@@ -9,6 +9,7 @@ const WRONG_ACCOUNT =
 const WRONG_PROJECT = "Something missing that you made before? Check that the same project is picked at the top left.";
 
 export const YOUTUBE_GUIDE: Guide = {
+  id: "youtube",
   service: "youtube",
   name: "YouTube",
   can: "CARDLOT can read your channel's views and subscribers, which anyone can see. It can't post, change or delete anything.",
@@ -17,8 +18,8 @@ export const YOUTUBE_GUIDE: Guide = {
   done: (row) => `CARDLOT just read the figures of ${row.account}. They are on Home and Performance now.`,
   change: "Change the key or channel",
   ending: {
-    stops: "The views and subscribers go from Home and Performance",
-    where: "Google",
+    stops: "The views and subscribers go from Home and Performance, and CARDLOT removes the saved key",
+    there: "To end the key at Google too, delete it under",
     page: "Credentials",
     url: "https://console.cloud.google.com/apis/credentials",
   },

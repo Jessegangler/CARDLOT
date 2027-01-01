@@ -1,28 +1,8 @@
-// Where each outside connection is made today (issue 199). NotConnected names these in its notes.
+// The outside services CARDLOT connects to, and the page where a person connects them (#440).
 
 import type { AppLink } from "./goTo";
 
-/** Where each connection is made today. The keys go on the PC that runs CARDLOT first (docs/GO_LIVE.md). */
-export const CONNECT = {
-  bank: {
-    how: "The approver connects the bank under Bookkeeping › Accounting › Bank accounts, once the bank feed's keys are on the PC",
-    link: { screen: "bookkeeping", books: { tab: "bank-accounts", focus: null } },
-  },
-  ebay: {
-    how: "The approver signs in to eBay under Sabo › Sell on eBay, once CARDLOT's eBay keys are on the PC",
-    link: { screen: "sabo", tab: "sell" },
-  },
-  whatnot: {
-    how: "The approver connects it under Settings › Connections, one step at a time",
-    link: null,
-  },
-  youtube: {
-    how: "The approver connects it under Settings › Connections, one step at a time",
-    link: null,
-  },
-} satisfies Record<string, { how: string; link: AppLink | null }>;
-
-export type Connection = keyof typeof CONNECT;
+export type Connection = "bank" | "ebay" | "whatnot" | "youtube";
 
 /** What each connection is for, on the Connections page. `to` goes after "connected to". */
 export const CONNECTION_NAMES: Record<Connection, { name: string; to: string; what: string }> = {
@@ -32,5 +12,8 @@ export const CONNECTION_NAMES: Record<Connection, { name: string; to: string; wh
   youtube: { name: "YouTube", to: "YouTube", what: "Your channel's views and subscribers, on Home and Performance." },
 };
 
-/** Where a "Not connected yet" note goes when clicked: its row on the Connections tab. */
+/** The Connections page. */
 export const CONNECTIONS_TAB: AppLink = { screen: "settings", settings: "connections" };
+
+/** The guide of one service on that page. Closing it goes back to where the person was. */
+export const guideOf = (connect: Connection): AppLink => ({ ...CONNECTIONS_TAB, connect });

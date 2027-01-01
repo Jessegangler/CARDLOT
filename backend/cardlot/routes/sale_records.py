@@ -20,7 +20,8 @@ MOST_SALES = 50
 
 
 class SaleItemRecordOut(BaseModel):
-    """``waiting``: the buyer has the whole price back, and nobody has said yet whether the card came back."""
+    """``waiting``: the buyer has the whole price back, and nobody has said yet whether the card came back.
+    ``owner_share_cents``: what its owner got of the price, for someone else's card (#294)."""
 
     id: int
     card_id: int
@@ -29,12 +30,14 @@ class SaleItemRecordOut(BaseModel):
     price_cents: int
     refunded_cents: int
     cost_cents: int
+    owner_share_cents: int
     outcome: str
     waiting: bool
 
 
 class PileItemRecordOut(BaseModel):
-    """Low-value cards sold by count. ``returned`` of them are back in the pile."""
+    """Low-value cards sold by count. ``returned`` of them are back in the pile.
+    ``owner_share_cents`` as for a card."""
 
     id: int
     description: str
@@ -42,6 +45,7 @@ class PileItemRecordOut(BaseModel):
     price_cents: int
     refunded_cents: int
     cost_cents: int
+    owner_share_cents: int
     returned: int
 
 
@@ -89,6 +93,7 @@ class SaleRecordOut(BaseModel):
                     price_cents=item.price_cents,
                     refunded_cents=item.refunded_cents,
                     cost_cents=item.cost_cents,
+                    owner_share_cents=item.owner_share_cents,
                     outcome=item.outcome.value,
                     waiting=item.id in waiting,
                 )
@@ -102,6 +107,7 @@ class SaleRecordOut(BaseModel):
                     price_cents=item.price_cents,
                     refunded_cents=item.refunded_cents,
                     cost_cents=item.cost_cents,
+                    owner_share_cents=item.owner_share_cents,
                     returned=item.returned,
                 )
                 for item in sale.pile_items

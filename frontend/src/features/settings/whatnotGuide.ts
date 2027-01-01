@@ -9,6 +9,7 @@ const ONLY_THE_OWNER =
   "Can't open the page, or no button there? Only the owner of the Whatnot account can make a key. Ask them to do these steps.";
 
 export const WHATNOT_GUIDE: Guide = {
+  id: "whatnot",
   service: "whatnot",
   name: "Whatnot",
   can: "CARDLOT reads how many people saw and watched your shows. It never changes a show, an order or a payout.",
@@ -17,8 +18,8 @@ export const WHATNOT_GUIDE: Guide = {
   done: () => "CARDLOT just reached your shows. Their figures are on Home and Performance now.",
   change: "Use a new key",
   ending: {
-    stops: "The viewers and impressions of your shows go from Home and Performance",
-    where: "Whatnot",
+    stops: "The viewers and impressions of your shows go from Home and Performance, and CARDLOT removes the saved key",
+    there: "To end the key at Whatnot too, delete it under",
     page: "Personal access tokens",
     url: KEYS_PAGE,
   },

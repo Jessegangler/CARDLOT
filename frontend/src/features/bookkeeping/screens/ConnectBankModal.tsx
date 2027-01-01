@@ -1,15 +1,12 @@
 /**
- * Connect bank account, or sign in again: opens the bank's sign-in page (Plaid) in a new tab, then asks the server
- * every few seconds whether Jesse is done there.
+ * Connect bank account, or sign in again: opens the bank's sign-in page in a new tab (useBankSignIn.ts).
  */
 
-import { useEffect, useState } from "react";
-import { booksApi, type Account, type BankLink } from "../api";
+import { useState } from "react";
+import type { Account } from "../api";
 import { bankAccountLabel } from "../format";
 import { ErrorNote, Field, Modal } from "../ui";
-import { useAction } from "../useLoad";
-
-const ASK_EVERY_MS = 3000;
+import { useBankSignIn } from "../useBankSignIn";
 
 export function ConnectBankModal({
   accounts,
@@ -25,63 +22,7 @@ export function ConnectBankModal({
 }) {
   const [accountId, setAccountId] = useState(accounts[0].id);
   const [startDate, setStartDate] = useState("");
-  const [link, setLink] = useState<BankLink | null>(null);
-  const [endedWith, setEndedWith] = useState("");
-  const open = useAction();
-
-  useEffect(() => {
-    if (!link) return;
-    let current = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function ask(token: string) {
-      try {
-        const { connection } = await booksApi.finishBankLink(accountId, token, startDate);
-        if (!current) return;
-        if (connection) onConnected();
-        else timer = setTimeout(() => ask(token), ASK_EVERY_MS);
-      } catch (reason) {
-        if (!current) return;
-        setLink(null);
-        setEndedWith(reason instanceof Error ? reason.message : "That did not work.");
-      }
-    }
-    timer = setTimeout(() => ask(link.link_token), ASK_EVERY_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-    // Asking starts over only for a new bank page, not when the parent re-renders with new callbacks.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [link]);
-
-  function openBankPage() {
-    setEndedWith("");
-    // Opened during the click, before the server answers, so the browser does not block it as a pop-up.
-    let page = window.open("", "_blank");
-    // The empty page would cover "Type your password again". Pressing "Go on" there lets a new one open.
-    const putAway = () => {
-      page?.close();
-      page = null;
-    };
-    let asked = false;
-    open.run(async () => {
-      try {
-        const created = await booksApi.startBankLink(accountId, startDate, () => {
-          putAway();
-          asked = true;
-        });
-        if (asked) page = window.open("", "_blank");
-        if (page) {
-          page.opener = null;
-          page.location.href = created.url;
-        }
-        setLink(created);
-      } catch (reason) {
-        putAway();
-        throw reason;
-      }
-    });
-  }
+  const { link, openBankPage, busy, error } = useBankSignIn(accountId, startDate, onConnected);
 
   return (
     <Modal
@@ -93,7 +34,7 @@ export function ConnectBankModal({
             Cancel
           </button>
           {link ? null : (
-            <button className="btn" disabled={open.busy} onClick={openBankPage}>
+            <button className="btn" disabled={busy} onClick={openBankPage}>
               Go to the bank's page
             </button>
           )}
@@ -139,7 +80,7 @@ export function ConnectBankModal({
           <p className="bkMuted">Plaid opens in a new tab. Pick your bank there and share only this account.</p>
         </>
       )}
-      <ErrorNote text={open.error || endedWith} />
+      <ErrorNote text={error} />
     </Modal>
   );
 }

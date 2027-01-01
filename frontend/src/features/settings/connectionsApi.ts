@@ -15,8 +15,12 @@ export interface ConnectionState {
   from_settings: boolean;
   /** What it is connected to, such as the channel. */
   account: string;
-  /** A key is saved, but someone stopped before the channel. */
+  /** Someone stopped before the last step: YouTube's channel, or the eBay policies every listing uses. */
   unfinished: boolean;
+  /** For the bank and eBay: CARDLOT's own keys are there, so a person can sign in. */
+  has_keys: boolean;
+  /** Whoever runs this CARDLOT types those keys on this page. */
+  takes_keys: boolean;
 }
 
 /** The services the server can check when asked. The bank and eBay are checked all day by themselves. */
@@ -27,8 +31,25 @@ const PATH = "/api/connections";
 
 export const loadConnections = () => getJson<ConnectionState[]>(PATH);
 export const checkConnection = (key: Connection) => postJson<ConnectionState>(`${PATH}/${key}/check`, {});
-export const saveWhatnotKey = (key: string) => postJson<ConnectionState>(`${PATH}/whatnot/key`, { key });
-export const saveYouTubeKey = (key: string) => postJson<ConnectionState>(`${PATH}/youtube/key`, { key });
+const sendKey = (path: string) => (key: string) => postJson<ConnectionState>(`${PATH}/${path}`, { key });
+export const saveEbayAppId = sendKey("ebay/app-id");
+export const saveEbayCertId = sendKey("ebay/cert-id");
+export const saveEbayRedirectName = sendKey("ebay/redirect-name");
+export const savePlaidClientId = sendKey("bank/client-id");
+export const savePlaidSecret = sendKey("bank/secret");
+export const removeOwnKeys = (key: Connection) => deleteJson<ConnectionState>(`${PATH}/${key}/keys`);
+
+/** What eBay asks for under "Marketplace Account Deletion" (#462). Refused until CARDLOT knows where they wait. */
+export interface EbayNotices {
+  address: string;
+  verification_token: string;
+}
+export const loadEbayNotices = () => getJson<EbayNotices>(`${PATH}/ebay-notices`);
+export const saveEbayNotices = (address: string, password: string) =>
+  postJson<EbayNotices>(`${PATH}/ebay-notices`, { address, password });
+
+export const saveWhatnotKey = sendKey("whatnot/key");
+export const saveYouTubeKey = sendKey("youtube/key");
 export const saveYouTubeChannel = (channel: string) =>
   postJson<ConnectionState>(`${PATH}/youtube/channel`, { channel });
 export const disconnect = (key: Connection) => deleteJson<ConnectionState>(`${PATH}/${key}`);
@@ -36,9 +57,9 @@ export const disconnect = (key: Connection) => deleteJson<ConnectionState>(`${PA
 /** The step each guide was left at, kept with the person's login. Never what was typed. */
 const PLACES = "/api/users/me/views/connections";
 
-export async function loadPlace(guide: string): Promise<number> {
-  const step = (await getJson<Record<string, unknown>>(PLACES))[guide];
-  return typeof step === "number" && step > 0 ? step : 0;
+export async function loadPlaces(): Promise<Record<string, number>> {
+  const saved = Object.entries(await getJson<Record<string, unknown>>(PLACES));
+  return Object.fromEntries(saved.filter((each): each is [string, number] => typeof each[1] === "number"));
 }
 
 export async function savePlace(guide: string, step: number): Promise<void> {
