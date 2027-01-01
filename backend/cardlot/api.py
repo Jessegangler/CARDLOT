@@ -259,10 +259,15 @@ def create_app(
     app.state.ebay = ebay
     app.state.notice_receiver = notice_receiver
     app.state.card_reader = card_reader
+    # The server's own key at YouTube serves every business on it, each with its own channel, and a key at Whatnot is
+    # always one seller's (#463).
+    shared_youtube = youtube_api if business_id else None
+    if business_id:
+        whatnot_api = youtube_api = None
     app.state.outside_analytics = OutsideAnalytics(ebay, whatnot_api, youtube_api)
     app.state.ebay_keys, app.state.ebay_notices, app.state.plaid_keys = ebay_keys, ebay_notices, plaid_keys
     app.state.whatnot_connection = WhatnotConnection(own_keys, app.state.outside_analytics, whatnot_api)
-    app.state.youtube_connection = YouTubeConnection(own_keys, app.state.outside_analytics, youtube_api)
+    app.state.youtube_connection = YouTubeConnection(own_keys, app.state.outside_analytics, youtube_api, shared_youtube)
     work = OutsideWork(app.state, session_factory)
     if isinstance(ebay, EbayClient):
         work.set_limits(ebay)

@@ -2,23 +2,17 @@
 // connect: each card says how far its files reach, where to get the next one and where to drop it.
 
 import { useEffect, useRef, useState } from "react";
-import { getJson } from "../../lib/apiClient";
 import { FILE_NAMES, type FileService } from "../../lib/connections";
 import { usesChannel } from "../../lib/features";
 import { BANK_ACCOUNTS, goTo, RECONCILE } from "../../lib/goTo";
 import { can } from "../../lib/whoIsIn";
-import { booksApi, type Account } from "../bookkeeping/api";
+import { booksApi } from "../bookkeeping/api";
 import { shortDate } from "../bookkeeping/format";
 import { isMoneyAccount } from "../bookkeeping/screens/moneyAccounts";
-import { STATEMENT_FILES, useStatementImport } from "../bookkeeping/screens/statement/useStatementImport";
 import { ErrorNote, LoadState } from "../bookkeeping/ui";
 import { useLoad } from "../bookkeeping/useLoad";
-
-interface FileState {
-  key: FileService;
-  /** The newest day a file brought in. */
-  newest: string | null;
-}
+import { loadFiles, type FileState } from "./connectionsApi";
+import { DropBox } from "./DropBox";
 
 const WHERE: Record<FileService, { open: { label: string; url: string }; steps: string[] }> = {
   paypal: {
@@ -47,6 +41,9 @@ const WHERE: Record<FileService, { open: { label: string; url: string }; steps: 
   },
 };
 
+/** A bank's files are in the bank's own card. */
+const isOwnCard = (row: FileState): row is FileState & { key: FileService } => row.key !== "bank";
+
 interface Props {
   /** The card a button elsewhere asked for: it's open. */
   asked: FileService | null;
@@ -54,8 +51,8 @@ interface Props {
 }
 
 export function FileCards({ asked, goBack }: Props) {
-  const files = useLoad(() => getJson<FileState[]>("/api/connections/files"));
-  const rows = (files.data ?? []).filter((row) => row.newest || usesChannel(row.key));
+  const files = useLoad(loadFiles);
+  const rows = (files.data ?? []).filter(isOwnCard).filter((row) => row.newest || usesChannel(row.key));
   if (files.error) return <ErrorNote text={files.error} />;
   if (rows.length === 0) return null;
   return (
@@ -80,7 +77,7 @@ export function FileCards({ asked, goBack }: Props) {
 }
 
 interface CardProps {
-  row: FileState;
+  row: FileState & { key: FileService };
   isAsked: boolean;
   goBack?: () => void;
   reload: () => void;
@@ -163,46 +160,5 @@ function DropStatement({ name, reload }: { name: string; reload: () => void }) {
         </>
       )}
     </LoadState>
-  );
-}
-
-function DropBox({ account, reload }: { account: Account; reload: () => void }) {
-  const statement = useStatementImport(reload);
-  const take = (files: FileList | null) => statement.start(Array.from(files ?? []), account);
-  return (
-    <>
-      <label
-        className="file-drop"
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => {
-          event.preventDefault();
-          if (!statement.busy) take(event.dataTransfer.files);
-        }}
-      >
-        {statement.busy ? "Reading…" : "Drop the file here, or press to choose it"}
-        <input
-          type="file"
-          multiple
-          accept={STATEMENT_FILES}
-          disabled={statement.busy}
-          onChange={(event) => {
-            take(event.target.files);
-            event.target.value = "";
-          }}
-        />
-      </label>
-      <ErrorNote text={statement.error} />
-      <div role="status">
-        {statement.done.map((file) => (
-          <p key={file.fileName}>✓ {file.text}</p>
-        ))}
-        {statement.done.length ? (
-          <button className="btn" onClick={() => goTo(RECONCILE)}>
-            See them in Reconcile
-          </button>
-        ) : null}
-      </div>
-      {statement.dialog}
-    </>
   );
 }

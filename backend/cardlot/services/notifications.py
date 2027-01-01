@@ -40,6 +40,7 @@ EBAY_PAYOUT = "ebay_payout"
 EBAY_NOT_RECEIVED = "ebay_not_received"
 EBAY_ACCOUNT_CLOSED = "ebay_account_closed"
 CONNECTION_BROKE = "connection_broke"
+BANK_FILE_DUE = "bank_file_due"
 BELOW_LOWEST_ASKED = "below_lowest_asked"
 BELOW_LOWEST_ANSWERED = "below_lowest_answered"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
@@ -65,6 +66,7 @@ KINDS = {
     EBAY_NOT_RECEIVED: "An eBay buyer says a card never arrived",
     EBAY_ACCOUNT_CLOSED: "Your eBay account was closed",
     CONNECTION_BROKE: "The connection to Whatnot or YouTube needs you",
+    BANK_FILE_DUE: "A month without a new bank file",
     BELOW_LOWEST_ASKED: "Someone asks to sell below the lowest price",
     BELOW_LOWEST_ANSWERED: "An answer when you asked to sell below the lowest price",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
@@ -97,6 +99,7 @@ WHO_GETS = {
     EBAY_ACCOUNT_CLOSED: Permission.SEE_CARDS,
     EBAY_NOT_RECEIVED: Permission.SEE_CARDS,
     CONNECTION_BROKE: Permission.CONNECT,
+    BANK_FILE_DUE: Permission.KEEP_BOOKS,
     BELOW_LOWEST_ASKED: Permission.SELL_BELOW_LOWEST,
     BELOW_LOWEST_ANSWERED: Permission.OWN,
     "sabo_sales": Permission.SEE_COST,
@@ -196,6 +199,19 @@ def keep_show_drives(session: Session, shows: list[tuple[str, date]]) -> None:
     session.execute(delete(Notification).where(Notification.id.in_(stale)))
     for title, body in sorted(wanted - {(notice.title, notice.body) for notice in said}):
         session.add(Notification(title=title, body=body, screen="mileage", kind=SHOW_DRIVE))
+
+
+def keep_bank_file_due(session: Session, up_to: date | None) -> None:
+    """One notice while a new bank file is due, and none otherwise (``up_to`` is None)."""
+    said = session.scalars(select(Notification).where(Notification.kind == BANK_FILE_DUE)).all()
+    if up_to is None:
+        ids = [notice.id for notice in said]
+        session.execute(delete(NotificationRead).where(NotificationRead.notification_id.in_(ids)))
+        session.execute(delete(Notification).where(Notification.id.in_(ids)))
+    elif not said:
+        body = f"Your last one goes up to {up_to:%B} {up_to.day}. Bring in the next one under Settings, Connections."
+        title = "It's been a month since your last bank file"
+        session.add(Notification(title=title, body=body, screen="connections", kind=BANK_FILE_DUE))
 
 
 def paper_expires(session: Session, title: str, folder: str) -> None:

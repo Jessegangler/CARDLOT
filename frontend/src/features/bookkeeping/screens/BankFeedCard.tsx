@@ -4,7 +4,7 @@
  */
 
 import { useState } from "react";
-import { NotConnected } from "../../../lib/NotConnected";
+import { ConnectionNote } from "../../../lib/ConnectionNote";
 import { serverTime } from "../../../lib/serverTime";
 import { booksApi, type Account, type BankConnection } from "../api";
 import { bankAccountLabel } from "../format";
@@ -50,7 +50,7 @@ export function BankFeedCard({ isApprover, onNewLines }: { isApprover: boolean; 
           ) : null;
         })}
         {feeds.data?.environment === "" ? (
-          <NotConnected kind="connect" what="New transactions will come in by themselves." needs={["bank"]} />
+          <ConnectionNote to="bank" what="New transactions will come in by themselves." />
         ) : isApprover && notConnected.length > 0 ? (
           <button className="btn" onClick={() => setSigningIn(notConnected)}>
             Connect bank account
@@ -145,8 +145,8 @@ function ConnectionRow({
         >
           <p>New transactions stop coming in. The ones already in CARDLOT stay.</p>
           <p className="bkMuted">
-            Plaid's free plan allows 10 connections in all, and connecting again uses another one. If the bank only
-            wants a new sign-in, use “Sign in again” instead.
+            If the bank only wants a new sign-in, use “Sign in again” instead. Connecting again counts as one more
+            connection.
           </p>
         </Modal>
       ) : null}

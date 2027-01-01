@@ -169,8 +169,7 @@ def end_all(session: Session, plaid: PlaidClient | None) -> int:
     connections = session.scalars(select(BankConnection)).all()
     if connections and plaid is None:
         raise BookkeepingError(
-            "CARDLOT's own keys for the bank connection are missing, so the banks can't be disconnected now. Ask "
-            "whoever runs this CARDLOT."
+            "CARDLOT can't reach the banks now, so they can't be disconnected. Ask whoever runs this CARDLOT."
         )
     for connection in connections:
         _end(session, plaid, None, connection)
@@ -203,7 +202,9 @@ def check_all(session: Session, plaid: PlaidClient | None) -> None:
             if connection.environment == SANDBOX:
                 continue
             connection.error_code = NOT_CHECKED
-            connection.error_message = "The server was started without this bank's Plaid keys, so it can't check it."
+            connection.error_message = (
+                "CARDLOT can't reach this bank. Whoever runs this CARDLOT needs to look under Settings › Connections."
+            )
         elif connection.error_code not in SIGN_IN_AGAIN_CODES:
             _sync_safely(session, plaid, connection)
         _warn_if_stopped(session, connection)

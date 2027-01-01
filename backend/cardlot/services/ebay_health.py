@@ -58,8 +58,8 @@ REASON_LENGTH = EbayHealth.reason.type.length
 
 FIXES = {
     SIGN_IN: "The approver needs to connect eBay again.",
-    KEYS: "The approver needs to check CARDLOT's eBay keys under Settings › Connections.",
-    PERMISSION: "The approver needs to add the missing permission to CARDLOT's eBay keys, then connect eBay again.",
+    KEYS: "Whoever runs this CARDLOT needs to look under Settings › Connections.",
+    PERMISSION: "Whoever runs this CARDLOT needs to add it at eBay. Then connect eBay again.",
     NO_ANSWER: "Check the internet connection. CARDLOT keeps trying.",
     OFF: "Ask whoever runs CARDLOT for you why, and when it goes on again.",
     REFUSED: "CARDLOT keeps trying. If it stays like this, the approver needs to connect eBay again.",
@@ -178,7 +178,7 @@ def disconnected(session: Session) -> None:
 def keys_gone(session: Session) -> None:
     """The server started without eBay keys, though eBay was connected before."""
     if session.scalars(select(EbayConnection.id)).first() is not None:
-        failed(session, EbayError(KEYS_GONE, "CARDLOT's eBay keys are no longer on the server."))
+        failed(session, EbayError(KEYS_GONE, "CARDLOT has no access to eBay any more."))
         keep_notice(session)
 
 
@@ -189,7 +189,7 @@ def _what(problem: EbayError) -> tuple[str, str]:
     if isinstance(problem.__cause__, token_cipher.InvalidToken):
         return SIGN_IN, "CARDLOT can't open the saved eBay sign-in, as after a move to another computer."
     if problem.code in WRONG_KEYS:
-        return KEYS, "CARDLOT's eBay keys changed."
+        return KEYS, "eBay doesn't let CARDLOT in any more."
     if problem.code == SIGN_IN_AGAIN:
         return SIGN_IN, "The eBay sign-in ended."
     if problem.code == NOT_APPROVED or problem.status == HTTP_FORBIDDEN:
@@ -254,8 +254,8 @@ def _notices_problem(session: Session, row: EbayHealth | None, now: datetime) ->
     if now - since < WAIT_FOR_NOTICES:
         return None
     body = (
-        f"{row.notices_reason} CARDLOT keeps trying, and the notices wait. The approver needs to look at it: eBay "
-        "tells CARDLOT which accounts are closed, and can take CARDLOT's eBay keys away if it doesn't act on that."
+        f"{row.notices_reason} CARDLOT keeps trying, and the notices wait. Whoever runs this CARDLOT needs to look at "
+        "it: eBay tells CARDLOT which accounts are closed, and can shut CARDLOT out if it doesn't act on that."
     )
     return Problem(NOTICES, since, f"eBay's notices can't be picked up since {_clock(session, since)}", body)
 

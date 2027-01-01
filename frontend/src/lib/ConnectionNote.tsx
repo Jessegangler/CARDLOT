@@ -21,7 +21,8 @@ import { can } from "./whoIsIn";
 
 interface State {
   key: Connection;
-  state: "not_connected" | "not_checked" | "connected" | "broken";
+  /** "by_file": the bank, when someone brings in its files. Then there is nothing to say. */
+  state: "not_connected" | "by_file" | "not_checked" | "connected" | "broken";
   /** eBay: signed in, but what every listing uses isn't picked. */
   unfinished: boolean;
 }

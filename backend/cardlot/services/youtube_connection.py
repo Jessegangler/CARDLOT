@@ -32,9 +32,12 @@ class YouTubeConnection(TypedKeys):
         own_keys: OwnKeys | None,
         analytics: OutsideAnalytics,
         from_settings: YouTubeClient | None,
+        shared: YouTubeClient | None = None,
         make_client: Callable[[str, str], YouTubeClient] = YouTubeClient,
     ) -> None:
+        """``shared`` has CARDLOT's own key, on a server with several businesses: each only types its channel (#463)."""
         super().__init__(own_keys)
+        self._shared = shared
         self._analytics = analytics
         self._from_settings = from_settings
         self.make_client = make_client
@@ -43,6 +46,9 @@ class YouTubeConnection(TypedKeys):
     def is_from_settings(self) -> bool:
         saved = self.saved()
         return self._from_settings is not None and not (saved.get("key") and saved.get("channel"))
+
+    def needs_only_the_channel(self) -> bool:
+        return self._shared is not None
 
     def save_key(self, session: Session, user: User, typed: str) -> None:
         """Saved only once YouTube takes it. Connected before? Then the same channel is read with the new key."""
@@ -59,18 +65,24 @@ class YouTubeConnection(TypedKeys):
         own_keys = self._ready_to_save()
         channel = _checked_channel(typed)
         with self._lock:
-            key = self.saved().get("key")
-            if not key:
+            client = self._client_for(self.saved().get("key"), channel)
+            if client is None:
                 raise BookkeepingError("The YouTube key isn't saved yet. Go one step back and paste it first.")
-            self.make_client(key, channel).channel_statistics()
+            client.channel_statistics()
             own_keys.save(self.service, channel=channel)
             self._use_saved()
             audit.log(session, user, "connection.connect", "connection", self.service, f"YouTube, {channel}")
         self._analytics.figures(session, Source.YOUTUBE)
 
     def _use(self, saved: dict[str, str]) -> None:
-        key, channel = saved.get("key"), saved.get("channel")
-        self._analytics.use_youtube(self.make_client(key, channel) if key and channel else self._from_settings)
+        channel = saved.get("channel")
+        client = self._client_for(saved.get("key"), channel) if channel else None
+        self._analytics.use_youtube(client or self._from_settings)
+
+    def _client_for(self, key: str | None, channel: str) -> YouTubeClient | None:
+        if key:
+            return self.make_client(key, channel)
+        return self._shared.for_channel(channel) if self._shared else None
 
 
 def _checked_key(typed: str) -> str:

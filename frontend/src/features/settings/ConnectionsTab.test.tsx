@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setPermissions } from "../../lib/whoIsIn";
 import { ConnectionsTab } from "./ConnectionsTab";
-import type { ConnectionState } from "./connectionsApi";
+import type { ConnectionState, FileState } from "./connectionsApi";
 
 const row = (key: ConnectionState["key"], state: ConnectionState["state"] = "not_connected"): ConnectionState => ({
   key,
@@ -12,18 +12,21 @@ const row = (key: ConnectionState["key"], state: ConnectionState["state"] = "not
   from_settings: false,
   account: "",
   unfinished: false,
-  has_keys: false,
+  can_sign_in: false,
   takes_keys: true,
+  brought_in: 0,
 });
 
 /** The server: `rows` is what it says now, `answers` what single calls answer, `place` the guide's saved step. */
 let rows: ConnectionState[];
+let files: FileState[];
 let place: Record<string, unknown>;
 let answers: Record<string, () => Response>;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
   rows = [row("bank"), row("ebay"), row("whatnot"), row("youtube")];
+  files = [];
   place = {};
   answers = {};
   vi.stubGlobal(
@@ -32,6 +35,8 @@ beforeEach(() => {
       const call = `${init.method} ${path}`;
       if (answers[call]) return answers[call]();
       if (call === "GET /api/connections") return json(rows);
+      if (call === "GET /api/connections/files") return json(files);
+      if (call === "GET /api/bookkeeping/bank-connections") return json({ environment: "production", connections: [] });
       if (call === "GET /api/health") return json({ practice_copy: false });
       if (call === "GET /api/users/me/views/connections") return json(place);
       if (call === "PUT /api/users/me/views/connections") {
@@ -124,7 +129,7 @@ it("asks for CARDLOT's own keys before a bank, and says when Plaid still has to 
   paste("client_id", "TEST-id");
   expect(await screen.findByText(/That looks like a client_id/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  answers["POST /api/connections/bank/secret"] = () => json({ ...row("bank"), has_keys: true });
+  answers["POST /api/connections/bank/secret"] = () => json({ ...row("bank"), can_sign_in: true });
   paste("Production secret", "TEST-secret");
   expect(await screen.findByRole("heading", { name: "Plaid knows CARDLOT now" })).toBeInTheDocument();
   expect(screen.queryByText(/You're connected/)).toBeNull(); // the keys alone connect nothing
@@ -135,7 +140,7 @@ it("asks for CARDLOT's own keys before a bank, and says when Plaid still has to 
 });
 
 it("goes on with the policies for someone who only signed in to eBay, and back to where they came from", async () => {
-  rows[1] = { ...row("ebay", "connected"), has_keys: true, unfinished: true };
+  rows[1] = { ...row("ebay", "connected"), can_sign_in: true, unfinished: true };
   const choice = (id: string) => [{ id, name: `TEST ${id}` }];
   answers["GET /api/sabo/ebay/listing-choices"] = () =>
     json({ payment: choice("pay"), returns: choice("back"), shipping: choice("ship"), has_location: true });
@@ -149,16 +154,50 @@ it("goes on with the policies for someone who only signed in to eBay, and back t
 });
 
 it("shows a business that uses someone else's CARDLOT nothing about its keys", async () => {
-  rows = rows.map((each) => ({ ...each, takes_keys: false, has_keys: true }));
+  rows = rows.map((each) => ({ ...each, takes_keys: false, can_sign_in: true }));
   render(<ConnectionsTab />);
   expect((await screen.findAllByRole("button", { name: "Connect eBay" })).length).toBe(2);
   expect(screen.queryByText(/own keys/)).toBeNull();
 });
 
 it("starts at the sign-in when the one at eBay ended, also for who once stopped at the policies", async () => {
-  rows[1] = { ...row("ebay", "broken"), has_keys: true, unfinished: true };
+  rows[1] = { ...row("ebay", "broken"), can_sign_in: true, unfinished: true };
   place = { ebay: 2 };
   answers["GET /api/sabo/ebay"] = () => json({ environment: "production", connected: true, comes_back: false });
   render(<ConnectionsTab asked="ebay" goBack={vi.fn()} />);
   expect(await screen.findByRole("heading", { name: "Connect eBay" })).toBeInTheDocument();
+});
+
+it("shows both ways for a bank until one is used, and then one line with the rest behind a small link (#463)", async () => {
+  render(<ConnectionsTab />);
+  const bank = () => screen.findByRole("region", { name: "Your bank" });
+  expect(await bank()).toHaveTextContent("Sign in to your bank");
+  expect(screen.getByRole("button", { name: "Upload a bank file" })).toBeVisible();
+  cleanup();
+
+  rows[0] = { ...row("bank", "by_file"), checked_at: "2026-12-20T15:00:00Z" };
+  files = [{ key: "bank", newest: "2026-12-18", brought_in: "2026-12-20T15:00:00Z" }];
+  render(<ConnectionsTab />);
+  await waitFor(async () => expect(await bank()).toHaveTextContent("Last file: December 20, up to"));
+  expect(screen.queryByText(/not connected to your bank/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Upload a bank file" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Change or add a bank" }));
+  expect(screen.getByRole("button", { name: "Upload a bank file" })).toBeVisible();
+  cleanup();
+
+  rows[0] = { ...row("bank", "broken"), problem: "TEST: the sign-in ended.", can_sign_in: true };
+  render(<ConnectionsTab />);
+  expect(await bank()).toHaveTextContent("TEST: the sign-in ended.");
+  expect(screen.getByRole("button", { name: "Upload a file for the days in between" })).toBeVisible();
+});
+
+it("only asks a business that shares its server for the channel, and never speaks of CARDLOT's own keys (#463)", async () => {
+  rows = rows.map((each) => ({ ...each, takes_keys: false, can_sign_in: each.key !== "whatnot" }));
+  render(<ConnectionsTab />);
+  const connect = await screen.findAllByRole("button", { name: "Connect YouTube" });
+  expect(document.body).not.toHaveTextContent(/own keys/i);
+  fireEvent.click(connect[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+  expect(await screen.findByLabelText("Channel name")).toBeVisible();
+  expect(screen.getByText("Step 1 of 1")).toBeVisible();
 });

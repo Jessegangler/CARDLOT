@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 import { mayFollow } from "../../lib/access";
 import { CONNECTION_NAMES, type Connection, type FileService } from "../../lib/connections";
 import { usesChannel } from "../../lib/features";
-import { BANK_ACCOUNTS, goTo } from "../../lib/goTo";
+import { goTo, PAYOUTS } from "../../lib/goTo";
 import { serverTime } from "../../lib/serverTime";
 import { usePracticeCopy } from "../../lib/usePracticeCopy";
 import { can } from "../../lib/whoIsIn";
 import { ErrorNote } from "../bookkeeping/ui";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { BankCard } from "./BankCard";
 import { BANK_GUIDE, BANK_KEYS_GUIDE } from "./bankGuide";
 import { ConnectionGuide, type Guide } from "./ConnectionGuide";
 import "./connections.css";
@@ -27,7 +28,7 @@ import { FileCards } from "./FileCards";
 import { NotUsedCard } from "./NotUsedCard";
 import { OwnKeysCard } from "./OwnKeysCard";
 import { WHATNOT_GUIDE } from "./whatnotGuide";
-import { YOUTUBE_GUIDE } from "./youtubeGuide";
+import { YOUTUBE_CHANNEL_GUIDE, YOUTUBE_GUIDE } from "./youtubeGuide";
 
 const GUIDES: Record<Connection, Guide> = {
   bank: BANK_GUIDE,
@@ -44,17 +45,21 @@ export interface Opening {
   from?: number;
 }
 
+/** With a key of CARDLOT's own, YouTube's guide is only about the channel (#463). */
+const guideFor = (row: ConnectionState): Guide =>
+  row.key === "youtube" && row.can_sign_in ? YOUTUBE_CHANNEL_GUIDE : GUIDES[row.key];
+
 /** What a service's button opens. Null when only whoever runs this CARDLOT can do the next thing. */
 function openingFor(row: ConnectionState): Opening | null {
   const keys = KEYS_GUIDES[row.key];
-  if (keys && !row.has_keys) return row.takes_keys ? { guide: keys } : null;
+  if (keys && !row.can_sign_in) return row.takes_keys ? { guide: keys } : null;
   // CARDLOT knows how far eBay is. The step they left at may be from before the sign-in ended.
   if (row.key === "ebay") return { guide: EBAY_GUIDE, from: needsPolicies(row) ? POLICIES_STEP : 0 };
-  return { guide: GUIDES[row.key] };
+  return { guide: guideFor(row) };
 }
 
 const needsPolicies = (row: ConnectionState) => row.key === "ebay" && row.state === "connected" && row.unfinished;
-const SIGNS = { connected: "✓", not_connected: "○", not_checked: "…", broken: "!" };
+const SIGNS = { connected: "✓", by_file: "✓", not_connected: "○", not_checked: "…", broken: "!" };
 
 interface Props {
   /** The service whose guide, or whose card for files, a button elsewhere asked for. */
@@ -133,6 +138,8 @@ function Connections({ rows, places, reload, openGuide }: ConnectionsProps) {
   }, [waitingFor, reload]);
 
   const connected = rows.filter((row) => row.state === "connected").length;
+  // Someone who brings in the bank's files has nothing left to connect there.
+  const toConnect = rows.filter((row) => row.state !== "by_file").length;
   const buttonFor = (row: ConnectionState) =>
     isPracticeCopy ? null : (
       <ConnectButton
@@ -148,7 +155,7 @@ function Connections({ rows, places, reload, openGuide }: ConnectionsProps) {
         <div className="connections-head">
           <h2 className="h2">Connections</h2>
           <b>
-            {connected} of {rows.length} connected
+            {connected} of {toConnect} connected
           </b>
         </div>
         <p className="set-about">
@@ -166,16 +173,26 @@ function Connections({ rows, places, reload, openGuide }: ConnectionsProps) {
               <span className="connection-words">
                 <b>{lineFor(row, approvalFrom(row, places))}</b> {moreAbout(row, approvalFrom(row, places))}
               </span>
-              {row.state === "connected" && !needsPolicies(row) ? null : buttonFor(row)}
+              {row.state === "by_file" || (row.state === "connected" && !needsPolicies(row)) ? null : buttonFor(row)}
             </li>
           ))}
         </ul>
         <ErrorNote text={error} />
       </section>
       <div className="connections-cards">
-        {rows.map((row) => (
-          <ConnectionCard key={row.key} row={row} reload={reload} openGuide={openGuide} button={buttonFor(row)} />
-        ))}
+        {rows.map((row) =>
+          row.key === "bank" && !isPracticeCopy ? (
+            <BankCard
+              key={row.key}
+              row={row}
+              reload={reload}
+              signIn={openingFor(row) ? buttonFor(row) : null}
+              addBank={() => openGuide({ guide: BANK_GUIDE })}
+            />
+          ) : (
+            <ConnectionCard key={row.key} row={row} reload={reload} openGuide={openGuide} button={buttonFor(row)} />
+          ),
+        )}
       </div>
       {isPracticeCopy ? null : <OwnKeysCard rows={rows} guides={KEYS_GUIDES} openGuide={openGuide} reload={reload} />}
     </>
@@ -185,6 +202,7 @@ function Connections({ rows, places, reload, openGuide }: ConnectionsProps) {
 function lineFor({ key, state }: ConnectionState, waiting: string): string {
   const { to } = CONNECTION_NAMES[key];
   if (waiting) return `Waiting for ${waiting}.`;
+  if (state === "by_file") return "You bring in your bank's files.";
   if (state === "connected") return `You're connected to ${to}.`;
   if (state === "not_checked") return `Checking the connection to ${to}…`;
   if (state === "broken") return `The connection to ${to} needs you.`;
@@ -195,6 +213,7 @@ function moreAbout(row: ConnectionState, waiting: string): string {
   if (row.state === "broken") return row.problem;
   if (waiting) return "It sends you an email. Then go on here.";
   if (needsPolicies(row)) return "Choose your policies to list a card.";
+  if (row.state === "by_file") return row.checked_at ? `The last one came in ${ago(serverTime(row.checked_at))}.` : "";
   return lastChecked(row);
 }
 
@@ -253,7 +272,7 @@ interface CardProps {
 
 function ConnectionCard({ row, button, reload, openGuide }: CardProps) {
   const { name, what } = CONNECTION_NAMES[row.key];
-  const guide = GUIDES[row.key];
+  const guide = guideFor(row);
   const hasNoButton = row.state === "not_connected" && !openingFor(row);
   return (
     <section className={`card connection-card connection-card-${row.state}`} aria-label={name}>
@@ -265,22 +284,19 @@ function ConnectionCard({ row, button, reload, openGuide }: CardProps) {
       </div>
       <p className="set-about">{what}</p>
       {row.account ? <p>{row.account}</p> : null}
-      {hasNoButton ? (
-        <p className="set-about">
-          This can&apos;t be connected yet. Whoever runs this CARDLOT has to get it ready first.
-        </p>
-      ) : null}
+      {hasNoButton ? <p className="set-about">This can&apos;t be connected yet.</p> : null}
       {row.from_settings && row.key !== "ebay" && row.key !== "bank" ? (
         <p className="set-about">Its key is in the settings of the computer CARDLOT runs on, and keeps working.</p>
       ) : null}
       {button}
       {row.key === "youtube" && row.unfinished && can("connect") ? <UnfinishedKey reload={reload} /> : null}
-      {row.key === "bank" && row.state !== "not_connected" && mayFollow(BANK_ACCOUNTS) ? (
-        <div className="guide-buttons">
-          <button className="btn2" onClick={() => goTo(BANK_ACCOUNTS)}>
-            See or change your banks
+      {row.key === "ebay" && row.state === "not_connected" && mayFollow(PAYOUTS) ? (
+        <p className="set-about">
+          Don&apos;t want to connect? Your payout files work too.{" "}
+          <button className="linkish" onClick={() => goTo(PAYOUTS)}>
+            Open Payouts
           </button>
-        </div>
+        </p>
       ) : null}
       {guide.ending && row.state !== "not_connected" && can("connect") ? (
         <ChangeConnection row={row} guide={guide} reload={reload} openGuide={openGuide} />
@@ -291,6 +307,7 @@ function ConnectionCard({ row, button, reload, openGuide }: CardProps) {
 
 const STATE_WORDS = {
   connected: "Connected",
+  by_file: "By file",
   not_connected: "Not connected",
   not_checked: "Checking…",
   broken: "Needs you",
@@ -322,11 +339,16 @@ function ChangeConnection({ row, guide, reload, openGuide }: Omit<CardProps, "bu
       <div className="connection-ask" role="group" aria-label={`Disconnect ${name}?`}>
         <b>Disconnect {name}?</b>
         <p className="set-about">
-          {ending.stops}. {ending.there}{" "}
-          <a href={ending.url} target="_blank" rel="noreferrer">
-            {ending.page}
-          </a>
-          .
+          {ending.stops}.{" "}
+          {ending.url ? (
+            <>
+              {ending.there}{" "}
+              <a href={ending.url} target="_blank" rel="noreferrer">
+                {ending.page}
+              </a>
+              .
+            </>
+          ) : null}
         </p>
         <ErrorNote text={error} />
         <div className="guide-buttons">

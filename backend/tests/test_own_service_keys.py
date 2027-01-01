@@ -107,21 +107,21 @@ def connect_bank(client):
 
 
 def test_ebay_keys_count_at_once_and_after_a_restart(client, tmp_path, monkeypatch):
-    assert (row_of(client, "ebay")["has_keys"], row_of(client, "ebay")["takes_keys"]) == (False, True)
+    assert (row_of(client, "ebay")["can_sign_in"], row_of(client, "ebay")["takes_keys"]) == (False, True)
     give(client, "ebay/app-id", APP_ID)
-    assert give(client, "ebay/cert-id", CERT_ID).json()["has_keys"] is False  # not before all three are there
+    assert give(client, "ebay/cert-id", CERT_ID).json()["can_sign_in"] is False  # not before all three are there
     row = type_ebay_keys(client).json()
-    assert (row["has_keys"], row["state"], row["from_settings"]) == (True, "not_connected", False)
+    assert (row["can_sign_in"], row["state"], row["from_settings"]) == (True, "not_connected", False)
     assert client.get("/api/sabo/ebay").json()["environment"] == "production"
     page = client.post("/api/sabo/ebay/sign-in").json()["url"]
     assert page.startswith("https://auth.ebay.com/") and APP_ID in page and RU_NAME in page
     again = start(tmp_path, monkeypatch)
     again.headers = client.headers
-    assert row_of(again, "ebay")["has_keys"] is True
+    assert row_of(again, "ebay")["can_sign_in"] is True
 
 
 def test_plaid_keys_count_at_once_and_after_a_restart(client, tmp_path, monkeypatch):
-    assert type_plaid_keys(client).json()["has_keys"] is True
+    assert type_plaid_keys(client).json()["can_sign_in"] is True
     assert client.get("/api/bookkeeping/bank-connections").json()["environment"] == "production"
     with session_scope(client.app.state.session_factory) as session:
         bank = account_id(session, "JLJCARDLOT LLC")
@@ -129,7 +129,7 @@ def test_plaid_keys_count_at_once_and_after_a_restart(client, tmp_path, monkeypa
     assert link.json()["url"] == "https://bank.test/sign-in"
     again = start(tmp_path, monkeypatch)
     again.headers = client.headers
-    assert row_of(again, "bank")["has_keys"] is True
+    assert row_of(again, "bank")["can_sign_in"] is True
 
 
 def test_the_checks_go_on_with_the_new_keys(client, monkeypatch):
@@ -206,8 +206,8 @@ def test_an_ebay_sign_in_is_never_lost_by_accident(client, tmp_path):
     assert "another App ID" in give(client, "ebay/app-id", OTHER_APP_ID).json()["detail"]
     assert "Press Disconnect first" in client.delete("/api/connections/ebay/keys").json()["detail"]
     gone = client.delete("/api/connections/ebay").json()
-    assert (gone["state"], gone["has_keys"]) == ("not_connected", True)
-    assert client.delete("/api/connections/ebay/keys").json()["has_keys"] is False
+    assert (gone["state"], gone["can_sign_in"]) == ("not_connected", True)
+    assert client.delete("/api/connections/ebay/keys").json()["can_sign_in"] is False
     assert OwnKeys(tmp_path / "keys").of("ebay") == {}
 
 
@@ -289,6 +289,6 @@ def test_keys_from_the_computers_settings_keep_working(tmp_path, monkeypatch, cl
     )
     from_settings.headers = client.headers
     row = row_of(from_settings, "bank")
-    assert (row["has_keys"], row["from_settings"]) == (True, True)
+    assert (row["can_sign_in"], row["from_settings"]) == (True, True)
     assert type_plaid_keys(from_settings).json()["from_settings"] is False
     assert from_settings.delete("/api/connections/bank/keys").json()["from_settings"] is True

@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 import pytest
 from conftest import TEST_PASSWORD, THIS_PC, THIS_PC_ADDRESS, sign_in
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from test_outside_analytics import server  # noqa: F401  (a fixture: the stand-in for YouTube)
 from test_password_again import ten_minutes_later
 
@@ -16,10 +17,12 @@ from cardlot.db import session_scope
 from cardlot.ebay import EbayClient
 from cardlot.ebay_notices import NoticeReceiver
 from cardlot.errors import BookkeepingError
+from cardlot.front_desk.headers import PERSON
 from cardlot.marketing_sources import WhatnotClient, YouTubeClient
-from cardlot.models import EbayConnection, EbayHealth, FeedLine, Role
+from cardlot.models import EbayConnection, EbayHealth, FeedLine, Notification, Role
 from cardlot.own_keys import OwnKeys
 from cardlot.services import accounts as acct
+from cardlot.services import connections
 from cardlot.services.auth import create_user
 
 SERVICES = ("bank", "ebay", "whatnot", "youtube")
@@ -53,15 +56,46 @@ def test_a_note_on_any_page_knows_what_is_connected(client):
 
 def test_the_newest_day_a_file_brought_in(client):
     owner = sign_in(client, "test-approver")
-    nothing = [{"key": key, "newest": None} for key in ("paypal", "venmo", "whatnot")]
-    assert client.get("/api/connections/files", headers=owner).json() == nothing
+    answer = client.get("/api/connections/files", headers=owner).json()
+    assert {row["key"]: row["newest"] for row in answer} == dict.fromkeys(("bank", "paypal", "venmo", "whatnot"))
     with session_scope(client.app.state.session_factory) as session:
         paypal = acct.account_id(session, acct.PAYPAL)
         for day in (date(2026, 7, 3), date(2026, 7, 9)):
-            line = {"description": "Made-up payment", "amount_cents": 100, "dedup_key": f"TEST-{day}"}
+            line = {"description": "Made-up payment", "amount_cents": 1, "dedup_key": f"TEST-{day}", "file_name": "t"}
             session.add(FeedLine(account_id=paypal, line_date=day, **line))
     answer = client.get("/api/connections/files", headers=owner).json()
-    assert answer == [{"key": "paypal", "newest": "2026-07-09"}, *nothing[1:]]
+    assert {row["key"]: row["newest"] for row in answer if row["newest"]} == {"paypal": "2026-07-09"}
+
+
+def test_a_business_that_brings_in_bank_files_isnt_told_to_connect_a_bank(client):
+    """One month after the last file there is one quiet notice, until the next file (#463)."""
+    owner = sign_in(client, "test-approver")
+    with session_scope(client.app.state.session_factory) as session:
+        bank = acct.account_id(session, acct.BUSINESS_BANK)
+        line = {"description": "Made-up payment", "amount_cents": 1, "dedup_key": "TEST", "file_name": "july.csv"}
+        in_july = datetime(2026, 7, 9, 12, tzinfo=UTC)
+        session.add(FeedLine(account_id=bank, line_date=date(2026, 7, 8), imported_at=in_july, **line))
+    assert state_of(client, owner, "bank")["state"] == "by_file"
+    for today, said in ((date(2026, 8, 7), 0), (date(2026, 8, 8), 1), (date(2026, 8, 9), 1), (date(2026, 7, 10), 0)):
+        with session_scope(client.app.state.session_factory) as session:
+            connections.remind_of_bank_file(session, today)
+            session.flush()
+            assert len(session.scalars(select(Notification)).all()) == said
+
+
+def test_one_of_several_businesses_only_types_its_channel(tmp_path, server):  # noqa: F811
+    (tmp_path / "data").mkdir()
+    client = youtube_app(tmp_path, server, business_id="7", youtube_api=YouTubeClient(KEY, "", server.base))
+    with session_scope(client.app.state.session_factory) as session:
+        create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER).desk_key = "TEST key"
+    client.headers = {PERSON: "TEST key"}  # as the front desk says who it is
+    before = state_of(client, client.headers, "youtube")
+    assert (before["state"], before["can_sign_in"]) == ("not_connected", True)
+    server.answers["/channels"] = (200, {"items": [{"statistics": {"viewCount": "5", "subscriberCount": "1"}}]})
+    saved = client.post(CHANNEL_PATH, json={"channel": CHANNEL})
+    assert (saved.json()["state"], saved.json()["account"]) == ("connected", CHANNEL)
+    answer = client.get("/api/connections").text
+    assert KEY not in answer and '"from_settings":true' not in answer and '"takes_keys":true' not in answer
 
 
 def test_ebay_keys_on_the_pc_but_not_signed_in(client):

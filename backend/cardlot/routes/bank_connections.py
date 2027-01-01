@@ -151,7 +151,7 @@ def _plaid(request: Request) -> PlaidClient:
     plaid = request.app.state.plaid
     if plaid is None:
         raise BookkeepingError(
-            "Live bank feeds are not set up yet: whoever runs this CARDLOT has to add the keys first."
+            "Live bank feeds are not set up yet: whoever runs this CARDLOT has to get them ready first."
         )
     return plaid
 

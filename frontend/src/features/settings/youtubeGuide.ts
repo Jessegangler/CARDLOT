@@ -1,12 +1,27 @@
 // The steps to connect YouTube, for someone who has never done it (#440). From the guide of #460; the links are Google's
 // own pages.
 
-import type { Guide } from "./ConnectionGuide";
+import type { Guide, Step } from "./ConnectionGuide";
 import { saveYouTubeChannel, saveYouTubeKey } from "./connectionsApi";
 
 const WRONG_ACCOUNT =
   "Google says you have no access? Look at the round picture at the top right of its page, and switch to the Google account you use for the business.";
 const WRONG_PROJECT = "Something missing that you made before? Check that the same project is picked at the top left.";
+
+const WHICH_CHANNEL: Step = {
+  title: "Which channel is yours?",
+  text: "Enter the channel's name, the part that begins with @. You can paste the address of the channel's page too.",
+  open: { label: "See your channel's name", url: "https://www.youtube.com/handle" },
+  picture: { page: "YouTube", rows: ["Example Card Shop"], button: "@ExampleCardShop" },
+  box: {
+    label: "Channel name",
+    example: "@ExampleCardShop",
+    button: "Connect",
+    works: "Found it.",
+    send: saveYouTubeChannel,
+  },
+  stuck: ["The big title on the channel's page can be different. Use the smaller name with the @ in front."],
+};
 
 export const YOUTUBE_GUIDE: Guide = {
   id: "youtube",
@@ -73,19 +88,17 @@ export const YOUTUBE_GUIDE: Guide = {
         "Keep the key to yourself. CARDLOT never shows it again once it's saved.",
       ],
     },
-    {
-      title: "Which channel is yours?",
-      text: "Enter the channel's name, the part that begins with @. You can paste the address of the channel's page too.",
-      open: { label: "See your channel's name", url: "https://www.youtube.com/handle" },
-      picture: { page: "YouTube", rows: ["Example Card Shop"], button: "@ExampleCardShop" },
-      box: {
-        label: "Channel name",
-        example: "@ExampleCardShop",
-        button: "Connect",
-        works: "Found it.",
-        send: saveYouTubeChannel,
-      },
-      stuck: ["The big title on the channel's page can be different. Use the smaller name with the @ in front."],
-    },
+    WHICH_CHANNEL,
   ],
+};
+
+/** Where CARDLOT has a key of its own at YouTube, a business only says which channel is theirs (#463). */
+export const YOUTUBE_CHANNEL_GUIDE: Guide = {
+  ...YOUTUBE_GUIDE,
+  id: "youtube_channel",
+  need: ["The name of your channel, the part that begins with @."],
+  time: "It takes a minute.",
+  change: "Change the channel",
+  ending: { stops: "The views and subscribers go from Home and Performance" },
+  steps: [WHICH_CHANNEL],
 };

@@ -122,6 +122,8 @@ describe("Live bank feed", () => {
 
   it("offers no button before the keys are set, or to anyone but the approver", async () => {
     serverHas("");
+    const states = JSON.stringify([{ key: "bank", state: "not_connected", unfinished: false }]);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(states));
     await show();
     expect(screen.getByText(/not connected to your bank yet/)).toBeTruthy();
     expect(button("Connect bank account")).toBeNull();
