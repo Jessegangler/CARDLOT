@@ -1,19 +1,26 @@
 // Settings › Notification settings: which notices under the bell each person sees. Saved per person on the server;
-// warnings nobody may switch off are locked. Email and phone alerts wait for their connections.
+// warnings nobody may switch off are locked. The most urgent ones also come by email, to who wants that (#364).
 
 import { ConnectionNote } from "../../lib/ConnectionNote";
 import { usesFor } from "../../lib/features";
 import { NotConnected } from "../../lib/NotConnected";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { AlertAddress } from "./AlertAddress";
+import { loadAlertEmails, saveAlertEmails, sendAlertCode, confirmAlertCode } from "./alertEmailsApi";
 import { Toggle } from "./Toggle";
 import { loadNoticeKinds, saveNoticeKinds, type NoticeKind } from "./usersApi";
 
 export function NotificationsTab({ say }: { say: (text: string) => void }) {
   const kinds = useLoad(loadNoticeKinds);
+  const emails = useLoad(loadAlertEmails);
   const save = useAction();
 
-  if (!kinds.data) {
-    return <section className="card set-card">{kinds.error || "Loading your notification settings…"}</section>;
+  if (!kinds.data || !emails.data) {
+    return (
+      <section className="card set-card">
+        {kinds.error || emails.error || "Loading your notification settings…"}
+      </section>
+    );
   }
   const flip = (row: NoticeKind) =>
     save.run(async () => {
@@ -21,14 +28,32 @@ export function NotificationsTab({ say }: { say: (text: string) => void }) {
       say(row.shown ? `"${row.label}" is off for you.` : `"${row.label}" is on again.`);
     }, kinds.reload);
 
+  const byEmail = emails.data;
+  const flipEmail = (row: NoticeKind) =>
+    save.run(async () => {
+      const wanted = !byEmail.kinds[row.kind];
+      await saveAlertEmails({ [row.kind]: wanted });
+      say(wanted ? `You get an email: "${row.label}".` : `No more email: "${row.label}".`);
+    }, emails.reload);
+
   return (
     <section className="card set-card">
       <ConnectionNote to="ebay" what="Once you are, the bell rings for eBay too, such as when a card sells." />
+      <AlertAddress
+        emails={byEmail}
+        sendCode={sendAlertCode}
+        confirm={confirmAlertCode}
+        confirmed={() => {
+          say("Your address is confirmed.");
+          emails.reload();
+        }}
+      />
       <table className="set-table">
         <thead>
           <tr>
             <th>Tell me about</th>
             <th>In the app</th>
+            <th>Email right away</th>
           </tr>
         </thead>
         <tbody>
@@ -47,6 +72,16 @@ export function NotificationsTab({ say }: { say: (text: string) => void }) {
                     <Toggle on={row.shown} label={row.label} flip={() => flip(row)} disabled={save.busy} />
                   )}
                 </td>
+                <td>
+                  {row.kind in byEmail.kinds ? (
+                    <Toggle
+                      on={byEmail.kinds[row.kind]}
+                      label={`${row.label}: email`}
+                      flip={() => flipEmail(row)}
+                      disabled={save.busy}
+                    />
+                  ) : null}
+                </td>
               </tr>
             ))}
         </tbody>
@@ -57,12 +92,13 @@ export function NotificationsTab({ say }: { say: (text: string) => void }) {
         </div>
       ) : null}
       <div className="set-about">
-        Switching a kind off hides it from your bell only. Switch it back on to see those notices again.
+        Switching a kind off hides it from your bell only. Switch it back on to see those notices again. An email goes
+        out after five minutes, unless you read the notice here first. It says what happened, without amounts, cards or
+        buyers.
       </div>
       <NotConnected
         kind="build"
-        what="Email and phone alerts, quiet hours and a daily summary will be set here."
-        needs="an email service and phone push"
+        what="Alerts on your phone, quiet hours and a daily summary by email will be set here."
       />
     </section>
   );

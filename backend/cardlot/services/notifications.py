@@ -389,6 +389,13 @@ def kinds_for(user: User) -> list[str]:
     return [kind for kind in KINDS if kind in WHO_GETS and may(user, WHO_GETS[kind])]
 
 
+def may_see(user: User, kind: str) -> bool:
+    """As ``latest`` has it, without what they switched off."""
+    if shows_figures(permissions_of(user)) and kind not in NOT_BY_FIGURES:
+        return True
+    return kind in WHO_GETS and may(user, WHO_GETS[kind])
+
+
 def mark(session: Session, user: User, notification_ids: list[int], read: bool) -> None:
     """Mark read or unread for this person only. Ids that do not exist are ignored."""
     known = set(session.scalars(select(Notification.id).where(Notification.id.in_(notification_ids))))

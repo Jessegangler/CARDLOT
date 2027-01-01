@@ -74,6 +74,9 @@ To let people ask for the link themselves, get an account at a mail service that
 settings below: `CARDLOT_MAIL_HOST`, `CARDLOT_MAIL_USERNAME`, `CARDLOT_MAIL_PASSWORD` and `CARDLOT_MAIL_FROM`. Check
 that `CARDLOT_ADDRESS` is your web address there too: the link starts with it. Until this is set, no email is sent. From then on a changed email address counts once its owner opens the link that is sent there.
 
+With the same settings, CARDLOT emails people about urgent news, such as a card sold twice. Each person confirms their
+address and chooses what they get under Settings › Notifications.
+
 ## Questions from Help
 
 Add `CARDLOT_HELP_EMAIL`, the mailbox you read, next to the mail service above. Help then has "Ask us", and an idea or a

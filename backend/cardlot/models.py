@@ -1727,6 +1727,50 @@ class NotificationSetting(Base):
     shown: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class AlertAddress(Base):
+    """Where a person gets emails about urgent news (services/alert_emails.py). ``email`` is the address they proved is
+    theirs, with a code. Only a hash of the code is stored."""
+
+    __tablename__ = "alert_addresses"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), default="")
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    code_email: Mapped[str] = mapped_column(String(254), default="")
+    code_hash: Mapped[str] = mapped_column(String(64), default="")
+    code_made_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    wrong_tries: Mapped[int] = mapped_column(Integer, default=0)
+    codes_sent: Mapped[int] = mapped_column(Integer, default=0)
+    codes_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AlertChoice(Base):
+    """Whether one person wants an email about a kind of news. No row: owners do, others don't."""
+
+    __tablename__ = "alert_choices"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(40), primary_key=True)
+    wanted: Mapped[bool] = mapped_column(Boolean)
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # nothing from before is sent
+
+
+class AlertEmail(Base):
+    """One notice that went to one person by email, or is being tried. Not a foreign key to the notice: that can go
+    away by itself, and this has to stay, so nothing is sent twice."""
+
+    __tablename__ = "alert_emails"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    notification_id: Mapped[int] = mapped_column(Integer)
+    noticed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    tries: Mapped[int] = mapped_column(Integer)
+    next_try_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AccountClosing(Base):
     """The owner closed this business's account (#587, services/account_closing.py). One row at most, and none again
     once they keep it. Only on a server with a front desk, which reads ``delete_on`` before it deletes anything."""
